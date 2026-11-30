@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Each step on a Q-network moves the target it aims at · Reinforcement Learning</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "reinforcement-learning",
+        "slug": "dqn-replay-and-target-networks",
+        "template": "lesson",
+        "title": "Each step on a Q-network moves the target it aims at",
+        "mode": "open",
+        "order": null,
+        "date": "2026-11-30",
+        "tags": [],
+        "sources": 8,
+        "words": 4666,
+        "reading_minutes": 20,
+        "dek": "Stripped of its target network, DQN on CartPole pushes its estimate of the start state past 1,000, ten times the most any policy can earn at a discount of 0.99.",
+        "harness": "Claude Code",
+        "model": "claude-opus-5-5"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Reinforcement Learning</div>
+        <h1 class="nb-title">Each step on a Q-network moves the target it aims at</h1>
+        <p class="nb-dekline">Stripped of its target network, DQN on CartPole pushes its estimate of the start state past 1,000, ten times the most any policy can earn at a discount of 0.99.</p>
+        <div class="nb-byline">
+          <span>20 min read</span><span>2026-11-30</span>
+        </div>
+      </header>
+
+      <section class="nb-bookend" data-nb-section="why" id="why">
+        <p class="nb-bookend-name">Why this matters</p>
+        <div class="nb-bookend-rule"></div>
+        <p>So far every action value in the course has come from a table or from linear features. CartPole's state is four real numbers, which a neural network can turn into action values. Semi-gradient Q-learning with a network then has two problems: each step changes its own target, and consecutive transitions resemble each other. DQN, the deep Q-network, keeps Q-learning's target and the semi-gradient step and adds two parts. A replay buffer stores past transitions, and each update trains on a random minibatch of them. A target network, a copy of the weights refreshed every C updates, computes the target. From the gradients at two state-action pairs, you can predict how much of its TD error a step closes, and you can show that freezing the target makes the semi-gradient update a gradient step on DQN's loss.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Background</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="../reinforcement-learning/sarsa-and-q-learning.html">Moving at random half the time, Q-learning still learns the optimal arrows</a>: Q-learning's target, the largest estimate at the next state, and why learning with it is off-policy.</dd>
+          <dt>02</dt>
+          <dd><a href="../reinforcement-learning/semi-gradient-td.html">TD(0) no longer converges to the best fit once states share weights</a>: the semi-gradient update, which ignores the weights inside its own target.</dd>
+          <dt>03</dt>
+          <dd><a href="../reinforcement-learning/the-deadly-triad.html">A problem whose true values are all zero sends off-policy TD's weights to infinity</a>: the w&nbsp;→&nbsp;2w fragment and the three elements that DQN combines.</dd>
+          <dt>04</dt>
+          <dd><a href="../reinforcement-learning/termination-and-truncation.html">Q-learning that treats its time limit as terminal learns the values of a different grid</a>: why the target bootstraps at CartPole's 500-step cut and stops only when the episode terminates.</dd>
+        </dl>
+      </section>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>A fresh network and one CartPole transition</h2>
+        <p>In Gymnasium's CartPole-v1, the agent balances a pole on a cart. Its observation is four numbers: the cart's position and velocity, and the pole's angle and angular velocity. Action 0 pushes the cart left and action 1 pushes it right. Every step pays +1, including the step that ends the episode. The episode terminates when the pole tilts more than 12° from upright or the cart moves more than 2.4 from the center, and Gymnasium truncates it after 500 steps.<sup class="nb-cite"><a href="#s1" data-nb-locator="CartPole docs, Action Space, Observation Space, Rewards and Episode End; cartpole.py v1.4.0 lines 60-112 and 199-204" data-nb-url="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/envs/classic_control/cartpole.py#L60-L112">1</a></sup> With a discount of 0.99, no action value can exceed 1 + 0.99 + 0.99² + ⋯ = 100.</p>
+        <p>A table can't list these states, so we give them to a network. <code>q_network</code> in <code>dqn.py</code>, printed in full below, takes the four numbers and returns two estimates, Q(s, left; θ) and Q(s, right; θ). θ holds all of the network's weights, the w of the <a href="../reinforcement-learning/semi-gradient-td.html#semi-gradient">semi-gradient lesson</a>.</p>
+        <p>Take a fresh network and the first move of an episode. From the start state s the agent pushes left, receives 1 and lands in s′, and the episode continues. The network puts Q(s, left) at 0.137, and at s′ it gives 0.124 for left and −0.011 for right. <a href="../reinforcement-learning/sarsa-and-q-learning.html#update-rules">Q-learning's target</a> reads the larger, so y = 1 + 0.99 × 0.124 = 1.123, and the TD error is 0.986. The semi-gradient update with a step size of 0.1 raises Q(s, left) to 0.348. The same step raises Q(s′, left), so the target rises to 1.329 and the error falls only to 0.981. Had the target stayed at 1.123, the error would have fallen to 0.775.</p>
+        <p>Fig. 1 repeats that step on the same transition. With the target held fixed, the estimate settles on 1.123. With the target recomputed from the weights being trained, the target stays just above the estimate, and the two climb together to 26.55 before they meet.</p>
+        <figure class="nb-figure">
+<div style="display: flex; flex-wrap: wrap; gap: 1rem">
+<svg viewBox="0 0 400 262" role="img" aria-label="Line chart over 20 updates on one CartPole transition, target recomputed from the trained weights. The estimate Q(s, left) starts at 0.137 and the target at 1.123. Both climb together, the target staying just above the estimate, until both stop at 26.55 after about 20 updates." style="flex: 1 1 18rem; min-width: 0; height: auto"><text x="46" y="22" style="font-family:var(--sans);font-size:14px;font-weight:600;fill:var(--ink)">Target from the weights being trained</text><line x1="46" y1="222.0" x2="386" y2="222.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="40" y="226.0" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">0</text><line x1="46" y1="161.3" x2="386" y2="161.3" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="40" y="165.3" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">10</text><line x1="46" y1="100.7" x2="386" y2="100.7" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="40" y="104.7" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">20</text><line x1="46" y1="40.0" x2="386" y2="40.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="40" y="44.0" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">30</text><text x="46.0" y="240" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">0</text><text x="131.0" y="240" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">5</text><text x="216.0" y="240" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">10</text><text x="301.0" y="240" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">15</text><text x="386.0" y="240" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">20</text><line x1="46" y1="222" x2="386" y2="222" style="stroke:var(--ink-soft);stroke-width:1"/><text x="216.0" y="258" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">updates on the one transition</text><polyline points="46.0,215.2 63.0,213.9 80.0,212.6 114.0,209.6 148.0,205.2 182.0,197.7 216.0,183.6 250.0,156.1 284.0,111.2 318.0,72.9 352.0,62.2 386.0,61.0" style="fill:none;stroke:var(--chart-2);stroke-width:2;stroke-dasharray:6 4"/><polyline points="46.0,221.2 63.0,219.9 80.0,218.6 114.0,215.4 148.0,210.8 182.0,203.0 216.0,188.3 250.0,159.7 284.0,113.0 318.0,73.3 352.0,62.3 386.0,61.0" style="fill:none;stroke:var(--chart-1);stroke-width:2.2"/><circle cx="46.0" cy="221.2" r="2.6" style="fill:var(--chart-1)"/><circle cx="63.0" cy="219.9" r="2.6" style="fill:var(--chart-1)"/><circle cx="80.0" cy="218.6" r="2.6" style="fill:var(--chart-1)"/><circle cx="114.0" cy="215.4" r="2.6" style="fill:var(--chart-1)"/><circle cx="148.0" cy="210.8" r="2.6" style="fill:var(--chart-1)"/><circle cx="182.0" cy="203.0" r="2.6" style="fill:var(--chart-1)"/><circle cx="216.0" cy="188.3" r="2.6" style="fill:var(--chart-1)"/><circle cx="250.0" cy="159.7" r="2.6" style="fill:var(--chart-1)"/><circle cx="284.0" cy="113.0" r="2.6" style="fill:var(--chart-1)"/><circle cx="318.0" cy="73.3" r="2.6" style="fill:var(--chart-1)"/><circle cx="352.0" cy="62.3" r="2.6" style="fill:var(--chart-1)"/><circle cx="386.0" cy="61.0" r="2.6" style="fill:var(--chart-1)"/><text x="304.4" y="55.2" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">both end at 26.55</text><text x="260.2" y="197.7" style="font-family:var(--sans);font-size:13px;fill:var(--chart-1)">Q(s, left)</text><text x="192.2" y="164.4" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--chart-2)">target y</text></svg>
+<svg viewBox="0 0 400 262" role="img" aria-label="Line chart over 20 updates on the same transition with the target held fixed at 1.123. The estimate Q(s, left) rises from 0.137 and levels off at 1.123 within about 15 updates." style="flex: 1 1 18rem; min-width: 0; height: auto"><text x="46" y="22" style="font-family:var(--sans);font-size:14px;font-weight:600;fill:var(--ink)">Target held at its first value</text><line x1="46" y1="222.0" x2="386" y2="222.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="40" y="226.0" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">0.0</text><line x1="46" y1="161.3" x2="386" y2="161.3" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="40" y="165.3" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">0.4</text><line x1="46" y1="100.7" x2="386" y2="100.7" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="40" y="104.7" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">0.8</text><line x1="46" y1="40.0" x2="386" y2="40.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="40" y="44.0" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">1.2</text><text x="46.0" y="240" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">0</text><text x="131.0" y="240" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">5</text><text x="216.0" y="240" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">10</text><text x="301.0" y="240" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">15</text><text x="386.0" y="240" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">20</text><line x1="46" y1="222" x2="386" y2="222" style="stroke:var(--ink-soft);stroke-width:1"/><text x="216.0" y="258" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">updates on the one transition</text><polyline points="46.0,51.7 63.0,51.7 80.0,51.7 114.0,51.7 148.0,51.7 182.0,51.7 216.0,51.7 250.0,51.7 284.0,51.7 318.0,51.7 352.0,51.7 386.0,51.7" style="fill:none;stroke:var(--chart-2);stroke-width:2;stroke-dasharray:6 4"/><polyline points="46.0,201.2 63.0,169.2 80.0,143.1 114.0,103.7 148.0,78.4 182.0,64.3 216.0,57.3 250.0,54.3 284.0,52.7 318.0,52.1 352.0,52.0 386.0,51.8" style="fill:none;stroke:var(--chart-1);stroke-width:2.2"/><circle cx="46.0" cy="201.2" r="2.6" style="fill:var(--chart-1)"/><circle cx="63.0" cy="169.2" r="2.6" style="fill:var(--chart-1)"/><circle cx="80.0" cy="143.1" r="2.6" style="fill:var(--chart-1)"/><circle cx="114.0" cy="103.7" r="2.6" style="fill:var(--chart-1)"/><circle cx="148.0" cy="78.4" r="2.6" style="fill:var(--chart-1)"/><circle cx="182.0" cy="64.3" r="2.6" style="fill:var(--chart-1)"/><circle cx="216.0" cy="57.3" r="2.6" style="fill:var(--chart-1)"/><circle cx="250.0" cy="54.3" r="2.6" style="fill:var(--chart-1)"/><circle cx="284.0" cy="52.7" r="2.6" style="fill:var(--chart-1)"/><circle cx="318.0" cy="52.1" r="2.6" style="fill:var(--chart-1)"/><circle cx="352.0" cy="52.0" r="2.6" style="fill:var(--chart-1)"/><circle cx="386.0" cy="51.8" r="2.6" style="fill:var(--chart-1)"/><text x="386.0" y="43.7" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--chart-2)">target y = 1.123</text><text x="90.2" y="158.3" style="font-family:var(--sans);font-size:13px;fill:var(--chart-1)">Q(s, left)</text></svg>
+</div>
+          <figcaption>Fig.&nbsp;1 · The step above, repeated with the target recomputed after every step and with the target held at its first value. The vertical scales differ, and neither run moves by more than 0.02 after update 20. From <code>one_update.py</code>.</figcaption>
+        </figure>
+        <details>
+          <summary><code>one_update.py</code>, complete</summary>
+          <p><code>one_update.py</code> imports <code>q_network</code> and <code>GAMMA</code> from <code>dqn.py</code>, printed below, and runs in a few seconds.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">one_update.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.11"
+# dependencies = ["torch==2.15.0", "gymnasium==1.4.0"]
+#
+# [tool.uv.sources]
+# torch = { index = "pytorch-cpu" }
+#
+# [[tool.uv.index]]
+# name = "pytorch-cpu"
+# url = "https://download.pytorch.org/whl/cpu"
+# explicit = true
+# ///
+"""Semi-gradient Q-learning steps on one CartPole transition, taken by a fresh
+dqn.py network: once with the target recomputed from the weights being
+trained, once with the target held at its first value."""
+import copy
+
+import gymnasium as gym
+import torch
+
+from dqn import GAMMA, q_network
+
+ALPHA, LEFT = 0.1, 0
+
+
+def grad(net, s, a):
+    """The gradient of Q(s, a; theta) with respect to every weight, as one vector."""
+    net.zero_grad()
+    net(s)[a].backward()
+    return torch.cat([p.grad.flatten() for p in net.parameters()])
+
+
+def target(net, s_next):
+    with torch.no_grad():
+        return 1.0 + GAMMA * net(s_next).max().item()  # reward 1, not terminated
+
+
+def step(net, s, y):
+    """theta &lt;- theta + ALPHA * (y - Q(s, left; theta)) * grad Q(s, left; theta)."""
+    delta = y - net(s)[LEFT].item()
+    theta = torch.nn.utils.parameters_to_vector(net.parameters())
+    theta = theta + ALPHA * delta * grad(net, s, LEFT)
+    torch.nn.utils.vector_to_parameters(theta.detach(), net.parameters())
+
+
+def main():
+    torch.manual_seed(0)
+    q = q_network()
+    env = gym.make("CartPole-v1")
+    s, _ = env.reset(seed=0)
+    s_next, r, terminated, truncated, _ = env.step(LEFT)
+    s, s_next = torch.as_tensor(s), torch.as_tensor(s_next)
+    with torch.no_grad():
+        print("s ", s.numpy().round(3), "Q(s, .) ", q(s).numpy().round(3))
+        print("s'", s_next.numpy().round(3), "Q(s', .)", q(s_next).numpy().round(3))
+    b = int(q(s_next).argmax())
+    g, g_next = grad(q, s, LEFT), grad(q, s_next, b)
+    k = (g_next @ g / (g @ g)).item()
+    delta = target(q, s_next) - q(s)[LEFT].item()
+    shrink = ALPHA * (g @ g).item()
+    print(f"best action at s' {b}, |grad|^2 {(g @ g).item():.3f}, k {k:.3f}")
+    print(f"first-order y - Q after one update: target from theta"
+          f" {delta * (1 - shrink * (1 - GAMMA * k)):.3f}, fixed {delta * (1 - shrink):.3f}")
+    moving, fixed = q, copy.deepcopy(q)
+    y_fixed = target(fixed, s_next)
+    print(f"\n{'':8}{'target from theta':&gt;27}{'target held fixed':&gt;27}")
+    print(f"{'updates':&gt;8}" + f"{'Q(s, left)':&gt;11}{'y':&gt;8}{'y - Q':&gt;8}" * 2)
+    for n in range(101):
+        if n in (0, 1, 100) or (n % 2 == 0 and n &lt;= 20):
+            row = []
+            for net, y in ((moving, target(moving, s_next)), (fixed, y_fixed)):
+                Q = net(s)[LEFT].item()
+                row += [Q, y, y - Q]
+            print(f"{n:8d}" + "".join(f"{x:11.3f}{y:8.3f}{d:8.3f}"
+                                      for x, y, d in (row[:3], row[3:])))
+        step(moving, s, target(moving, s_next))
+        step(fixed, s, y_fixed)
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+        </figure>
+        </details>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run one_update.py</span><span>text</span></div>
+          <pre><code data-language="text">s  [ 0.014 -0.023 -0.046 -0.048] Q(s, .)  [0.137 0.002]
+s' [ 0.013 -0.217 -0.047  0.23 ] Q(s', .) [ 0.124 -0.011]
+best action at s' 0, |grad|^2 2.138, k 0.984
+first-order y - Q after one update: target from theta 0.980, fixed 0.775
+
+                  target from theta          target held fixed
+ updates Q(s, left)       y   y - Q Q(s, left)       y   y - Q
+       0      0.137   1.123   0.986      0.137   1.123   0.986
+       1      0.348   1.329   0.981      0.348   1.123   0.775
+       2      0.566   1.542   0.976      0.520   1.123   0.602
+       4      1.082   2.043   0.961      0.780   1.123   0.343
+       6      1.842   2.775   0.934      0.947   1.123   0.176
+       8      3.132   4.010   0.878      1.040   1.123   0.083
+      10      5.560   6.335   0.775      1.086   1.123   0.037
+      12     10.266  10.855   0.588      1.106   1.123   0.016
+      14     17.965  18.265   0.300      1.116   1.123   0.007
+      16     24.512  24.582   0.070      1.120   1.123   0.003
+      18     26.327  26.335   0.008      1.121   1.123   0.001
+      20     26.531  26.531   0.001      1.122   1.123   0.001
+     100     26.550  26.550   0.000      1.123   1.123   0.000</code></pre>
+        </figure>
+      </section>
+
+      <section data-nb-section="target-drift" id="target-drift">
+        <h2>How far one step moves its own target</h2>
+        <p>A gradient step changes every estimate the network computes. To first order, a step of αδ∇Q(s, a; θ) changes the estimate of any pair (x, b) by αδ times the inner product of the two pairs' gradients.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\Delta Q(x, b; \theta) \approx \alpha \, \delta \, \nabla Q(x, b; \theta)^{\top} \nabla Q(s, a; \theta)</div>
+          <figcaption>The first-order change in any estimate after a step on the pair (s, a).</figcaption>
+        </figure>
+        <p>Apply this to the two estimates in the TD error. Q(s, a) changes by αδ‖∇Q(s, a; θ)‖². The target reads Q(s′, b′), where b′ is the best action at s′, and changes by γ times the change in that estimate. Write k for the ratio of the change in Q(s′, b′) to the change in Q(s, a). The error after the step is then the following.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{gathered} \delta_{\text{after}} \approx \delta \bigl[ 1 - \htmlClass{nb-mc1}{\alpha \lVert \nabla Q(s, a; \theta) \rVert^2} \, ( 1 - \gamma \htmlClass{nb-mc2}{k} ) \bigr] \\ k = \frac{\nabla Q(s', b'; \theta)^{\top} \nabla Q(s, a; \theta)}{\lVert \nabla Q(s, a; \theta) \rVert^2} \end{gathered}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">\alpha \lVert \nabla Q(s, a; \theta) \rVert^2</span><span>the share of the error one step closes when the target holds still</span></li>
+            <li><span class="nb-math-term nb-mc2">k</span><span>how far Q(s′, b′) moves for each unit that Q(s, a) moves</span></li>
+          </ul>
+          <figcaption>The TD error after one step, to first order.</figcaption>
+        </figure>
+        <p>In the transition above, α‖∇Q‖² = 0.214 and k = 0.984. With the target held still, one step closes 21% of the error. With the moving target, it closes 21% × (1 − 0.99 × 0.984), about half a percent. The formula predicts errors of 0.775 and 0.980 after the step, and the run measured 0.775 and 0.981.</p>
+        <p>The size of k decides whether the target holds still, follows the estimate or outruns it. A table gives each pair its own entry, so k = 0 whenever (s′, b′) differs from (s, a), and the target holds still. In the <a href="../reinforcement-learning/the-deadly-triad.html#orientation">w&nbsp;→&nbsp;2w fragment</a> of the deadly-triad lesson, the gradient is the feature, so k = 2 and γk = 1.98. There each step widens the error, and w grows without bound. A CartPole network sits near k = 1 whenever the best action at s′ is the action just updated, and near 0 otherwise. Fresh networks from three seeds showed that split over random transitions.</p>
+        <p>Repeating the step compounds the drift, as Fig. 1 showed, and replay repeats it, because each stored transition is sampled in many updates. Mnih and colleagues give the one-step effect as their reason for a separate target network. In online Q-learning, they write, "an update that increases Q(s<sub>t</sub>,a<sub>t</sub>) often also increases Q(s<sub>t+1</sub>,a) for all a and hence also increases the target y<sub>j</sub>."<sup class="nb-cite"><a href="#s2" data-nb-locator="Methods, Training algorithm for deep Q-networks, PDF p. 7" data-nb-url="https://storage.googleapis.com/deepmind-media/dqn/DQNNaturePaper.pdf#page=7">2</a></sup></p>
+      </section>
+
+      <section data-nb-section="loss" id="loss">
+        <h2>DQN's loss, derived from the semi-gradient update</h2>
+        <p>Semi-gradient Q-learning with a network steps on the pair the agent just left. Its target is the one from the <a href="../reinforcement-learning/termination-and-truncation.html#cut-bootstraps">termination lesson</a>, which bootstraps unless the episode terminated.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} \theta &amp;\leftarrow \theta + \alpha \, \delta \, \nabla Q(S, A; \theta) \\ \delta &amp;= R - Q(S, A; \theta) \\ &amp;\quad + \gamma (1 - \text{terminated}) \max_{a'} Q(S', a'; \htmlClass{nb-mc1}{\theta}) \end{aligned}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">\theta</span><span>the weights being trained, here also inside the target</span></li>
+          </ul>
+          <figcaption>Semi-gradient Q-learning with a network: Sutton and Barto's equation 16.3, with the termination flag added.<sup class="nb-cite"><a href="#s3" data-nb-locator="Section 16.5, equation 16.3, p. 439" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=461">3</a></sup></figcaption>
+        </figure>
+        <p>Mnih and colleagues start instead from a regression. A replay buffer D holds the newest N transitions, and U(D) draws one of them uniformly. A second set of weights θ⁻, the target network, computes the target. Iteration i minimizes the squared error to that target.<sup class="nb-cite"><a href="#s2" data-nb-locator="Main text, p. 529, right column; Methods, Algorithm" data-nb-url="https://storage.googleapis.com/deepmind-media/dqn/DQNNaturePaper.pdf#page=1">2</a></sup></p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{gathered} L_i(\theta_i) = \mathbb{E}_{(s, a, r, s') \sim \htmlClass{nb-mc1}{U(D)}} \bigl[ \bigl( y - Q(s, a; \theta_i) \bigr)^2 \bigr] \\ y = r + \gamma (1 - \text{terminated}) \max_{a'} Q(s', a'; \htmlClass{nb-mc2}{\theta_i^-}) \end{gathered}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">U(D)</span><span>a transition drawn uniformly from the buffer</span></li>
+            <li><span class="nb-math-term nb-mc2">\theta_i^-</span><span>the target network's weights, which L<sub>i</sub> treats as constants</span></li>
+          </ul>
+          <figcaption>DQN's loss at iteration i, with the paper's terminal case written as a flag.<sup class="nb-cite"><a href="#s2" data-nb-locator="Main text, p. 529; Methods, Algorithm 1" data-nb-url="https://storage.googleapis.com/deepmind-media/dqn/DQNNaturePaper.pdf#page=7">2</a></sup></figcaption>
+        </figure>
+        <p>y doesn't depend on θ<sub>i</sub>, so the gradient has no term through the target, and −½∇L<sub>i</sub> = E[(y − Q(s, a; θ<sub>i</sub>))∇Q(s, a; θ<sub>i</sub>)]. DQN estimates that average from a minibatch of B transitions.<sup class="nb-cite"><a href="#s2" data-nb-locator="Methods, Algorithm, gradient of the loss, PDF p. 7" data-nb-url="https://storage.googleapis.com/deepmind-media/dqn/DQNNaturePaper.pdf#page=7">2</a></sup></p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\theta \leftarrow \theta + \frac{\alpha}{B} \sum_{j=1}^{B} \bigl( y_j - Q(s_j, a_j; \theta) \bigr) \nabla Q(s_j, a_j; \theta)</div>
+          <figcaption>One DQN step. Every C updates, θ⁻ ← θ.</figcaption>
+        </figure>
+        <p>Set B = 1, sample the newest transition and copy θ into θ⁻ before every step, and this is the semi-gradient update. Mnih and colleagues recover Q-learning the same way.<sup class="nb-cite"><a href="#s2" data-nb-locator="Methods, Algorithm, recovery of Q-learning, PDF p. 7" data-nb-url="https://storage.googleapis.com/deepmind-media/dqn/DQNNaturePaper.pdf#page=7">2</a></sup> DQN therefore changes two things: where the samples come from, and which weights compute the target. The semi-gradient update ignored the target's dependence on the weights. Between two copies DQN removes that dependence, so each step descends one fixed regression loss.</p>
+        <p>The 2013 paper that introduced deep Q-learning already trained from replay, but its Algorithm 1 computes the target from θ, the weights being trained.<sup class="nb-cite"><a href="#s4" data-nb-locator="Algorithm 1, p. 5" data-nb-url="https://arxiv.org/pdf/1312.5602v1#page=5">4</a></sup> The target network first appears in the 2015 paper.<sup class="nb-cite"><a href="#s2" data-nb-locator="Methods, Algorithm 1" data-nb-url="https://storage.googleapis.com/deepmind-media/dqn/DQNNaturePaper.pdf#page=7">2</a></sup> Lin's 1992 paper named and defined experience replay, in which an agent presents remembered experiences to its learning algorithm again.<sup class="nb-cite"><a href="#s5" data-nb-locator="Section 2.3, p. 299" data-nb-url="http://incompleteideas.net/lin-92.pdf#page=7">5</a></sup> Mnih and colleagues credit replay with three effects. Each transition serves in many updates, random draws break the correlation between consecutive transitions, and the next training sample no longer depends on the current weights.<sup class="nb-cite"><a href="#s4" data-nb-locator="Section 4, pp. 4-5" data-nb-url="https://arxiv.org/pdf/1312.5602v1#page=4">4</a></sup></p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 304" role="img" aria-label="DQN&#39;s loop. CartPole sends each step&#39;s transition to a replay buffer that keeps the newest N transitions. Each update draws a minibatch from the buffer: s and a go to the Q-network with weights theta, which gives Q(s, a; theta); r, s-prime and terminated go to the target network with weights theta-minus, which gives the target y. The loss is the mean of (y minus Q(s, a; theta)) squared, and its gradient step changes only theta. Every C updates, theta is copied into theta-minus. The Q-network also chooses CartPole&#39;s epsilon-greedy actions." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"><defs><marker id="nb-dqn-m1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" style="fill:var(--ink-soft)"/></marker><marker id="nb-dqn-m2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" style="fill:var(--chart-1)"/></marker><marker id="nb-dqn-m3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" style="fill:var(--chart-2)"/></marker></defs><rect x="14" y="18" width="104" height="44" rx="6" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.3"/><text x="66.0" y="44.5" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">CartPole-v1</text><rect x="258" y="8" width="132" height="64" rx="6" style="fill:var(--panel);stroke:var(--chart-3);stroke-width:1.3"/><text x="324.0" y="29.5" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">replay buffer</text><text x="324.0" y="44.5" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">newest N transitions</text><text x="324.0" y="59.5" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">64 drawn per update</text><rect x="14" y="140" width="122" height="44" rx="6" style="fill:var(--panel);stroke:var(--chart-1);stroke-width:1.3"/><text x="75.0" y="166.5" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">Q-network θ</text><rect x="264" y="140" width="122" height="44" rx="6" style="fill:var(--panel);stroke:var(--chart-2);stroke-width:1.3"/><text x="325.0" y="166.5" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">target network θ⁻</text><rect x="50" y="250" width="300" height="40" rx="6" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.3"/><text x="200.0" y="274.5" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink)">loss: mean of (y − Q(s, a; θ))²</text><line x1="118" y1="40" x2="256" y2="40" style="stroke:var(--ink-soft);stroke-width:1.4" marker-end="url(#nb-dqn-m1)"/><text x="187" y="33" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">each step</text><text x="187" y="56" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">s, a, r, s′, terminated</text><line x1="66" y1="140" x2="66" y2="64" style="stroke:var(--chart-1);stroke-width:1.4" marker-end="url(#nb-dqn-m2)"/><text x="73" y="106" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">ε-greedy action</text><line x1="270" y1="72" x2="138" y2="142" style="stroke:var(--ink-soft);stroke-width:1.4" marker-end="url(#nb-dqn-m1)"/><text x="205" y="92" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">s, a</text><line x1="325" y1="72" x2="325" y2="138" style="stroke:var(--ink-soft);stroke-width:1.4" marker-end="url(#nb-dqn-m1)"/><text x="331" y="100" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">r, s′,</text><text x="331" y="115" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">terminated</text><line x1="136" y1="162" x2="262" y2="162" style="stroke:var(--chart-2);stroke-width:1.4;stroke-dasharray:5 3" marker-end="url(#nb-dqn-m3)"/><text x="200" y="155" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--chart-2)">every C updates</text><text x="200" y="178" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--chart-2)">θ⁻ ← θ</text><line x1="58" y1="184" x2="58" y2="248" style="stroke:var(--chart-1);stroke-width:1.4" marker-end="url(#nb-dqn-m2)"/><text x="64" y="222" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--chart-1)">Q(s, a; θ)</text><line x1="325" y1="184" x2="325" y2="248" style="stroke:var(--chart-2);stroke-width:1.4" marker-end="url(#nb-dqn-m3)"/><text x="318" y="222" text-anchor="end" style="font-family:var(--sans);font-size:12.5px;fill:var(--chart-2)">y</text><line x1="150" y1="250" x2="112" y2="186" style="stroke:var(--ink);stroke-width:1.4" marker-end="url(#nb-dqn-m1)"/><text x="148" y="214" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink)">gradient step on θ only</text></svg>
+          <figcaption>Fig.&nbsp;2 · One update of <code>dqn.py</code>, after Mnih et al.'s Algorithm 1. The loss trains only the Q-network, and the target network changes only when θ is copied into it.<sup class="nb-cite"><a href="#s2" data-nb-locator="Methods, Algorithm 1" data-nb-url="https://storage.googleapis.com/deepmind-media/dqn/DQNNaturePaper.pdf#page=7">2</a></sup></figcaption>
+        </figure>
+        <p><code>dqn.py</code> implements Fig. 2 for CartPole. Its buffer holds 50,000 transitions, the whole run, and each update draws 64 of them. After 1,000 steps of play it takes one update per step and copies θ into θ⁻ every C = 250 updates. The header installs torch from PyTorch's CPU index,<sup class="nb-cite"><a href="#s6" data-nb-locator="Using uv with PyTorch, CPU-only installation" data-nb-url="https://docs.astral.sh/uv/guides/integration/pytorch/">6</a></sup> a 200 MiB wheel, where PyPI's Linux torch and its GPU libraries come to about 2.8 GiB.<sup class="nb-cite"><a href="#s7" data-nb-locator="Download files, and the requirements listed in the release metadata" data-nb-url="https://pypi.org/project/torch/2.15.0/#files">7</a></sup></p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">dqn.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.11"
+# dependencies = ["torch==2.15.0", "gymnasium==1.4.0"]
+#
+# [tool.uv.sources]
+# torch = { index = "pytorch-cpu" }
+#
+# [[tool.uv.index]]
+# name = "pytorch-cpu"
+# url = "https://download.pytorch.org/whl/cpu"
+# explicit = true
+# ///
+"""DQN on CartPole-v1: semi-gradient Q-learning with a replay buffer and a
+target network, as in Mnih et al. (2015), Algorithm 1.
+
+uv run dqn.py trains one agent and prints its evaluations. Two flags each
+remove one part. --buffer 64 keeps only the newest 64 transitions, so every
+minibatch comes from the last 64 steps of play. --target-period 1 copies the
+weights into the target network after every update, so every target comes
+from the weights being trained. With --buffer 1 --batch 1 --target-period 1
+the script is semi-gradient Q-learning, one update per new transition.
+"""
+import argparse
+
+import gymnasium as gym
+import numpy as np
+import torch
+
+GAMMA, LR, BATCH = 0.99, 1e-3, 64
+STEPS, START, EPS_STEPS = 50_000, 1_000, 10_000  # counted in env steps
+BUFFER, PERIOD = 50_000, 250  # transitions kept; updates between copies
+EVAL_EVERY, EVAL_EPISODES = 2_500, 5
+
+
+def q_network():
+    """Takes the 4 numbers of an observation, returns one estimate per action."""
+    return torch.nn.Sequential(
+        torch.nn.Linear(4, 64), torch.nn.ReLU(),
+        torch.nn.Linear(64, 64), torch.nn.ReLU(),
+        torch.nn.Linear(64, 2))
+
+
+class Replay:
+    """The newest `capacity` transitions, sampled uniformly with replacement."""
+
+    def __init__(self, capacity):
+        self.s = np.zeros((capacity, 4), np.float32)
+        self.a = np.zeros(capacity, np.int64)
+        self.r = np.zeros(capacity, np.float32)
+        self.s_next = np.zeros((capacity, 4), np.float32)
+        self.terminated = np.zeros(capacity, np.float32)
+        self.capacity, self.size, self.i = capacity, 0, 0
+
+    def add(self, s, a, r, s_next, terminated):
+        i = self.i
+        self.s[i], self.a[i], self.r[i] = s, a, r
+        self.s_next[i], self.terminated[i] = s_next, terminated
+        self.i = (i + 1) % self.capacity  # the next add overwrites the oldest
+        self.size = min(self.size + 1, self.capacity)
+
+    def sample(self, rng, n):
+        j = rng.integers(self.size, size=n)
+        return [torch.as_tensor(x[j]) for x in
+                (self.s, self.a, self.r, self.s_next, self.terminated)]
+
+
+def greedy(q, s):
+    with torch.no_grad():
+        return int(q(torch.as_tensor(s)).argmax())
+
+
+def evaluate(q, env):
+    """The greedy policy's mean return, and the mean of max_a Q(s0, a) over
+    the start states s0 of the same episodes."""
+    returns, starts = [], []
+    for _ in range(EVAL_EPISODES):
+        s, _ = env.reset()
+        with torch.no_grad():
+            starts.append(float(q(torch.as_tensor(s)).max()))
+        G, done = 0.0, False
+        while not done:
+            s, r, terminated, truncated, _ = env.step(greedy(q, s))
+            G, done = G + r, terminated or truncated
+        returns.append(G)
+    return float(np.mean(returns)), float(np.mean(starts))
+
+
+def train(seed, buffer=BUFFER, period=PERIOD, batch=BATCH):
+    """One run. Returns (step, mean return, mean max_a Q(s0, a)) per evaluation."""
+    torch.manual_seed(seed)
+    rng = np.random.default_rng(seed)
+    env, eval_env = gym.make("CartPole-v1"), gym.make("CartPole-v1")
+    eval_env.reset(seed=1_000 + seed)  # later resets continue this stream
+    q, q_target = q_network(), q_network()
+    q_target.load_state_dict(q.state_dict())  # theta^- = theta
+    opt = torch.optim.Adam(q.parameters(), lr=LR)  # the paper used RMSProp
+    replay, log, updates = Replay(buffer), [], 0
+    s, _ = env.reset(seed=seed)
+    for t in range(1, STEPS + 1):
+        eps = max(0.01, 1 - t / EPS_STEPS)  # from 1 down to 0.01
+        a = int(rng.integers(2)) if rng.random() &lt; eps else greedy(q, s)
+        s_next, r, terminated, truncated, _ = env.step(a)
+        replay.add(s, a, r, s_next, terminated)  # a truncation still bootstraps
+        s = env.reset()[0] if terminated or truncated else s_next
+        if t &gt; START:
+            S, A, R, S_next, T = replay.sample(rng, batch)
+            with torch.no_grad():  # y_j is a constant: no gradient reaches theta^-
+                y = R + GAMMA * (1 - T) * q_target(S_next).max(dim=1).values
+            Q = q(S).gather(1, A[:, None]).squeeze(1)  # Q(s_j, a_j; theta)
+            loss = ((y - Q) ** 2).mean()
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
+            updates += 1
+            if updates % period == 0:
+                q_target.load_state_dict(q.state_dict())  # theta^- = theta
+        if t % EVAL_EVERY == 0:
+            log.append((t, *evaluate(q, eval_env)))
+    return log
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--buffer", type=int, default=BUFFER)
+    parser.add_argument("--target-period", type=int, default=PERIOD)
+    parser.add_argument("--batch", type=int, default=BATCH)
+    args = parser.parse_args()
+    torch.set_num_threads(1)
+    print(f"{'step':&gt;6} {'return':&gt;7} {'max_a Q(s0, a)':&gt;15}")
+    for t, G, v in train(args.seed, args.buffer, args.target_period, args.batch):
+        print(f"{t:6d} {G:7.1f} {v:15.1f}")
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+        </figure>
+      </section>
+
+      <section data-nb-section="removals" id="removals">
+        <h2>Replay with a moving target sends the start estimates past 1,000</h2>
+        <p><code>removals.py</code> trains five versions of <code>dqn.py</code>, five seeds each. <code>--target-period 1</code> copies θ into θ⁻ after every update, so every target comes from the weights being trained. <code>--buffer 64</code> keeps only the newest 64 transitions, so every minibatch comes from the last 64 steps of play. Both buffers serve 64 samples per update and one update per step, so each transition is sampled about 64 times on average either way. The fifth version keeps one transition and trains on it once, with C = 1, which makes it semi-gradient Q-learning. Every 2,500 steps the script plays five greedy episodes and records the return and the start state's estimate, max<sub>a</sub> Q(s<sub>0</sub>, a).</p>
+        <details>
+          <summary><code>removals.py</code>, complete</summary>
+          <p><code>removals.py</code> imports <code>train</code> from <code>dqn.py</code> and runs the 25 trainings in parallel, one per core. It took 6½ minutes on the four cores used here.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">removals.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.11"
+# dependencies = ["torch==2.15.0", "gymnasium==1.4.0"]
+#
+# [tool.uv.sources]
+# torch = { index = "pytorch-cpu" }
+#
+# [[tool.uv.index]]
+# name = "pytorch-cpu"
+# url = "https://download.pytorch.org/whl/cpu"
+# explicit = true
+# ///
+"""DQN on CartPole-v1 with each part removed in turn, and semi-gradient
+Q-learning: five versions, five seeds each, run with dqn.py's train in
+parallel, one run per CPU core."""
+from multiprocessing import Pool
+
+import numpy as np
+import torch
+
+from dqn import train
+
+# (buffer, C, batch). The first is DQN and the last semi-gradient Q-learning.
+VERSIONS = [(50_000, 250, 64), (50_000, 1, 64), (64, 250, 64), (64, 1, 64),
+            (1, 1, 1)]
+SEEDS = range(5)
+
+
+def run(job):
+    torch.set_num_threads(1)
+    version, seed = job
+    return train(seed, *version)
+
+
+def main():
+    jobs = [(version, seed) for version in VERSIONS for seed in SEEDS]
+    with Pool() as pool:
+        logs = pool.map(run, jobs)
+    # log[version, seed, evaluation] = (step, mean return, mean max_a Q(s0, a))
+    log = np.array(logs).reshape(len(VERSIONS), len(SEEDS), -1, 3)
+    late = log[:, :, -4:, 1].mean(axis=2)  # last 4 evaluations, 20 episodes
+    peak = log[:, :, :, 2].max(axis=2)  # largest start estimate in the run
+    print(f"{len(SEEDS)} seeds per version; seed ranges in brackets")
+    print(f"{'buffer':&gt;7} {'C':&gt;4} {'batch':&gt;6} {'late return':&gt;12}"
+          f" {'[range]':&gt;12} {'peak max_a Q(s0, a)':&gt;20} {'[range]':&gt;14}")
+    for i, (buffer, period, batch) in enumerate(VERSIONS):
+        print(f"{buffer:7d} {period:4d} {batch:6d} {late[i].mean():12.0f}"
+              f" [{late[i].min():4.0f}, {late[i].max():4.0f}]"
+              f" {peak[i].mean():20.0f} [{peak[i].min():5.0f}, {peak[i].max():5.0f}]")
+    print("\nmax_a Q(s0, a) at each evaluation, mean over seeds")
+    print(f"{'step':&gt;6}" + "".join(f"{f'{b}, C={c}':&gt;14}" for b, c, _ in VERSIONS))
+    for k, step in enumerate(log[0, 0, :, 0]):
+        print(f"{step:6.0f}" + "".join(f"{log[i, :, k, 2].mean():14.1f}"
+                                       for i in range(len(VERSIONS))))
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+        </figure>
+        </details>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run removals.py</span><span>text</span></div>
+          <pre><code data-language="text">5 seeds per version; seed ranges in brackets
+ buffer    C  batch  late return      [range]  peak max_a Q(s0, a)        [range]
+  50000  250     64          439 [ 363,  500]                  104 [   98,   109]
+  50000    1     64          378 [ 229,  500]                 2945 [ 1643,  4786]
+     64  250     64          308 [ 170,  500]                   98 [   75,   112]
+     64    1     64          358 [ 241,  482]                  306 [  129,   576]
+      1    1      1          333 [  56,  479]                  107 [  102,   111]
+
+max_a Q(s0, a) at each evaluation, mean over seeds
+  step  50000, C=250    50000, C=1     64, C=250       64, C=1        1, C=1
+  2500           6.1         183.4           6.2         117.7          26.8
+  5000          16.1        1493.7          16.3         283.9          32.3
+  7500          25.9        2206.6          25.3         147.2          39.9
+ 10000          34.8        1666.1          33.9         101.0          49.6
+ 12500          43.0        1282.8          40.8         102.8          56.8
+ 15000          49.9         982.1          47.7         124.3          72.2
+ 17500          56.0         699.0          53.3          95.4          76.0
+ 20000          61.4         747.2          58.7          98.7          79.4
+ 22500          66.7         550.1          63.4         111.4          78.0
+ 25000          71.4         587.4          69.0         125.5          79.0
+ 27500          76.1        1322.3          60.9          98.8          89.4
+ 30000          80.9        1460.3          67.5         104.1          79.3
+ 32500          85.2         706.7          72.3          99.7          95.0
+ 35000          88.3         446.4          76.2         107.6          86.7
+ 37500          91.6         470.2          80.8          96.1          83.6
+ 40000          94.4         394.2          84.8          94.6          87.8
+ 42500          97.3         321.6          88.1         104.1          75.4
+ 45000          98.7         318.3          91.3          90.4          94.7
+ 47500         101.7         344.9          95.1          84.9          88.6
+ 50000         104.0         363.7          97.8          94.7          91.1</code></pre>
+        </figure>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 310" role="img" aria-label="Line chart of the start state&#39;s estimate, max over actions of Q(s0, a), against environment steps from 0 to 50,000, on a logarithmic scale from 3 to 5,000, mean of five seeds per version. A dotted line marks 100, the most any policy can earn at a discount of 0.99. With the target copied every 250 updates, both the full buffer and the newest-64 buffer rise smoothly from about 6 to about 100. With the target copied every update and the full buffer, the estimate jumps to about 2,200 by step 7,500 and stays between about 300 and 1,700 to the end. With the target copied every update and the newest 64 transitions, it stays between about 85 and 285. Semi-gradient Q-learning, with a buffer and minibatch of one transition and the target copied every update, rises from about 27 to about 90, and its mean never reaches 100." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"><line x1="62" y1="232.8" x2="388" y2="232.8" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="56" y="236.8" text-anchor="end" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft)">10</text><line x1="62" y1="176.9" x2="388" y2="176.9" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="56" y="180.9" text-anchor="end" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft)">100</text><line x1="62" y1="121.1" x2="388" y2="121.1" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="56" y="125.1" text-anchor="end" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft)">1,000</text><text x="62.0" y="279" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft)">0k</text><text x="127.2" y="279" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft)">10k</text><text x="192.4" y="279" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft)">20k</text><text x="257.6" y="279" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft)">30k</text><text x="322.8" y="279" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft)">40k</text><text x="388.0" y="279" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft)">50k</text><line x1="62" y1="262" x2="388" y2="262" style="stroke:var(--ink-soft);stroke-width:1"/><text x="225.0" y="297" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft)">environment steps</text><text x="14" y="172.0" text-anchor="middle" transform="rotate(-90 14 172.0)" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft)">start-state estimate, log scale</text><line x1="62" y1="176.9" x2="388" y2="176.9" style="stroke:var(--ink);stroke-width:1.1;stroke-dasharray:2 3"/><polyline points="78.3,244.8 94.6,221.2 110.9,209.7 127.2,202.5 143.5,197.4 159.8,193.8 176.1,191.0 192.4,188.8 208.7,186.7 225.0,185.1 241.3,183.5 257.6,182.1 273.9,180.8 290.2,179.9 306.5,179.0 322.8,178.3 339.1,177.6 355.4,177.2 371.7,176.5 388.0,176.0" style="fill:none;stroke:var(--chart-1);stroke-width:2"/><polyline points="78.3,162.2 94.6,111.3 110.9,101.8 127.2,108.7 143.5,115.0 159.8,121.5 176.1,129.7 192.4,128.1 208.7,135.6 225.0,134.0 241.3,114.3 257.6,111.9 273.9,129.5 290.2,140.6 306.5,139.4 322.8,143.6 339.1,148.6 355.4,148.8 371.7,146.9 388.0,145.6" style="fill:none;stroke:var(--chart-2);stroke-width:2"/><polyline points="78.3,244.4 94.6,220.9 110.9,210.3 127.2,203.2 143.5,198.7 159.8,194.9 176.1,192.2 192.4,189.8 208.7,188.0 225.0,185.9 241.3,189.0 257.6,186.5 273.9,184.8 290.2,183.5 306.5,182.1 322.8,180.9 339.1,180.0 355.4,179.1 371.7,178.1 388.0,177.5" style="fill:none;stroke:var(--chart-1);stroke-width:2;stroke-dasharray:6 4"/><polyline points="78.3,173.0 94.6,151.6 110.9,167.5 127.2,176.7 143.5,176.2 159.8,171.6 176.1,178.1 192.4,177.2 208.7,174.3 225.0,171.4 241.3,177.2 257.6,175.9 273.9,177.0 290.2,175.1 306.5,177.9 322.8,178.3 339.1,175.9 355.4,179.4 371.7,180.9 388.0,178.2" style="fill:none;stroke:var(--chart-2);stroke-width:2;stroke-dasharray:6 4"/><polyline points="78.3,208.8 94.6,204.3 110.9,199.2 127.2,193.9 143.5,190.6 159.8,184.8 176.1,183.6 192.4,182.5 208.7,182.9 225.0,182.6 241.3,179.6 257.6,182.5 273.9,178.1 290.2,180.4 306.5,181.2 322.8,180.1 339.1,183.7 355.4,178.2 371.7,179.8 388.0,179.2" style="fill:none;stroke:var(--chart-3);stroke-width:2"/><line x1="12" y1="14" x2="36" y2="14" style="stroke:var(--chart-1);stroke-width:2"/><text x="40" y="18" style="font-family:var(--sans);font-size:12px;fill:var(--ink)">buffer 50,000, C = 250 (DQN)</text><line x1="12" y1="34" x2="36" y2="34" style="stroke:var(--chart-1);stroke-width:2;stroke-dasharray:6 4"/><text x="40" y="38" style="font-family:var(--sans);font-size:12px;fill:var(--ink)">buffer 64, C = 250</text><line x1="234" y1="14" x2="258" y2="14" style="stroke:var(--chart-2);stroke-width:2"/><text x="262" y="18" style="font-family:var(--sans);font-size:12px;fill:var(--ink)">buffer 50,000, C = 1</text><line x1="234" y1="34" x2="258" y2="34" style="stroke:var(--chart-2);stroke-width:2;stroke-dasharray:6 4"/><text x="262" y="38" style="font-family:var(--sans);font-size:12px;fill:var(--ink)">buffer 64, C = 1</text><line x1="12" y1="54" x2="36" y2="54" style="stroke:var(--ink);stroke-width:1.1;stroke-dasharray:2 3"/><text x="40" y="58" style="font-family:var(--sans);font-size:12px;fill:var(--ink)">100, the ceiling at γ = 0.99</text><line x1="234" y1="54" x2="258" y2="54" style="stroke:var(--chart-3);stroke-width:2"/><text x="262" y="58" style="font-family:var(--sans);font-size:12px;fill:var(--ink)">buffer 1, C = 1</text></svg>
+          <figcaption>Fig.&nbsp;3 · The start state's estimate during training, mean of five seeds per version, on a logarithmic scale. C is the number of updates between copies, and buffer 1 is semi-gradient Q-learning. The dotted line is 100, the most any policy can earn at a discount of 0.99. From the output of <code>removals.py</code>.</figcaption>
+        </figure>
+        <p>With C = 250, the mean estimates climb to about 100, and no seed's peak passes 112. Double Q-learning, a later lesson, takes up estimates that settle above a policy's value. With C = 1 and the full buffer, the mean estimate passes 1,000 by step 5,000, and every seed peaks between 1,643 and 4,786.</p>
+        <p>This is Fig. 1 at scale: an update raises the target it aims at, and replay repeats the update on every stored transition. Semi-gradient Q-learning also takes its target from θ, but it uses each transition once. Its peaks stay between 102 and 111, as close to 100 as DQN's.</p>
+        <p>The newest 64 with C = 1 overshoot less, peaking from 129 to 576. The full buffer's samples differ from theirs in two ways. They are independent of each other, and most were collected by older policies. These runs can't say which difference matters.</p>
+        <p>Removing the target network didn't change the return consistently. Over the last four evaluations, DQN averages 439 and its version with C = 1 averages 378, and five unseen seeds reversed that order. A greedy policy uses only which of its two estimates is larger, so its return can't show whether they sit near 100 or near 2,000. Replay did change the return. With the newest 64 in place of the full buffer, DQN's average drops to 308, and the unseen seeds gave a drop too.</p>
+
+        <p>DQN has all three elements of the <a href="../reinforcement-learning/the-deadly-triad.html#removals">deadly triad</a>, and Q-learning was off-policy before replay, since its greedy target policy differs from the ε-greedy policy that acts. Replay moves the training data further from the current policy, because the full buffer mixes transitions from every policy the run has passed through. Van Hasselt and colleagues call the resulting updates "even more off-policy".<sup class="nb-cite"><a href="#s8" data-nb-locator="Section 1, p. 2" data-nb-url="https://arxiv.org/pdf/1812.02648#page=2">8</a></sup> A target network leaves all three elements in place. On the w&nbsp;→&nbsp;2w example, which they credit to Tsitsiklis and Van Roy, linear weights with a target network still diverge, "though the divergence is slowed down by the copying period".<sup class="nb-cite"><a href="#s8" data-nb-locator="Section 2 and Figure 1a, p. 2; Section 3, Hypothesis 2, p. 4" data-nb-url="https://arxiv.org/pdf/1812.02648#page=4">8</a></sup></p>
+
+        <aside class="nb-note">
+          <span class="nb-note-label">Problems</span>
+          <p>1. Suppose the agent pushes right, and the best action at s′ is left, so that k = 0.02. Take α‖∇Q‖² = 0.23. What share of the TD error does one step close with the target from θ, and with the target held fixed?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>With the target held fixed, the step closes 23% of the error, and with the target from θ it closes 0.23 × (1 − 0.99 × 0.02) = 22.5%. The moving target barely matters, because the step hardly moves Q(s′, left), the estimate the target reads.</p>
+          </details>
+          <p>2. In the <a href="../reinforcement-learning/the-deadly-triad.html#orientation">w&nbsp;→&nbsp;2w fragment</a>, let a target network supply the target 2γw⁻, and copy w into w⁻ every C updates, with γ = 0.99 and α = 0.1. What does one period do to w, and does w still grow without bound?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>Within a period each update is w ← w + α(2γw⁻ − w), so w moves toward 2γw⁻ and the gap shrinks by a factor of 1 − α per update. A period that starts at w = w⁻ ends at w⁻[2γ − (1 − α)<sup>C</sup>(2γ − 1)]. For C = 1 that factor is 1 + α(2γ − 1) = 1.098, the fragment's factor per update. For C = 250 it is 1.98, which is about 1.0027 per update. The weight still grows without bound, by 1.98 every 250 updates where the fragment's own update multiplied it by 1.098 every update.</p>
+          </details>
+        </aside>
+      </section>
+
+
+      <section class="nb-bookend" data-nb-section="takeaway" id="takeaway">
+        <p class="nb-bookend-name">The takeaway</p>
+        <div class="nb-bookend-rule"></div>
+        <p>Semi-gradient Q-learning with a network moves the target it aims at. A step that changes Q(s, a) changes Q(s′, b′) by k times as much, so it closes only 1 − γk as much of the TD error as a fixed target would. On CartPole, k is near 1 whenever the best action at s′ is the action updated. DQN's target network copies the weights every C updates, so between copies each step descends a fixed regression loss. Its replay buffer trains on random minibatches of past transitions. On CartPole, replay with a moving target sent the start estimates past 1,000, and either a target network or using each transition once kept them near 100. Shrinking the buffer to the newest 64 transitions lowered the return.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Go deeper</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="https://storage.googleapis.com/deepmind-media/dqn/DQNNaturePaper.pdf#page=7">Mnih et al., Human-level control through deep reinforcement learning</a>: read Algorithm 1 in the Methods against <code>dqn.py</code>, then Extended Data Table 3 for the paper's removal test on five games.</dd>
+          <dt>02</dt>
+          <dd><a href="https://arxiv.org/abs/1812.02648">van Hasselt et al., Deep Reinforcement Learning and the Deadly Triad</a>: Section 4.2 and Figure 2 count how often each kind of target pushed estimates past 100 across 57 games.</dd>
+          <dt>03</dt>
+          <dd><a href="http://incompleteideas.net/lin-92.pdf#page=6">Lin, Self-Improving Reactive Agents Based On Reinforcement Learning, Planning and Teaching</a>: Section 2.3 (pp. 298-300) defines experience replay and explains why Lin replayed only the actions his agent's current policy would take.</dd>
+          <dt>04</dt>
+          <dd><a href="https://docs.cleanrl.dev/rl-algorithms/dqn/">CleanRL, DQN</a>: a one-file DQN for CartPole with its reported score. It pins Gymnasium 0.29.1, so read it beside <code>dqn.py</code> rather than run it against 1.4.0.</dd>
+        </dl>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1"><a data-nb-source data-nb-kind="primary" data-nb-note="Read with the environment's source at tag v1.4.0 (cartpole.py, envs/__init__.py and wrappers/common.py), whose docstring carries the same text. The registration sets max_episode_steps=500 and reward_threshold=475.0." href="https://gymnasium.farama.org/environments/classic_control/cart_pole/">Farama Foundation &middot; Gymnasium 1.4.0 documentation, Cart Pole</a></li>
+          <li id="s2"><a data-nb-source data-nb-kind="primary" data-nb-note="Nature 518, 529-533, 2015. The Methods are behind the access wall on nature.com; read in the DeepMind-hosted copy of the published article, storage.googleapis.com/deepmind-media/dqn/DQNNaturePaper.pdf, whose locators are PDF pages. Extended Data Tables 1 and 3 are also public at nature.com/articles/nature14236/tables/1 and /tables/3." href="https://www.nature.com/articles/nature14236">Nature &middot; Volodymyr Mnih et al., Human-level control through deep reinforcement learning, 2015</a></li>
+          <li id="s3"><a data-nb-source data-nb-kind="secondary" data-nb-note="Read in the authors' free copy of the 2020 printing, http://incompleteideas.net/book/RLbook2020.pdf, which the cited-passage links open; that host's https certificate fails in browsers. Page numbers are the printed ones; the PDF page is the printed page plus 22. Secondary here: Section 16.5 describes DeepMind's DQN from outside DeepMind." href="https://mitpress.mit.edu/9780262039246/reinforcement-learning/">MIT Press &middot; Richard S. Sutton and Andrew G. Barto, Reinforcement Learning: An Introduction, 2nd edition, 2018</a></li>
+          <li id="s4"><a data-nb-source data-nb-kind="primary" data-nb-note="arXiv 1312.5602v1, 19 December 2013, NIPS Deep Learning Workshop 2013. Read in the v1 PDF." href="https://arxiv.org/abs/1312.5602">arXiv &middot; Volodymyr Mnih et al., Playing Atari with Deep Reinforcement Learning, 2013</a></li>
+          <li id="s5"><a data-nb-source data-nb-kind="primary" data-nb-note="Machine Learning 8, 293-321. The publisher's page answers scripted requests with a bot check; read in the same scan hosted at incompleteideas.net/lin-92.pdf, whose PDF page is the journal page minus 292." href="https://doi.org/10.1007/BF00992699">Machine Learning &middot; Long-Ji Lin, Self-Improving Reactive Agents Based On Reinforcement Learning, Planning and Teaching, 1992</a></li>
+          <li id="s6"><a data-nb-source data-nb-kind="primary" href="https://docs.astral.sh/uv/guides/integration/pytorch/">Astral &middot; uv documentation, Using uv with PyTorch</a></li>
+          <li id="s7"><a data-nb-source data-nb-kind="primary" data-nb-note="Wheel sizes from the release's file list and its Linux dependencies on CUDA packages, checked with the PyTorch CPU index listing at download.pytorch.org/whl/cpu/torch/ on 30 November 2026." href="https://pypi.org/project/torch/2.15.0/">PyPI &middot; torch 2.15.0</a></li>
+          <li id="s8"><a data-nb-source data-nb-kind="primary" data-nb-note="arXiv 1812.02648v1, 6 December 2018." href="https://arxiv.org/abs/1812.02648">arXiv &middot; Hado van Hasselt, Yotam Doron, Florian Strub, Matteo Hessel, Nicolas Sonnerat and Joseph Modayil, Deep Reinforcement Learning and the Deadly Triad, 2018</a></li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
