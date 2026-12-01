@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>A second table removes Q-learning's upward bias only if it learns from other samples · Reinforcement Learning</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "reinforcement-learning",
+        "slug": "double-q-learning",
+        "template": "lesson",
+        "title": "A second table removes Q-learning's upward bias only if it learns from other samples",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-01",
+        "tags": [],
+        "sources": 4,
+        "words": 4379,
+        "reading_minutes": 19,
+        "dek": "The largest of ten noisy estimates sends Q-learning's agent to the worse move in up to 93% of runs of Sutton and Barto's Example 6.7.",
+        "harness": "Claude Code",
+        "model": "Claude Opus"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Reinforcement Learning</div>
+        <h1 class="nb-title">A second table removes Q-learning's upward bias only if it learns from other samples</h1>
+        <p class="nb-dekline">The largest of ten noisy estimates sends Q-learning's agent to the worse move in up to 93% of runs of Sutton and Barto's Example 6.7.</p>
+        <div class="nb-byline">
+          <span>19 min read</span><span>2026-12-01</span>
+        </div>
+      </header>
+
+      <section class="nb-bookend" data-nb-section="why" id="why">
+        <p class="nb-bookend-name">Why this matters</p>
+        <div class="nb-bookend-rule"></div>
+        <p>Q-learning's target values the next state by its largest estimate. While the estimates are noisy, the largest is usually one whose noise came out high, so the target overstates on average the value it stands for. This is maximization bias. The fix keeps two sets of estimates learned from separate samples, and lets one pick the action while the other values it. In tables this is Double Q-learning. Double DQN does the same in DQN with the target network as the second set, and on Atari its value estimates came much closer than DQN's to what its policies earned. By the end you can derive the bias and the fix in a line each. You can also say why the fix needs a second set of estimates trained on other samples, a condition the target network meets only in part.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Background</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="../reinforcement-learning/sarsa-and-q-learning.html">Moving at random half the time, Q-learning still learns the optimal arrows</a>: Q-learning's target, the largest estimate at the next state, which this lesson shows runs high.</dd>
+          <dt>02</dt>
+          <dd><a href="../reinforcement-learning/epsilon-greedy-exploration.html">ε-greedy control settles for the best policy that keeps exploring</a>: the ε-greedy policy, whose floor of ε/2 on each of A's two moves sets the 5% minimum below.</dd>
+          <dt>03</dt>
+          <dd><a href="../reinforcement-learning/dqn-replay-and-target-networks.html">Each step on a Q-network moves the target it aims at</a>: DQN, its target network, and <code>dqn.py</code>, which <code>double_dqn.py</code> imports.</dd>
+        </dl>
+      </section>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>Q-learning heads for the worse move</h2>
+        <p>Sutton and Barto built a two-state problem to show the bias.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 6.7, Example 6.7, pp. 134-135" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=156">1</a></sup> Every episode starts in state A. The action right ends the episode with reward 0. The action left moves to state B, also with reward 0. Each of B's actions ends the episode with a reward drawn from a normal distribution with mean −0.1 and variance 1. The book says only that B has many actions, and we give it 10. With no discount, left is worth −0.1 and right is worth 0, so left is always the worse move.</p>
+        <p>We run <a href="../reinforcement-learning/sarsa-and-q-learning.html#update-rules">Q-learning</a> on it with the book's settings: <a href="../reinforcement-learning/epsilon-greedy-exploration.html#floor">ε-greedy</a> actions with ε = 0.1, a step size of 0.1, and every estimate starting at 0.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 6.7, p. 135, the paragraph below Figure 6.5, and the Figure 6.5 caption" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=157">1</a></sup> Take one run after 30 episodes, 24 of which went left. Fig.&nbsp;1 shows its ten estimates at B. Nine of the actions have been tried, and their estimates run from −0.183 to 0.314, though each action is worth −0.1.</p>
+        <figure class="nb-figure">
+<div style="display: flex; flex-wrap: wrap; gap: 1rem"><svg viewBox="0 0 400 168" role="img" aria-label="Diagram of the problem. Episodes start in state A. The action right ends the episode with reward 0. The action left moves to state B with reward 0. From B, ten actions each end the episode with a reward drawn from a normal distribution with mean minus 0.1 and variance 1. So left is worth minus 0.1 and right is worth 0." style="flex: 1 1 18rem; min-width: 0; height: auto"><defs><marker id="nb-dq-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" style="fill:var(--ink-soft)"/></marker></defs><text x="10" y="20" style="font-family:var(--sans);font-size:14px;font-weight:600;fill:var(--ink)">Sutton and Barto’s Example 6.7</text><rect x="8" y="68" width="50" height="44" rx="5" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><text x="33" y="95" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">end</text><rect x="342" y="68" width="50" height="44" rx="5" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><text x="367" y="95" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">end</text><circle cx="152" cy="90" r="22" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><text x="152" y="95" text-anchor="middle" style="font-family:var(--sans);font-size:15px;font-weight:600;fill:var(--ink)">B</text><circle cx="252" cy="90" r="22" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><text x="252" y="95" text-anchor="middle" style="font-family:var(--sans);font-size:15px;font-weight:600;fill:var(--ink)">A</text><line x1="230" y1="90" x2="176" y2="90" style="stroke:var(--ink-soft);stroke-width:1.3" marker-end="url(#nb-dq-arrow)"/><line x1="274" y1="90" x2="340" y2="90" style="stroke:var(--ink-soft);stroke-width:1.3" marker-end="url(#nb-dq-arrow)"/><line x1="130" y1="90" x2="61" y2="72" style="stroke:var(--ink-soft);stroke-width:0.9"/><line x1="130" y1="90" x2="61" y2="76" style="stroke:var(--ink-soft);stroke-width:0.9"/><line x1="130" y1="90" x2="61" y2="80" style="stroke:var(--ink-soft);stroke-width:0.9"/><line x1="130" y1="90" x2="61" y2="84" style="stroke:var(--ink-soft);stroke-width:0.9"/><line x1="130" y1="90" x2="61" y2="88" style="stroke:var(--ink-soft);stroke-width:0.9"/><line x1="130" y1="90" x2="61" y2="92" style="stroke:var(--ink-soft);stroke-width:0.9"/><line x1="130" y1="90" x2="61" y2="96" style="stroke:var(--ink-soft);stroke-width:0.9"/><line x1="130" y1="90" x2="61" y2="100" style="stroke:var(--ink-soft);stroke-width:0.9"/><line x1="130" y1="90" x2="61" y2="104" style="stroke:var(--ink-soft);stroke-width:0.9"/><line x1="130" y1="90" x2="61" y2="108" style="stroke:var(--ink-soft);stroke-width:0.9"/><text x="203" y="81" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">left</text><text x="203" y="112" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">reward 0</text><text x="307" y="81" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">right</text><text x="307" y="112" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">reward 0</text><text x="94" y="60" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">10 actions</text><text x="94" y="130" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">each pays a draw</text><text x="94" y="146" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">from N(−0.1, 1)</text><text x="252" y="152" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">left is worth −0.1, right 0</text></svg><svg viewBox="0 0 400 236" role="img" aria-label="Lollipop chart of the ten estimates Q(B, a) in run 2 of Q-learning after 30 episodes, against a dashed line at minus 0.1, the true value of every action. Values: action 0: 0.000, action 1: −0.084, action 2: −0.103, action 3: −0.027, action 4: 0.314, action 5: −0.183, action 6: −0.071, action 7: −0.034, action 8: −0.163, action 9: −0.086. The largest, 0.314 for action 4, is marked; action 0 is untried." style="flex: 1 1 18rem; min-width: 0; height: auto"><text x="52" y="20" style="font-family:var(--sans);font-size:14px;font-weight:600;fill:var(--ink)">Q-learning’s estimates at B</text><line x1="52" y1="182.5" x2="384" y2="182.5" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="186.5" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">−0.2</text><line x1="52" y1="155.5" x2="384" y2="155.5" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="159.5" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">−0.1</text><line x1="52" y1="128.5" x2="384" y2="128.5" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="132.5" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">0.0</text><line x1="52" y1="101.5" x2="384" y2="101.5" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="105.5" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">0.1</text><line x1="52" y1="74.5" x2="384" y2="74.5" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="78.5" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">0.2</text><line x1="52" y1="47.5" x2="384" y2="47.5" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="51.5" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">0.3</text><line x1="52" y1="155.5" x2="384" y2="155.5" style="stroke:var(--ink);stroke-width:1.2;stroke-dasharray:5 4"/><line x1="60" y1="34" x2="86" y2="34" style="stroke:var(--ink);stroke-width:1.2;stroke-dasharray:5 4"/><text x="92" y="38" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">true value, −0.1</text><line x1="68.0" y1="155.5" x2="68.0" y2="128.5" style="stroke:var(--chart-1);stroke-width:1.6"/><circle cx="68.0" cy="128.5" r="4" style="fill:var(--panel);stroke:var(--chart-1);stroke-width:1.6"/><text x="68.0" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">0</text><line x1="101.3" y1="155.5" x2="101.3" y2="151.2" style="stroke:var(--chart-1);stroke-width:1.6"/><circle cx="101.3" cy="151.2" r="4" style="fill:var(--chart-1)"/><text x="101.3" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">1</text><line x1="134.7" y1="155.5" x2="134.7" y2="156.3" style="stroke:var(--chart-1);stroke-width:1.6"/><circle cx="134.7" cy="156.3" r="4" style="fill:var(--chart-1)"/><text x="134.7" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">2</text><line x1="168.0" y1="155.5" x2="168.0" y2="135.8" style="stroke:var(--chart-1);stroke-width:1.6"/><circle cx="168.0" cy="135.8" r="4" style="fill:var(--chart-1)"/><text x="168.0" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">3</text><line x1="201.3" y1="155.5" x2="201.3" y2="43.7" style="stroke:var(--chart-2);stroke-width:2.4"/><circle cx="201.3" cy="43.7" r="5" style="fill:var(--chart-2)"/><text x="201.3" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">4</text><line x1="234.7" y1="155.5" x2="234.7" y2="177.9" style="stroke:var(--chart-1);stroke-width:1.6"/><circle cx="234.7" cy="177.9" r="4" style="fill:var(--chart-1)"/><text x="234.7" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">5</text><line x1="268.0" y1="155.5" x2="268.0" y2="147.7" style="stroke:var(--chart-1);stroke-width:1.6"/><circle cx="268.0" cy="147.7" r="4" style="fill:var(--chart-1)"/><text x="268.0" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">6</text><line x1="301.3" y1="155.5" x2="301.3" y2="137.7" style="stroke:var(--chart-1);stroke-width:1.6"/><circle cx="301.3" cy="137.7" r="4" style="fill:var(--chart-1)"/><text x="301.3" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">7</text><line x1="334.7" y1="155.5" x2="334.7" y2="172.5" style="stroke:var(--chart-1);stroke-width:1.6"/><circle cx="334.7" cy="172.5" r="4" style="fill:var(--chart-1)"/><text x="334.7" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">8</text><line x1="368.0" y1="155.5" x2="368.0" y2="151.7" style="stroke:var(--chart-1);stroke-width:1.6"/><circle cx="368.0" cy="151.7" r="4" style="fill:var(--chart-1)"/><text x="368.0" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">9</text><text x="218" y="232" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">action at B</text><text x="213.3" y="47.7" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">largest, 0.314</text><text x="213.3" y="63.7" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">Q-learning’s target</text><text x="213.3" y="79.7" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">reads this one</text></svg></div>
+          <figcaption>Fig.&nbsp;1 · Example 6.7 with 10 actions at B,<sup class="nb-cite"><a href="#s1" data-nb-locator="Example 6.7 and the Figure 6.5 inset, pp. 134-135" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=157">1</a></sup> and Q-learning's estimates at B after 30 episodes of run 2, drawn from −0.1, the true value of every action. The hollow dot is the untried action. From the output of <code>double_q.py</code>.</figcaption>
+        </figure>
+        <p>Q-learning's target for (A, left) is the reward of 0 plus the largest estimate at B, 0.314. That estimate belongs to action 4, whose rewards happened to come out high. Updates toward targets like this one have lifted Q(A, left) to 0.097. Q(A, right) is exactly 0, because right always pays 0 and its estimate started there. So the greedy move at A is left.</p>
+      </section>
+
+      <section data-nb-section="largest-estimate" id="largest-estimate">
+        <h2>Why the largest estimate runs high</h2>
+        <p>Q-learning's target needs max<sub>a</sub> q(B, a), the value of B's best action, and uses max<sub>a</sub> Q(B, a), the largest estimate. Suppose every estimate is unbiased, E[Q(B, a)] = q(B, a). The largest estimate is at least as large as each single one, max<sub>a</sub> Q(B, a) ≥ Q(B, j) for every action j, and taking expectations keeps the inequality.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} \mathbb{E}[\max_a Q(B,a)] &amp;\ge \mathbb{E}[Q(B,j)] = q(B,j) \\ \mathbb{E}[\max_a Q(B,a)] &amp;\ge \max_j q(B,j) \end{aligned}</div>
+          <figcaption>The first line holds for every action j, so it holds for the best one, which gives the second.</figcaption>
+        </figure>
+        <p>The inequality is strict whenever noise can lift another action's estimate above the best action's. At B all ten actions are worth −0.1, and any noise in their estimates puts the largest above −0.1 on average. In Fig.&nbsp;1 it sits 0.41 above. More actions give the noise more chances to produce a high estimate, so the bias grows with the number of actions.</p>
+        <p>Sutton and Barto call this maximization bias.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 6.7, first paragraph, p. 134" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=156">1</a></sup> Thrun and Schwartz first pointed it out in Q-learning, in 1993.<sup class="nb-cite"><a href="#s2" data-nb-locator="Section 2, The Overestimation Phenomenon, pp. 2-3" data-nb-url="https://www.ri.cmu.edu/pub_files/pub1/thrun_sebastian_1993_1/thrun_sebastian_1993_1.pdf#page=2">2</a></sup> Van Hasselt calls max<sub>a</sub> Q(s′, a) the single estimator of the largest expected value, and notes that it is biased upward.<sup class="nb-cite"><a href="#s3" data-nb-locator="Section 2.1, The Single Estimator, pp. 2-3" data-nb-url="https://proceedings.neurips.cc/paper_files/paper/2010/file/091d584fced301b442654dd8c23b3fc9-Paper.pdf#page=3">3</a></sup> Q(A, left) is trained toward the biased target, so it inherits the excess, and the greedy policy at A acts on it.</p>
+      </section>
+
+      <section data-nb-section="double-estimator" id="double-estimator">
+        <h2>Choosing with one table and valuing with another</h2>
+        <p>The max does two jobs with one set of numbers. It picks the action whose estimate is largest, and it reports that same estimate as the value. The pick favors an estimate whose noise came out high, and the report keeps that noise. Van Hasselt's double estimator gives the two jobs to two sets of estimates, Q<sub>1</sub> and Q<sub>2</sub>, learned from separate samples.<sup class="nb-cite"><a href="#s3" data-nb-locator="Section 2.2, The Double Estimator, p. 3" data-nb-url="https://proceedings.neurips.cc/paper_files/paper/2010/file/091d584fced301b442654dd8c23b3fc9-Paper.pdf#page=3">3</a></sup> Q<sub>1</sub> picks a* = argmax<sub>a</sub> Q<sub>1</sub>(B, a), and Q<sub>2</sub>(B, a*) is the value.</p>
+        <p>Q<sub>2</sub> never saw the samples that decided the pick, so its noise is independent of a*. Among the runs where Q<sub>1</sub> picks action j, Q<sub>2</sub>(B, j) therefore still averages q(B, j). Averaging over the pick gives the following.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} \mathbb{E}[Q_2(B, a^*)] &amp;= \sum_j \htmlClass{nb-mc1}{P(a^* = j)}\; q(B, j) \\ &amp;\le \max_j q(B, j) \end{aligned}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">P(a^* = j)</span><span>how often Q<sub>1</sub> picks action j</span></li>
+          </ul>
+          <figcaption>The double estimator's average: van Hasselt's Lemma 1, with the independence its proof uses written out.<sup class="nb-cite"><a href="#s3" data-nb-locator="Lemma 1 and proof, p. 4; the independence in Section 2.2, p. 3" data-nb-url="https://proceedings.neurips.cc/paper_files/paper/2010/file/091d584fced301b442654dd8c23b3fc9-Paper.pdf#page=4">3</a></sup></figcaption>
+        </figure>
+        <p>A weighted average of values can't exceed the largest of them, so the upward bias is gone. The two sides are equal when Q<sub>1</sub> always picks a best action, and at B every action is a best action. Where values differ, noise sometimes makes Q<sub>1</sub> pick a worse action, and the double estimator then averages below the best value. In van Hasselt's grid world, Double Q-learning's estimate of the start state's value stayed below the true value.<sup class="nb-cite"><a href="#s3" data-nb-locator="Section 3, p. 4; Section 4.2 and Figure 2, p. 7" data-nb-url="https://proceedings.neurips.cc/paper_files/paper/2010/file/091d584fced301b442654dd8c23b3fc9-Paper.pdf#page=7">3</a></sup></p>
+        <p>Double Q-learning puts the double estimator inside Q-learning's update.<sup class="nb-cite"><a href="#s3" data-nb-locator="Algorithm 1, p. 5" data-nb-url="https://proceedings.neurips.cc/paper_files/paper/2010/file/091d584fced301b442654dd8c23b3fc9-Paper.pdf#page=5">3</a></sup> It keeps two tables. After each transition a coin picks the table to update. That table picks the action at the next state, and the other table values it.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} Q_1(S, A) &amp;\leftarrow Q_1(S, A) + \alpha\, \delta \\ \delta &amp;= R + \gamma\, \htmlClass{nb-mc2}{Q_2}\bigl(S', \htmlClass{nb-mc1}{\arg\max_a Q_1(S', a)}\bigr) \\ &amp;\quad - Q_1(S, A) \end{aligned}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">\arg\max_a Q_1(S', a)</span><span>the action the updated table picks at S′</span></li>
+            <li><span class="nb-math-term nb-mc2">Q_2</span><span>the other table, which values that action</span></li>
+          </ul>
+          <figcaption>Double Q-learning's update when the coin picks Q<sub>1</sub>. When it picks Q<sub>2</sub>, the tables swap places. Sutton and Barto's equation 6.10.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 6.7, equation 6.10, p. 136" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=158">1</a></sup></figcaption>
+        </figure>
+        <p>The agent acts ε-greedily on Q<sub>1</sub> + Q<sub>2</sub>.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 6.7, the boxed Double Q-learning algorithm, p. 136" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=158">1</a></sup> Each table learns from its own half of the transitions. The halves are not fully independent, because each table's target reads the other table.</p>
+        <p>Fig.&nbsp;2 shows the two tables at B in one run of Double Q-learning after 30 episodes. Q<sub>1</sub>'s largest estimate is 0.189, for action 4. Q<sub>2</sub> learned about action 4 from other rewards and puts it at −0.136. When the coin picks Q<sub>1</sub>, the target for (A, left) is −0.136, where Q<sub>1</sub>'s own maximum would give 0.189.</p>
+        <figure class="nb-figure">
+<div style="display: flex; flex-wrap: wrap; gap: 1rem"><svg viewBox="0 0 400 236" role="img" aria-label="Lollipop chart of Q1(B, a) in run 2 of Double Q-learning after 30 episodes. Values: action 0: 0.000, action 1: −0.188, action 2: −0.082, action 3: 0.000, action 4: 0.189, action 5: −0.012, action 6: 0.000, action 7: 0.000, action 8: 0.073, action 9: 0.000. The largest, 0.189 for action 4, is marked." style="flex: 1 1 18rem; min-width: 0; height: auto"><text x="52" y="20" style="font-family:var(--sans);font-size:14px;font-weight:600;fill:var(--ink)">Q₁ picks the action</text><line x1="52" y1="182.5" x2="384" y2="182.5" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="186.5" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">−0.2</text><line x1="52" y1="155.5" x2="384" y2="155.5" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="159.5" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">−0.1</text><line x1="52" y1="128.5" x2="384" y2="128.5" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="132.5" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">0.0</text><line x1="52" y1="101.5" x2="384" y2="101.5" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="105.5" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">0.1</text><line x1="52" y1="74.5" x2="384" y2="74.5" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="78.5" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">0.2</text><line x1="52" y1="47.5" x2="384" y2="47.5" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="51.5" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">0.3</text><line x1="52" y1="155.5" x2="384" y2="155.5" style="stroke:var(--ink);stroke-width:1.2;stroke-dasharray:5 4"/><line x1="60" y1="34" x2="86" y2="34" style="stroke:var(--ink);stroke-width:1.2;stroke-dasharray:5 4"/><text x="92" y="38" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">true value, −0.1</text><line x1="68.0" y1="155.5" x2="68.0" y2="128.5" style="stroke:var(--chart-1);stroke-width:1.6"/><circle cx="68.0" cy="128.5" r="4" style="fill:var(--panel);stroke:var(--chart-1);stroke-width:1.6"/><text x="68.0" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">0</text><line x1="101.3" y1="155.5" x2="101.3" y2="179.3" style="stroke:var(--chart-1);stroke-width:1.6"/><circle cx="101.3" cy="179.3" r="4" style="fill:var(--chart-1)"/><text x="101.3" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">1</text><line x1="134.7" y1="155.5" x2="134.7" y2="150.6" style="stroke:var(--chart-1);stroke-width:1.6"/><circle cx="134.7" cy="150.6" r="4" style="fill:var(--chart-1)"/><text x="134.7" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">2</text><line x1="168.0" y1="155.5" x2="168.0" y2="128.5" style="stroke:var(--chart-1);stroke-width:1.6"/><circle cx="168.0" cy="128.5" r="4" style="fill:var(--panel);stroke:var(--chart-1);stroke-width:1.6"/><text x="168.0" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">3</text><line x1="201.3" y1="155.5" x2="201.3" y2="77.5" style="stroke:var(--chart-2);stroke-width:2.4"/><circle cx="201.3" cy="77.5" r="5" style="fill:var(--chart-2)"/><text x="201.3" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">4</text><line x1="234.7" y1="155.5" x2="234.7" y2="131.7" style="stroke:var(--chart-1);stroke-width:1.6"/><circle cx="234.7" cy="131.7" r="4" style="fill:var(--chart-1)"/><text x="234.7" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">5</text><line x1="268.0" y1="155.5" x2="268.0" y2="128.5" style="stroke:var(--chart-1);stroke-width:1.6"/><circle cx="268.0" cy="128.5" r="4" style="fill:var(--panel);stroke:var(--chart-1);stroke-width:1.6"/><text x="268.0" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">6</text><line x1="301.3" y1="155.5" x2="301.3" y2="128.5" style="stroke:var(--chart-1);stroke-width:1.6"/><circle cx="301.3" cy="128.5" r="4" style="fill:var(--panel);stroke:var(--chart-1);stroke-width:1.6"/><text x="301.3" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">7</text><line x1="334.7" y1="155.5" x2="334.7" y2="108.8" style="stroke:var(--chart-1);stroke-width:1.6"/><circle cx="334.7" cy="108.8" r="4" style="fill:var(--chart-1)"/><text x="334.7" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">8</text><line x1="368.0" y1="155.5" x2="368.0" y2="128.5" style="stroke:var(--chart-1);stroke-width:1.6"/><circle cx="368.0" cy="128.5" r="4" style="fill:var(--panel);stroke:var(--chart-1);stroke-width:1.6"/><text x="368.0" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">9</text><text x="218" y="232" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">action at B</text><text x="213.3" y="81.5" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">largest, 0.189:</text><text x="213.3" y="97.5" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">Q₁ picks action 4</text></svg><svg viewBox="0 0 400 236" role="img" aria-label="Lollipop chart of Q2(B, a) in the same run. Values: action 0: 0.000, action 1: 0.000, action 2: −0.024, action 3: 0.000, action 4: −0.136, action 5: 0.005, action 6: 0.000, action 7: 0.000, action 8: −0.064, action 9: 0.000. Action 4, the one Q1 picked, is marked at −0.136." style="flex: 1 1 18rem; min-width: 0; height: auto"><text x="52" y="20" style="font-family:var(--sans);font-size:14px;font-weight:600;fill:var(--ink)">Q₂ values it</text><line x1="52" y1="182.5" x2="384" y2="182.5" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="186.5" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">−0.2</text><line x1="52" y1="155.5" x2="384" y2="155.5" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="159.5" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">−0.1</text><line x1="52" y1="128.5" x2="384" y2="128.5" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="132.5" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">0.0</text><line x1="52" y1="101.5" x2="384" y2="101.5" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="105.5" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">0.1</text><line x1="52" y1="74.5" x2="384" y2="74.5" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="78.5" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">0.2</text><line x1="52" y1="47.5" x2="384" y2="47.5" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="51.5" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">0.3</text><line x1="52" y1="155.5" x2="384" y2="155.5" style="stroke:var(--ink);stroke-width:1.2;stroke-dasharray:5 4"/><line x1="60" y1="34" x2="86" y2="34" style="stroke:var(--ink);stroke-width:1.2;stroke-dasharray:5 4"/><text x="92" y="38" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">true value, −0.1</text><line x1="68.0" y1="155.5" x2="68.0" y2="128.5" style="stroke:var(--chart-1);stroke-width:1.6"/><circle cx="68.0" cy="128.5" r="4" style="fill:var(--panel);stroke:var(--chart-1);stroke-width:1.6"/><text x="68.0" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">0</text><line x1="101.3" y1="155.5" x2="101.3" y2="128.5" style="stroke:var(--chart-1);stroke-width:1.6"/><circle cx="101.3" cy="128.5" r="4" style="fill:var(--panel);stroke:var(--chart-1);stroke-width:1.6"/><text x="101.3" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">1</text><line x1="134.7" y1="155.5" x2="134.7" y2="135.0" style="stroke:var(--chart-1);stroke-width:1.6"/><circle cx="134.7" cy="135.0" r="4" style="fill:var(--chart-1)"/><text x="134.7" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">2</text><line x1="168.0" y1="155.5" x2="168.0" y2="128.5" style="stroke:var(--chart-1);stroke-width:1.6"/><circle cx="168.0" cy="128.5" r="4" style="fill:var(--panel);stroke:var(--chart-1);stroke-width:1.6"/><text x="168.0" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">3</text><line x1="201.3" y1="155.5" x2="201.3" y2="165.2" style="stroke:var(--chart-2);stroke-width:2.4"/><circle cx="201.3" cy="165.2" r="5" style="fill:var(--chart-2)"/><text x="201.3" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">4</text><line x1="234.7" y1="155.5" x2="234.7" y2="127.1" style="stroke:var(--chart-1);stroke-width:1.6"/><circle cx="234.7" cy="127.1" r="4" style="fill:var(--chart-1)"/><text x="234.7" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">5</text><line x1="268.0" y1="155.5" x2="268.0" y2="128.5" style="stroke:var(--chart-1);stroke-width:1.6"/><circle cx="268.0" cy="128.5" r="4" style="fill:var(--panel);stroke:var(--chart-1);stroke-width:1.6"/><text x="268.0" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">6</text><line x1="301.3" y1="155.5" x2="301.3" y2="128.5" style="stroke:var(--chart-1);stroke-width:1.6"/><circle cx="301.3" cy="128.5" r="4" style="fill:var(--panel);stroke:var(--chart-1);stroke-width:1.6"/><text x="301.3" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">7</text><line x1="334.7" y1="155.5" x2="334.7" y2="145.8" style="stroke:var(--chart-1);stroke-width:1.6"/><circle cx="334.7" cy="145.8" r="4" style="fill:var(--chart-1)"/><text x="334.7" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">8</text><line x1="368.0" y1="155.5" x2="368.0" y2="128.5" style="stroke:var(--chart-1);stroke-width:1.6"/><circle cx="368.0" cy="128.5" r="4" style="fill:var(--panel);stroke:var(--chart-1);stroke-width:1.6"/><text x="368.0" y="214" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">9</text><text x="218" y="232" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">action at B</text><line x1="201.3" y1="66.5" x2="201.3" y2="158.2" style="stroke:var(--ink-soft);stroke-width:1;stroke-dasharray:2 3"/><text x="213.3" y="78.5" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">Q₂(B, 4) = −0.136:</text><text x="213.3" y="94.5" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">the target reads this one</text></svg></div>
+          <figcaption>Fig.&nbsp;2 · Double Q-learning's two tables at B after 30 episodes of run 2, drawn as in Fig.&nbsp;1. Hollow dots are actions a table has not yet updated. From the output of <code>double_q.py</code>.</figcaption>
+        </figure>
+      </section>
+
+      <section data-nb-section="same-samples" id="same-samples">
+        <h2>The fix needs samples the choosing table never saw</h2>
+        <p><code>double_q.py</code> runs each method 10,000 times for 300 episodes, as Sutton and Barto's Figure 6.5 does.<sup class="nb-cite"><a href="#s1" data-nb-locator="Figure 6.5 and caption, p. 135" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=157">1</a></sup> A third method, <code>same</code>, is Double Q-learning with both tables updated on every transition. Each table still values the other's pick, and only the separate samples are gone. Fig.&nbsp;3 shows how often each method's agent goes left from A, and what it estimates left to be worth.</p>
+        <details>
+          <summary><code>double_q.py</code>, complete</summary>
+          <p><code>uv run double_q.py</code> installs numpy and takes about half a minute on four cores.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">double_q.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.11"
+# dependencies = ["numpy"]
+# ///
+"""Q-learning and Double Q-learning on Sutton and Barto's Example 6.7.
+
+Every episode starts in A. Right ends it with reward 0. Left moves to B with
+reward 0, and each of B's 10 actions ends the episode with a reward drawn
+from a normal distribution with mean -0.1 and variance 1. A third method,
+"same", is Double Q-learning with both tables updated on every transition,
+so that neither table has samples of its own.
+"""
+from multiprocessing import Pool
+
+import numpy as np
+
+ACTIONS = {"A": 2, "B": 10}  # at A, action 0 is right and action 1 is left
+RIGHT, LEFT = 0, 1
+ALPHA, EPS = 0.1, 0.1  # no discount: gamma = 1
+EPISODES, RUNS = 300, 10_000
+SNAP_RUN, SNAP_EPISODE = 2, 30  # the tables printed first
+METHODS = ["q", "double", "same"]
+
+
+def argmax(values, rng):
+    """The index of the largest value, with ties broken at random."""
+    return int(rng.choice(np.flatnonzero(values == values.max())))
+
+
+def choose(values, rng):
+    """eps-greedy: a uniformly random action with probability EPS."""
+    if rng.random() &lt; EPS:
+        return int(rng.integers(len(values)))
+    return argmax(values, rng)
+
+
+def target(r, s_next, select, value, rng):
+    """r, plus the value table's estimate of the action that the select
+    table rates highest at s_next. The end of the episode is worth 0."""
+    if s_next is None:
+        return r
+    return r + value[s_next][argmax(select[s_next], rng)]
+
+
+def update(method, Q1, Q2, s, a, r, s_next, rng):
+    """One update of the pair (s, a). Q-learning uses Q1 only."""
+    if method == "q":
+        Q1[s][a] += ALPHA * (target(r, s_next, Q1, Q1, rng) - Q1[s][a])
+    elif method == "double":  # a coin picks the table to update
+        Q, other = (Q1, Q2) if rng.random() &lt; 0.5 else (Q2, Q1)
+        Q[s][a] += ALPHA * (target(r, s_next, Q, other, rng) - Q[s][a])
+    else:  # "same": both tables, from every transition
+        y1, y2 = target(r, s_next, Q1, Q2, rng), target(r, s_next, Q2, Q1, rng)
+        Q1[s][a] += ALPHA * (y1 - Q1[s][a])
+        Q2[s][a] += ALPHA * (y2 - Q2[s][a])
+
+
+def run(method, seed, episodes=EPISODES):
+    """One run from zero estimates. Returns, per episode, whether the agent
+    went left and its estimate of Q(A, left) after the episode (with two
+    tables, their average), then the tables. Actions are eps-greedy in Q1,
+    or in Q1 + Q2 with two tables."""
+    rng = np.random.default_rng(seed)
+    Q1 = {s: np.zeros(n) for s, n in ACTIONS.items()}
+    Q2 = {s: np.zeros(n) for s, n in ACTIONS.items()}
+    tables = 1 if method == "q" else 2
+    left, q_left = np.zeros(episodes), np.zeros(episodes)
+    for k in range(episodes):
+        a = choose(Q1["A"] + (tables - 1) * Q2["A"], rng)
+        if a == LEFT:
+            update(method, Q1, Q2, "A", LEFT, 0.0, "B", rng)
+            b = choose(Q1["B"] + (tables - 1) * Q2["B"], rng)
+            update(method, Q1, Q2, "B", b, rng.normal(-0.1, 1.0), None, rng)
+        else:
+            update(method, Q1, Q2, "A", RIGHT, 0.0, None, rng)
+        left[k] = a == LEFT
+        q_left[k] = (Q1["A"][LEFT] + (tables - 1) * Q2["A"][LEFT]) / tables
+    return left, q_left, Q1, Q2
+
+
+def curves(job):
+    return run(*job)[:2]
+
+
+def main():
+    for method in ("q", "double"):
+        left, _, Q1, Q2 = run(method, SNAP_RUN, SNAP_EPISODE)
+        print(f"run {SNAP_RUN} of {method} after episode {SNAP_EPISODE},"
+              f" {left.sum():.0f} of them left")
+        for name, Q in (("Q1", Q1), ("Q2", Q2))[:1 if method == "q" else 2]:
+            print(f"  {name}(B, .) {Q['B'].round(3)}"
+                  f"  {name}(A, left) {Q['A'][LEFT]:.3f}")
+    jobs = [(method, seed) for method in METHODS for seed in range(RUNS)]
+    with Pool() as pool:
+        out = np.array(pool.map(curves, jobs, chunksize=250))
+    out = out.reshape(len(METHODS), RUNS, 2, EPISODES).mean(axis=1)
+    left, q_left = 100 * out[:, 0], out[:, 1]  # left as a percentage
+    print(f"\n{RUNS:,} runs per method, means over runs")
+    print(f"{'':11}{'% of runs going left':^27}{'Q(A, left) after the last':^27}")
+    print(f"{'episodes':&gt;11}" + "".join(f"{m:&gt;9}" for m in METHODS) * 2)
+    for k in range(0, EPISODES, 10):
+        print(f"{k + 1:4d}-{k + 10:&lt;6d}"
+              + "".join(f"{x:9.1f}" for x in left[:, k:k + 10].mean(axis=1))
+              + "".join(f"{x:9.3f}" for x in q_left[:, k + 9]))
+    print("\nlargest Q(A, left), mean over runs, and its episode")
+    for m, row in zip(METHODS, q_left):
+        print(f"{m:&gt;9} {row.max():6.3f}  episode {row.argmax() + 1}")
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+        </figure>
+        </details>
+        <details>
+          <summary>The output of <code>uv run double_q.py</code></summary>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run double_q.py</span><span>text</span></div>
+          <pre><code data-language="text">run 2 of q after episode 30, 24 of them left
+  Q1(B, .) [ 0.    -0.084 -0.103 -0.027  0.314 -0.183 -0.071 -0.034 -0.163 -0.086]  Q1(A, left) 0.097
+run 2 of double after episode 30, 27 of them left
+  Q1(B, .) [ 0.    -0.188 -0.082  0.     0.189 -0.012  0.     0.     0.073  0.   ]  Q1(A, left) -0.004
+  Q2(B, .) [ 0.     0.    -0.024  0.    -0.136  0.005  0.     0.    -0.064  0.   ]  Q2(A, left) 0.023
+
+10,000 runs per method, means over runs
+              % of runs going left     Q(A, left) after the last 
+   episodes        q   double     same        q   double     same
+   1-10         68.8     48.9     69.2    0.035    0.001    0.035
+  11-20         92.2     35.5     92.4    0.080    0.004    0.081
+  21-30         93.2     23.3     93.2    0.101    0.003    0.101
+  31-40         89.8     17.4     90.2    0.103    0.001    0.103
+  41-50         84.8     14.7     85.2    0.098   -0.002    0.097
+  51-60         78.3     12.7     78.8    0.088   -0.004    0.088
+  61-70         71.2     11.1     71.1    0.076   -0.006    0.077
+  71-80         63.7     10.3     63.5    0.064   -0.008    0.065
+  81-90         55.9      9.5     55.6    0.053   -0.010    0.053
+  91-100        48.8      9.1     48.4    0.043   -0.011    0.042
+ 101-110        42.1      8.6     41.8    0.033   -0.013    0.032
+ 111-120        36.0      8.4     36.5    0.024   -0.014    0.024
+ 121-130        31.5      8.4     31.8    0.017   -0.016    0.017
+ 131-140        28.1      8.2     27.9    0.011   -0.017    0.011
+ 141-150        24.6      7.9     24.4    0.006   -0.019    0.006
+ 151-160        21.9      7.8     21.6    0.001   -0.020    0.001
+ 161-170        20.0      7.8     20.0   -0.002   -0.021   -0.003
+ 171-180        18.2      7.7     18.2   -0.006   -0.022   -0.006
+ 181-190        16.6      7.9     16.8   -0.009   -0.024   -0.009
+ 191-200        15.7      7.7     15.5   -0.012   -0.025   -0.012
+ 201-210        14.7      7.7     14.9   -0.014   -0.027   -0.014
+ 211-220        13.8      7.4     14.1   -0.016   -0.028   -0.016
+ 221-230        13.5      7.2     13.5   -0.019   -0.030   -0.018
+ 231-240        12.7      7.1     13.2   -0.020   -0.031   -0.020
+ 241-250        12.9      7.1     12.5   -0.022   -0.032   -0.021
+ 251-260        12.6      7.2     12.5   -0.022   -0.034   -0.022
+ 261-270        12.4      6.8     12.3   -0.024   -0.035   -0.024
+ 271-280        12.0      6.9     12.3   -0.025   -0.036   -0.025
+ 281-290        12.0      7.1     12.2   -0.026   -0.038   -0.026
+ 291-300        11.8      6.9     12.3   -0.027   -0.039   -0.026
+
+largest Q(A, left), mean over runs, and its episode
+        q  0.103  episode 36
+   double  0.004  episode 22
+     same  0.104  episode 37</code></pre>
+        </figure>
+        </details>
+        <figure class="nb-figure">
+<div style="display: flex; flex-wrap: wrap; gap: 1rem"><svg viewBox="0 0 400 252" role="img" aria-label="Line chart of the share of runs going left from A, averaged over ten-episode windows, for 300 episodes. Q-learning rises from 69% in episodes 1 to 10 to 93% and falls to 12% in episodes 291 to 300. Double Q-learning falls from 49% to 7%. The same-samples version lies on Q-learning's line throughout. A dashed line marks 5%." style="flex: 1 1 18rem; min-width: 0; height: auto"><text x="52" y="20" style="font-family:var(--sans);font-size:14px;font-weight:600;fill:var(--ink)">% of runs going left from A</text><line x1="52" y1="200.0" x2="384" y2="200.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="204.0" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">0%</text><line x1="52" y1="158.5" x2="384" y2="158.5" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="162.5" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">25%</text><line x1="52" y1="117.0" x2="384" y2="117.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="121.0" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">50%</text><line x1="52" y1="75.5" x2="384" y2="75.5" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="79.5" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">75%</text><line x1="52" y1="34.0" x2="384" y2="34.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="38.0" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">100%</text><text x="52.0" y="218" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">0</text><text x="162.7" y="218" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">100</text><text x="273.3" y="218" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">200</text><text x="384.0" y="218" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">300</text><line x1="52" y1="200" x2="384" y2="200" style="stroke:var(--ink-soft);stroke-width:1"/><text x="218" y="238" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">episode</text><line x1="52" y1="191.7" x2="384" y2="191.7" style="stroke:var(--ink);stroke-width:1.1;stroke-dasharray:5 4"/><polyline points="58.1,85.8 69.2,46.9 80.2,45.3 91.3,50.9 102.4,59.2 113.4,70.0 124.5,81.8 135.6,94.3 146.6,107.2 157.7,119.0 168.8,130.1 179.8,140.2 190.9,147.7 202.0,153.4 213.0,159.2 224.1,163.6 235.2,166.8 246.2,169.8 257.3,172.4 268.4,173.9 279.4,175.6 290.5,177.1 301.6,177.6 312.6,178.9 323.7,178.6 334.8,179.1 345.8,179.4 356.9,180.1 368.0,180.1 379.0,180.4" style="fill:none;stroke:var(--chart-1);stroke-width:2.2"/><polyline points="58.1,118.8 69.2,141.1 80.2,161.3 91.3,171.1 102.4,175.6 113.4,178.9 124.5,181.6 135.6,182.9 146.6,184.2 157.7,184.9 168.8,185.7 179.8,186.1 190.9,186.1 202.0,186.4 213.0,186.9 224.1,187.1 235.2,187.1 246.2,187.2 257.3,186.9 268.4,187.2 279.4,187.2 290.5,187.7 301.6,188.0 312.6,188.2 323.7,188.2 334.8,188.0 345.8,188.7 356.9,188.5 368.0,188.2 379.0,188.5" style="fill:none;stroke:var(--chart-2);stroke-width:2.2"/><circle cx="58.1" cy="85.1" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="69.2" cy="46.6" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="80.2" cy="45.3" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="91.3" cy="50.3" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="102.4" cy="58.6" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="113.4" cy="69.2" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="124.5" cy="82.0" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="135.6" cy="94.6" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="146.6" cy="107.7" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="157.7" cy="119.7" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="168.8" cy="130.6" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="179.8" cy="139.4" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="190.9" cy="147.2" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="202.0" cy="153.7" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="213.0" cy="159.5" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="224.1" cy="164.1" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="235.2" cy="166.8" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="246.2" cy="169.8" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="257.3" cy="172.1" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="268.4" cy="174.3" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="279.4" cy="175.3" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="290.5" cy="176.6" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="301.6" cy="177.6" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="312.6" cy="178.1" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="323.7" cy="179.2" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="334.8" cy="179.2" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="345.8" cy="179.6" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="356.9" cy="179.6" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="368.0" cy="179.7" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="379.0" cy="179.6" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><line x1="186" y1="52" x2="208" y2="52" style="stroke:var(--chart-1);stroke-width:2.2"/><text x="214" y="56" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">Q-learning</text><line x1="186" y1="70" x2="208" y2="70" style="stroke:var(--chart-2);stroke-width:2.2"/><text x="214" y="74" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">Double Q-learning</text><circle cx="197" cy="88" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><text x="214" y="92" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">same: shared samples</text><line x1="186" y1="106" x2="208" y2="106" style="stroke:var(--ink);stroke-width:1.1;stroke-dasharray:5 4"/><text x="214" y="110" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">5%, the ε-greedy minimum</text></svg><svg viewBox="0 0 400 252" role="img" aria-label="Line chart of the mean estimate Q(A, left) after each ten-episode window. Q-learning's rises to 0.103 and falls to -0.027 by episode 300. Double Q-learning's stays between 0.004 and -0.039. The same-samples version lies on Q-learning's line. Dashed lines mark 0, the estimate for right, and minus 0.1, the true value of left." style="flex: 1 1 18rem; min-width: 0; height: auto"><text x="52" y="20" style="font-family:var(--sans);font-size:14px;font-weight:600;fill:var(--ink)">Q(A, left), mean over runs</text><line x1="52" y1="174.5" x2="384" y2="174.5" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="178.5" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">−0.10</text><line x1="52" y1="142.5" x2="384" y2="142.5" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="146.5" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">−0.05</text><line x1="52" y1="110.6" x2="384" y2="110.6" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="114.6" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">0.00</text><line x1="52" y1="78.7" x2="384" y2="78.7" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="82.7" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">0.05</text><line x1="52" y1="46.8" x2="384" y2="46.8" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="46" y="50.8" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">0.10</text><text x="52.0" y="218" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">0</text><text x="162.7" y="218" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">100</text><text x="273.3" y="218" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">200</text><text x="384.0" y="218" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">300</text><line x1="52" y1="200" x2="384" y2="200" style="stroke:var(--ink-soft);stroke-width:1"/><text x="218" y="238" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">episode</text><line x1="52" y1="110.6" x2="384" y2="110.6" style="stroke:var(--ink);stroke-width:1.1;stroke-dasharray:5 4"/><text x="384" y="104.6" text-anchor="end" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">Q(A, right) = 0</text><line x1="52" y1="174.5" x2="384" y2="174.5" style="stroke:var(--ink);stroke-width:1.1;stroke-dasharray:5 4"/><text x="58" y="168.5" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">true value of left, −0.1</text><polyline points="63.1,88.3 74.2,59.5 85.2,46.1 96.3,44.9 107.4,48.0 118.4,54.4 129.5,62.1 140.6,69.8 151.6,76.8 162.7,83.2 173.8,89.5 184.8,95.3 195.9,99.8 207.0,103.6 218.0,106.8 229.1,110.0 240.2,111.9 251.2,114.4 262.3,116.4 273.4,118.3 284.4,119.6 295.5,120.8 306.6,122.7 317.6,123.4 328.7,124.7 339.8,124.7 350.8,125.9 361.9,126.6 373.0,127.2 384.0,127.9" style="fill:none;stroke:var(--chart-1);stroke-width:2.2"/><polyline points="63.1,110.0 74.2,108.1 85.2,108.7 96.3,110.0 107.4,111.9 118.4,113.2 129.5,114.4 140.6,115.7 151.6,117.0 162.7,117.6 173.8,118.9 184.8,119.6 195.9,120.8 207.0,121.5 218.0,122.7 229.1,123.4 240.2,124.0 251.2,124.7 262.3,125.9 273.4,126.6 284.4,127.9 295.5,128.5 306.6,129.8 317.6,130.4 328.7,131.0 339.8,132.3 350.8,133.0 361.9,133.6 373.0,134.9 384.0,135.5" style="fill:none;stroke:var(--chart-2);stroke-width:2.2"/><circle cx="63.1" cy="88.3" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="74.2" cy="58.9" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="85.2" cy="46.1" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="96.3" cy="44.9" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="107.4" cy="48.7" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="118.4" cy="54.4" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="129.5" cy="61.5" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="140.6" cy="69.1" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="151.6" cy="76.8" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="162.7" cy="83.8" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="173.8" cy="90.2" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="184.8" cy="95.3" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="195.9" cy="99.8" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="207.0" cy="103.6" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="218.0" cy="106.8" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="229.1" cy="110.0" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="240.2" cy="112.5" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="251.2" cy="114.4" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="262.3" cy="116.4" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="273.4" cy="118.3" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="284.4" cy="119.6" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="295.5" cy="120.8" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="306.6" cy="122.1" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="317.6" cy="123.4" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="328.7" cy="124.0" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="339.8" cy="124.7" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="350.8" cy="125.9" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="361.9" cy="126.6" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="373.0" cy="127.2" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><circle cx="384.0" cy="127.2" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><line x1="186" y1="44" x2="208" y2="44" style="stroke:var(--chart-1);stroke-width:2.2"/><text x="214" y="48" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">Q-learning</text><line x1="186" y1="62" x2="208" y2="62" style="stroke:var(--chart-2);stroke-width:2.2"/><text x="214" y="66" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">Double Q-learning</text><circle cx="197" cy="80" r="2.6" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.1"/><text x="214" y="84" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">same: shared samples</text></svg></div>
+          <figcaption>Fig.&nbsp;3 · Means over 10,000 runs of each method: the share of runs going left from A in each ten-episode window, and Q(A, left) after each window, averaging the two tables where there are two. From the output of <code>double_q.py</code>.</figcaption>
+        </figure>
+        <p>In episodes 21 to 30, Q-learning's agent goes left in 93% of runs. It recovers slowly, and in the last ten episodes the share is still 12%, above the 5% that ε-greedy actions guarantee each move at A. Double Q-learning's share falls from the start, from 49% in the first ten episodes to 7% in the last ten.</p>
+        <p>The second panel shows the estimate behind those choices. Q-learning's average Q(A, left) rises to 0.103 at episode 36, above right's 0, though left is worth −0.1. Double Q-learning's never rises more than 0.004 above 0. Neither average reaches −0.1 within 300 episodes. Every estimate starts at 0, and an estimate the agent seldom updates stays near its start. Over a few thousand episodes, though, Double Q-learning's average falls well below −0.1. Every action at B is a best action, so the downward bias derived above can't cause that drift, and this lesson doesn't test what does.</p>
+        <p>The <code>same</code> method's curves lie on Q-learning's in both panels. Its tables start equal and receive identical updates, so they stay equal. Q<sub>2</sub>(B, argmax<sub>a</sub> Q<sub>1</sub>(B, a)) is then max<sub>a</sub> Q<sub>1</sub>(B, a), Q-learning's target. A second table removes the bias only when it learned from samples the first table never saw.</p>
+      </section>
+
+      <section data-nb-section="double-dqn" id="double-dqn">
+        <h2>Double DQN borrows the target network as its second table</h2>
+        <p>DQN's target, y = r + γ max<sub>a</sub> Q(s′, a; θ⁻), uses the <a href="../reinforcement-learning/dqn-replay-and-target-networks.html#loss">target network</a> θ⁻ both to pick the action at the next state and to value it. Van Hasselt, Guez and Silver point out that this favors overestimated values, as in Q-learning.<sup class="nb-cite"><a href="#s4" data-nb-locator="Double Q-learning section, p. 2095" data-nb-url="https://ojs.aaai.org/index.php/AAAI/article/download/10295/10154#page=2">4</a></sup> Since DQN already has a second set of weights, Double DQN lets the online network θ pick the action and the target network value it.<sup class="nb-cite"><a href="#s4" data-nb-locator="Double DQN section, pp. 2096-2097" data-nb-url="https://ojs.aaai.org/index.php/AAAI/article/download/10295/10154#page=4">4</a></sup></p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} y &amp;= r + \gamma (1 - \text{terminated}) \\ &amp;\quad \times Q\bigl(s', \htmlClass{nb-mc1}{\arg\max_a Q(s', a; \theta)};\, \htmlClass{nb-mc2}{\theta^-}\bigr) \end{aligned}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">\arg\max_a Q(s', a; \theta)</span><span>the action the online network picks at s′</span></li>
+            <li><span class="nb-math-term nb-mc2">\theta^-</span><span>the target network, which values that action</span></li>
+          </ul>
+          <figcaption>The Double DQN target, with <code>dqn.py</code>'s termination flag.<sup class="nb-cite"><a href="#s4" data-nb-locator="Double DQN target, unnumbered, p. 2097" data-nb-url="https://ojs.aaai.org/index.php/AAAI/article/download/10295/10154#page=4">4</a></sup></figcaption>
+        </figure>
+        <p>Everything else stays as in DQN, hyperparameters included.<sup class="nb-cite"><a href="#s4" data-nb-locator="Double DQN section, p. 2097; Quality of the learned policies, p. 2099" data-nb-url="https://ojs.aaai.org/index.php/AAAI/article/download/10295/10154#page=6">4</a></sup> In <code>double_dqn.py</code> the change is the line that computes the next state's value.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">dqn.py and double_dqn.py · excerpts</span><span>python</span></div>
+          <pre><code data-language="python"># dqn.py: theta^- picks the action at s' and values it
+y = R + GAMMA * (1 - T) * q_target(S_next).max(dim=1).values
+
+# double_dqn.py: theta picks the action, theta^- values it
+best = q(S_next).argmax(dim=1, keepdim=True)
+next_value = q_target(S_next).gather(1, best).squeeze(1)
+y = R + GAMMA * (1 - T) * next_value</code></pre>
+        </figure>
+        <p>The target network is not an independent second table. In <code>dqn.py</code> it is a copy of θ at most 250 updates old, so its weights came from the same replayed transitions. Van Hasselt and colleagues call it "not fully decoupled".<sup class="nb-cite"><a href="#s4" data-nb-locator="Double DQN section, pp. 2096-2097" data-nb-url="https://ojs.aaai.org/index.php/AAAI/article/download/10295/10154#page=4">4</a></sup> Right after each copy θ⁻ equals θ, and both targets become Q-learning's.<sup class="nb-cite"><a href="#s4" data-nb-locator="Robustness to Human starts, p. 2099" data-nb-url="https://ojs.aaai.org/index.php/AAAI/article/download/10295/10154#page=6">4</a></sup> So Double DQN doesn't meet the double estimator's condition, and the derivation doesn't promise that it removes the bias.</p>
+        <p>On Atari, DQN's value estimates in Fig.&nbsp;4 end well above the average discounted return its final policy earned, and Double DQN's end much closer to their own.<sup class="nb-cite"><a href="#s4" data-nb-locator="Figure 3 and caption, p. 2098" data-nb-url="https://ojs.aaai.org/index.php/AAAI/article/download/10295/10154#page=5">4</a></sup> The authors observed DQN overestimating in all 49 games they tested.<sup class="nb-cite"><a href="#s4" data-nb-locator="Results on overoptimism, p. 2098" data-nb-url="https://ojs.aaai.org/index.php/AAAI/article/download/10295/10154#page=5">4</a></sup></p>
+        <figure class="nb-figure">
+          <img src="double-q-learning/asset-1.png" alt="Four line charts of value estimates against training steps, 0 to 200 million, for the Atari games Alien, Space Invaders, Time Pilot and Zaxxon. In each, DQN's estimate (orange) climbs and stays well above a flat orange line for the discounted return of DQN's final policy. Double DQN's estimate (blue) ends near a flat blue line for its own final policy in three games, and in Zaxxon above it by far less than DQN's gap." />
+          <figcaption>Fig.&nbsp;4 · Value estimates during training for DQN (orange) and Double DQN (blue), medians over six seeds, with flat lines at the average discounted return each final policy earned from the states it visited. Van Hasselt, Guez and Silver, Figure 3, top row.<sup class="nb-cite"><a href="#s4" data-nb-locator="Figure 3, top row, p. 2098" data-nb-url="https://ojs.aaai.org/index.php/AAAI/article/download/10295/10154#page=5">4</a></sup></figcaption>
+        </figure>
+        <p>On CartPole, with <code>dqn.py</code>'s settings and a few minutes of training per run, the comparison didn't settle. Which target's start-state estimate ended closer to its policy's discounted return changed from one set of seeds to the next.</p>
+        <details>
+          <summary><code>double_dqn.py</code>, complete</summary>
+          <p><code>double_dqn.py</code> imports from <a href="../reinforcement-learning/dqn-replay-and-target-networks.html#loss"><code>dqn.py</code></a>, which must sit in the same folder. Its evaluation lifts CartPole's 500-step time limit, because a cut at 500 steps caps the discounted return at 99.34, below the 100 a policy that never fails earns. One run of 50,000 steps takes about a minute on one core.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">double_dqn.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.11"
+# dependencies = ["torch==2.15.0", "gymnasium==1.4.0"]
+#
+# [tool.uv.sources]
+# torch = { index = "pytorch-cpu" }
+#
+# [[tool.uv.index]]
+# name = "pytorch-cpu"
+# url = "https://download.pytorch.org/whl/cpu"
+# explicit = true
+# ///
+"""Double DQN on CartPole-v1: dqn.py's training loop with its target changed.
+
+uv run double_dqn.py trains one agent, with --target double (the default) or
+--target dqn. Every 2,500 steps it prints the start state's estimate
+max_a Q(s0, a) beside the discounted return that the greedy policy earns
+from s0. The evaluation lifts CartPole's 500-step limit to 1,000 steps,
+because a cut at 500 caps the discounted return at 99.34, below 100.
+"""
+import argparse
+
+import gymnasium as gym
+import numpy as np
+import torch
+
+from dqn import (BATCH, BUFFER, EPS_STEPS, GAMMA, LR, PERIOD, EVAL_EPISODES,
+                 EVAL_EVERY, START, STEPS, Replay, greedy, q_network)
+
+
+def evaluate(q, env):
+    """Means over the same greedy episodes of max_a Q(s0, a) and of the
+    discounted return from s0."""
+    starts, returns = [], []
+    for _ in range(EVAL_EPISODES):
+        s, _ = env.reset()
+        with torch.no_grad():
+            starts.append(float(q(torch.as_tensor(s)).max()))
+        G, discount, done = 0.0, 1.0, False
+        while not done:
+            s, r, terminated, truncated, _ = env.step(greedy(q, s))
+            G, discount = G + discount * r, discount * GAMMA
+            done = terminated or truncated
+        returns.append(G)
+    return float(np.mean(starts)), float(np.mean(returns))
+
+
+def train(seed, target="double", steps=STEPS):
+    """dqn.py's train, with its default settings. Returns (step,
+    mean max_a Q(s0, a), mean discounted return) per evaluation."""
+    torch.manual_seed(seed)
+    rng = np.random.default_rng(seed)
+    env = gym.make("CartPole-v1")
+    eval_env = gym.make("CartPole-v1", max_episode_steps=1_000)
+    eval_env.reset(seed=1_000 + seed)  # later resets continue this stream
+    q, q_target = q_network(), q_network()
+    q_target.load_state_dict(q.state_dict())  # theta^- = theta
+    opt = torch.optim.Adam(q.parameters(), lr=LR)
+    replay, log, updates = Replay(BUFFER), [], 0
+    s, _ = env.reset(seed=seed)
+    for t in range(1, steps + 1):
+        eps = max(0.01, 1 - t / EPS_STEPS)
+        a = int(rng.integers(2)) if rng.random() &lt; eps else greedy(q, s)
+        s_next, r, terminated, truncated, _ = env.step(a)
+        replay.add(s, a, r, s_next, terminated)
+        s = env.reset()[0] if terminated or truncated else s_next
+        if t &gt; START:
+            S, A, R, S_next, T = replay.sample(rng, BATCH)
+            with torch.no_grad():
+                if target == "double":  # theta selects, theta^- values
+                    best = q(S_next).argmax(dim=1, keepdim=True)
+                    next_value = q_target(S_next).gather(1, best).squeeze(1)
+                else:  # DQN: theta^- selects and values
+                    next_value = q_target(S_next).max(dim=1).values
+                y = R + GAMMA * (1 - T) * next_value
+            Q = q(S).gather(1, A[:, None]).squeeze(1)
+            loss = ((y - Q) ** 2).mean()
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
+            updates += 1
+            if updates % PERIOD == 0:
+                q_target.load_state_dict(q.state_dict())  # theta^- = theta
+        if t % EVAL_EVERY == 0:
+            log.append((t, *evaluate(q, eval_env)))
+    return log
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--target", choices=["double", "dqn"], default="double")
+    parser.add_argument("--steps", type=int, default=STEPS)
+    args = parser.parse_args()
+    torch.set_num_threads(1)
+    print(f"{'step':&gt;6} {'max_a Q(s0, a)':&gt;15} {'discounted return':&gt;18}")
+    for t, v, G in train(args.seed, args.target, args.steps):
+        print(f"{t:6d} {v:15.1f} {G:18.1f}")
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+        </figure>
+        </details>
+        <aside class="nb-note">
+          <span class="nb-note-label">Problems</span>
+          <p>1. Suppose B had two actions with independent normal estimates, each with mean −0.1 and standard deviation 0.2. How far above −0.1 does the larger estimate sit on average? Use max(x, y) = (x + y)/2 + |x − y|/2.</p>
+          <details>
+            <summary>Answer</summary>
+            <p>The first term averages −0.1. The difference x − y is normal with mean 0 and standard deviation 0.2√2, so |x − y| averages 0.2√2 × √(2/π) = 0.226. Half of that, 0.113, is the bias. The larger estimate averages 0.013, so the target for (A, left) would still sit above right's 0.</p>
+          </details>
+          <p>2. Change B so that action 1 is worth 0 and action 2 is worth −1. Suppose noise makes Q<sub>1</sub> pick action 2 one time in five, and Q<sub>2</sub> is independent of Q<sub>1</sub>. What does the double estimator average?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>0.8 × 0 + 0.2 × (−1) = −0.2, below the best value of 0. This is the downward bias the derivation allows when values differ.</p>
+          </details>
+          <p>3. <a href="../reinforcement-learning/sarsa-and-q-learning.html#update-rules">SARSA's target</a> uses Q(B, A′), the estimate for the action the agent takes next at B. With ε = 0.1, is that target biased upward in Example 6.7?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>Yes. The agent takes the action with the largest estimate with probability 0.9 + 0.1/10 = 0.91, and each other action with 0.01. So the target averages 0.9 E[max<sub>a</sub> Q(B, a)] + 0.1 E[mean of the ten estimates]. With unbiased estimates the second expectation is −0.1 and the first is above −0.1, so the target sits above −0.1 by 90% of Q-learning's excess.</p>
+          </details>
+        </aside>
+      </section>
+
+      <section class="nb-bookend" data-nb-section="takeaway" id="takeaway">
+        <p class="nb-bookend-name">The takeaway</p>
+        <div class="nb-bookend-rule"></div>
+        <p>Q-learning's target values the next state by its largest estimate. The largest of several noisy estimates averages at least the best action's value, and more whenever noise can reorder them. So the target runs high, and so does every estimate trained toward it. In Example 6.7 the high target sent Q-learning's agent left in 93% of runs before it recovered. The double estimator lets one set of estimates pick the action and an independent set value it, which removes the upward bias and can bias the value downward instead. Two tables fed the same samples behaved like Q-learning. Double DQN's second set, the target network, is a recent copy of the online network and so only partly independent of it.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Go deeper</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="https://proceedings.neurips.cc/paper/2010/hash/091d584fced301b442654dd8c23b3fc9-Abstract.html">van Hasselt, Double Q-learning</a>: Sections 2.1 and 2.2 with Lemma 1 (pp. 2-4) set the single and double estimators side by side, and Section 4.2 (p. 7) shows Double Q-learning's estimate settling below the true value on a 3×3 grid.</dd>
+          <dt>02</dt>
+          <dd><a href="https://ojs.aaai.org/index.php/AAAI/article/view/10295">van Hasselt, Guez and Silver, Deep Reinforcement Learning with Double Q-learning</a>: Theorem 1 (p. 2095) bounds the overestimation from below when every action has the same true value and the errors average to zero, and the lower rows of Figure 3 (p. 2098) show two games where DQN's scores fell as its overestimates began.</dd>
+          <dt>03</dt>
+          <dd><a href="https://www.ri.cmu.edu/pub_files/pub1/thrun_sebastian_1993_1/thrun_sebastian_1993_1.pdf">Thrun and Schwartz, Issues in Using Function Approximation for Reinforcement Learning</a>: Section 2 works out the overestimation for uniform noise in the estimates, and how it grows with the number of actions.</dd>
+          <dt>04</dt>
+          <dd><a href="https://proceedings.mlr.press/v80/fujimoto18a.html">Fujimoto, van Hoof and Meger, Addressing Function Approximation Error in Actor-Critic Methods</a>: Section 4.2 finds that in an actor-critic method the target network was too similar to the online network to serve as Double DQN's second estimate.</dd>
+        </dl>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1"><a data-nb-source data-nb-kind="primary" data-nb-note="Read in the authors' free copy of the 2020 printing, http://incompleteideas.net/book/RLbook2020.pdf, which the cited-passage links open; that host's https certificate fails in browsers. Page numbers are the printed ones; the PDF page is the printed page plus 22. Primary for Example 6.7 and Figure 6.5, which the authors built and ran; they credit maximization bias and double learning to van Hasselt." href="https://mitpress.mit.edu/9780262039246/reinforcement-learning/">MIT Press &middot; Richard S. Sutton and Andrew G. Barto, Reinforcement Learning: An Introduction, 2nd edition, 2018</a></li>
+          <li id="s2"><a data-nb-source data-nb-kind="primary" data-nb-note="Proceedings of the Fourth Connectionist Models Summer School, 1993. Read in the authors' preprint, whose page numbers are cited." href="https://www.ri.cmu.edu/pub_files/pub1/thrun_sebastian_1993_1/thrun_sebastian_1993_1.pdf">Carnegie Mellon University &middot; Sebastian Thrun and Anton Schwartz, Issues in Using Function Approximation for Reinforcement Learning, 1993</a></li>
+          <li id="s3"><a data-nb-source data-nb-kind="primary" data-nb-note="Advances in Neural Information Processing Systems 23, 2010. Page numbers are the PDF's own, 1-9. Section 2.1 states the single estimator's bias and places its proof in the supplementary material; the paper's Lemma 1 is the double estimator's result." href="https://proceedings.neurips.cc/paper/2010/hash/091d584fced301b442654dd8c23b3fc9-Abstract.html">NeurIPS &middot; Hado van Hasselt, Double Q-learning, 2010</a></li>
+          <li id="s4"><a data-nb-source data-nb-kind="primary" data-nb-note="Proceedings of the AAAI Conference on Artificial Intelligence 30(1), pp. 2094-2100, 2016. Page numbers are the proceedings pages; the PDF page is the proceedings page minus 2093." href="https://ojs.aaai.org/index.php/AAAI/article/view/10295">AAAI &middot; Hado van Hasselt, Arthur Guez and David Silver, Deep Reinforcement Learning with Double Q-Learning, 2016</a></li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
