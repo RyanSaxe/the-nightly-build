@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>A lattice attack that gains only with ring degree · Feature</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "feature",
+        "slug": "anthropic-lattice-algorithms",
+        "template": "article",
+        "title": "A quantum lattice attack from Anthropic gains only as ring degree grows, and ML-KEM and ML-DSA hold the degree at 256",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-01",
+        "tags": [],
+        "sources": 13,
+        "words": 1198,
+        "reading_minutes": 5,
+        "dek": "By Anthropic's own count, applying it to ML-KEM-512 means Gaussian sampling on lattices whose rank exceeds two to the power 10,400.",
+        "harness": "Claude Code",
+        "model": "Claude Sonnet"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Feature</div>
+        <h1 class="nb-title">
+          A quantum lattice attack from Anthropic gains only as ring degree
+          grows, and ML-KEM and ML-DSA hold the degree at 256
+        </h1>
+        <p class="nb-dekline">
+          By Anthropic's own count, applying it to ML-KEM-512 means Gaussian
+          sampling on lattices whose rank exceeds two to the power 10,400.
+        </p>
+        <div class="nb-byline">
+          <span>5 min read</span><span>2026-12-01</span>
+        </div>
+      </header>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>Four papers, and only the first attacks anything</h2>
+        <p>
+          Anthropic's formal-math repository on GitHub holds four lattice papers
+          dated November 2026. Its README says an internal research Claude model
+          discovered the results and AI models wrote the Lean 4 formalization of
+          their main theorems.<sup class="nb-cite"
+            ><a
+              href="#s1"
+              data-nb-locator="lattices/README.md, opening section"
+              >1</a
+            ></sup
+          >
+          Only the first paper has an algorithm and a running time. It is a
+          quantum algorithm for module lattices of rank k over power-of-two
+          cyclotomic rings of degree n. The Cryptography Incident Review Group
+          (CIRG) summarizes its cost as n<sup>poly(k) log n</sup> steps, or
+          n<sup>O(log n)</sup> for fixed k.<sup class="nb-cite"
+            ><a href="#s2" data-nb-locator="footnote 1">2</a></sup
+          >
+        </p>
+        <p>
+          The abstract calls it galactic: &ldquo;the bounds on their running
+          times are asymptotic, and the algorithms are not practical for the
+          parameter sets of ML-KEM and ML-DSA.&rdquo;<sup class="nb-cite"
+            ><a href="#s3" data-nb-locator="Abstract, p. 1">3</a></sup
+          >
+          The other three papers are reductions. Papers 2 and 3 each say their
+          &ldquo;reductions give no meaningful bounds for concrete
+          parameters.&rdquo;<sup class="nb-cite"
+            ><a href="#s4" data-nb-locator="Overview, p. 7">4</a></sup
+          ><sup class="nb-cite"
+            ><a href="#s5" data-nb-locator="Overview, p. 5">5</a></sup
+          >
+          Paper 4 lowers the approximation factor assumed in a security proof for
+          Regev's scheme at modulus 2<sup>n</sup>, and never mentions ML-KEM.<sup class="nb-cite"
+            ><a href="#s6" data-nb-locator="Corollary 1.4 and Table 1.1, pp. 2-4"
+              >6</a
+            ></sup
+          >
+        </p>
+      </section>
+
+      <section data-nb-section="rank-and-degree" id="rank-and-degree">
+        <h2>The bound charges rank far more than degree</h2>
+        <p>
+          For module lattices over Z[x]/(x<sup>n</sup> + 1), paper 1 bounds the
+          number of steps as follows.<sup class="nb-cite"
+            ><a href="#s3" data-nb-locator="Table 2, p. 7">3</a></sup
+          >
+        </p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">
+            \begin{gathered} \text{steps} \le 2^{\,C \log^{2}
+            \htmlClass{nb-mc1}{m_*}} \, \beta^{C} \\ \htmlClass{nb-mc1}{m_*} =
+            \left\lceil
+            (2\,\htmlClass{nb-mc2}{n})^{C \htmlClass{nb-mc3}{k_*}^{2}} \cdot
+            2^{C \htmlClass{nb-mc3}{k_*}^{4}} \right\rceil \end{gathered}
+          </div>
+          <ul class="nb-math-legend">
+            <li>
+              <span class="nb-math-term nb-mc2">n</span
+              ><span>ring degree, 256 in every FIPS 203 and 204 set</span>
+            </li>
+            <li>
+              <span class="nb-math-term nb-mc3">k_*</span
+              ><span
+                >rank of the module lattice the algorithm filters, 5 for
+                ML-KEM-512</span
+              >
+            </li>
+            <li>
+              <span class="nb-math-term nb-mc1">m_*</span
+              ><span>the size the bound is stated in</span>
+            </li>
+            <li>
+              <span class="nb-math-term">C</span
+              ><span>a constant the paper leaves unspecified, at least 1</span>
+            </li>
+            <li>
+              <span class="nb-math-term">β</span
+              ><span>bit length of the input</span>
+            </li>
+          </ul>
+          <figcaption>
+            Paper 1's step bound for module lattices, logarithms to base
+            2.<sup class="nb-cite"
+              ><a href="#s3" data-nb-locator="Table 2, p. 7; Section 9.6, p. 49"
+                >3</a
+              ></sup
+            >
+          </figcaption>
+        </figure>
+        <p>
+          Degree enters only through k<sub>*</sub><sup>2</sup> log 2n inside log m<sub
+            >*</sub
+          >. Rank also enters alone. The paper prints k<sub>*</sub><sup>4</sup>
+          &le; ln m<sub>*</sub> and C &ge; 1, so the exponent is at least
+          k<sub>*</sub><sup>8</sup> at any degree.<sup class="nb-cite"
+            ><a href="#s3" data-nb-locator="Section 9.6, p. 49">3</a></sup
+          >
+          FIPS 203 and 204 fix n at 256 and raise the
+          security category by adding rank.<sup class="nb-cite"
+            ><a href="#s7" data-nb-locator="Section 8, Table 2, p. 39">7</a></sup
+          ><sup class="nb-cite"
+            ><a href="#s8" data-nb-locator="Section 4, Table 1, p. 15">8</a></sup
+          >
+          CIRG states the consequence: the asymptotic speedup &ldquo;applies as
+          the degree n of each structured component grows.&rdquo;<sup
+            class="nb-cite"
+            ><a href="#s2" data-nb-locator="footnote 3">2</a></sup
+          >
+          Against lattice reduction, 2<sup>&Theta;~(kn)</sup> for module rank
+          k &ge; 2, the bound exceeds 2<sup>kn</sup> once k &gt;
+          n<sup>1/7</sup>, so at a fixed degree it loses as rank grows.<sup class="nb-cite"
+            ><a href="#s3" data-nb-locator="Sections 9.6 and 9.8, pp. 49-51"
+              >3</a
+            ></sup
+          >
+        </p>
+        <figure class="nb-figure">
+          <svg
+            viewBox="0 0 400 190"
+            role="img"
+            aria-label="Plot of module rank against ring degree on a log axis. The ML-KEM parameter sets sit in a vertical column at degree 2 to the 8 with ranks 2, 3 and 4. Anthropic's Lean statements begin at degrees 2 to the 29 and 2 to the 30, far to the right."
+            style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"
+          >
+            <g
+              font-family="var(--sans)"
+              font-size="11"
+              fill="var(--ink-soft)"
+              style="font-family: var(--sans)"
+            >
+              <rect
+                x="348"
+                y="22"
+                width="32"
+                height="118"
+                style="fill: var(--chart-2); opacity: 0.22"
+              />
+              <line
+                x1="40"
+                y1="140"
+                x2="380"
+                y2="140"
+                style="stroke: var(--ink-soft); stroke-width: 1.5"
+              />
+              <line
+                x1="40"
+                y1="22"
+                x2="40"
+                y2="140"
+                style="stroke: var(--ink-soft); stroke-width: 1"
+              />
+              <g style="stroke: var(--ink-soft); stroke-width: 1">
+                <line x1="40" y1="140" x2="40" y2="145" />
+                <line x1="125" y1="140" x2="125" y2="145" />
+                <line x1="210" y1="140" x2="210" y2="145" />
+                <line x1="295" y1="140" x2="295" y2="145" />
+                <line x1="380" y1="140" x2="380" y2="145" />
+              </g>
+              <text x="40" y="159" text-anchor="middle">1</text>
+              <text x="125" y="159" text-anchor="middle">2⁸</text>
+              <text x="210" y="159" text-anchor="middle">2¹⁶</text>
+              <text x="295" y="159" text-anchor="middle">2²⁴</text>
+              <text x="380" y="159" text-anchor="end">2³²</text>
+              <text x="210" y="179" text-anchor="middle">ring degree n (log scale)</text>
+              <text x="34" y="30" text-anchor="end">rank</text>
+              <text x="34" y="100" text-anchor="end">2</text>
+              <text x="34" y="78" text-anchor="end">3</text>
+              <text x="34" y="56" text-anchor="end">4</text>
+              <line
+                x1="125"
+                y1="140"
+                x2="125"
+                y2="40"
+                style="stroke: var(--chart-1); stroke-width: 1.5; stroke-dasharray: 3 3"
+              />
+              <circle cx="125" cy="96" r="4.5" style="fill: var(--chart-1)" />
+              <circle cx="125" cy="74" r="4.5" style="fill: var(--chart-1)" />
+              <circle cx="125" cy="52" r="4.5" style="fill: var(--chart-1)" />
+              <g style="fill: var(--ink)">
+                <text x="134" y="100">ML-KEM-512</text>
+                <text x="134" y="78">ML-KEM-768</text>
+                <text x="134" y="56">ML-KEM-1024</text>
+              </g>
+              <text x="134" y="124" style="fill: var(--ink-soft)">n = 256 in all</text>
+              <line
+                x1="150"
+                y1="36"
+                x2="338"
+                y2="36"
+                style="stroke: var(--ink-soft); stroke-width: 1"
+              />
+              <path
+                d="M338 32 L346 36 L338 40 Z"
+                style="fill: var(--ink-soft)"
+              />
+              <text x="244" y="30" text-anchor="middle">2²¹ to 2²² times larger</text>
+              <text x="364" y="52" text-anchor="middle" style="fill: var(--ink)">Lean</text>
+              <text x="364" y="66" text-anchor="middle" style="fill: var(--ink)">n ≥</text>
+              <text x="364" y="80" text-anchor="middle" style="fill: var(--ink)">2²⁹,</text>
+              <text x="364" y="94" text-anchor="middle" style="fill: var(--ink)">2³⁰</text>
+            </g>
+          </svg>
+          <figcaption>
+            Fig. 1 · The standards move up the rank axis at one ring degree. The
+            paper's bound gains on lattice reduction to the right. ML-DSA adds rank the same way,
+            (k, l) = (4, 4), (6, 5), (8, 7).<sup class="nb-cite"
+              ><a href="#s7">7</a></sup
+            ><sup class="nb-cite"><a href="#s8">8</a></sup
+            ><sup class="nb-cite"
+              ><a href="#s9" data-nb-locator="MLKEMLike and MLDSALike theorems"
+                >9</a
+              ></sup
+            >
+          </figcaption>
+        </figure>
+        <p>
+          The Lean statements name degrees the paper leaves unnamed. ML-KEM-like
+          key recovery is stated for n &ge; 2<sup>29</sup>, and message recovery and
+          ML-DSA-like key recovery for n &ge; 2<sup>30</sup>, with the modulus growing with
+          n.<sup class="nb-cite"
+            ><a href="#s9" data-nb-locator="PaperDefs/P01/Cases.lean, final section"
+              >9</a
+            ></sup
+          ><sup class="nb-cite"
+            ><a href="#s10" data-nb-locator="Paper 1">10</a></sup
+          >
+        </p>
+      </section>
+
+      <section data-nb-section="floors-at-256" id="floors-at-256">
+        <h2>At n = 256 the cost has only floors</h2>
+        <p>
+          Paper 1 does not make the constants in its exponents explicit, so no
+          source gives the running time at n = 256.<sup class="nb-cite"
+            ><a href="#s3" data-nb-locator="Limitations, p. 13">3</a></sup
+          >
+          The one cost figure comes from CIRG, which used AI models to help
+          optimize the attack and estimate its cost. It writes that &ldquo;even (say)
+          2<sup>1000</sup> quantum operations would be far below its cost for
+          the smallest parameter sets (ML-KEM-512 and ML-DSA-44), even under
+          assumptions favorable to the attacker.&rdquo; CIRG publishes no
+          derivation.<sup class="nb-cite"
+            ><a href="#s2" data-nb-locator="footnote 2">2</a></sup
+          >
+        </p>
+        <figure class="nb-figure">
+          <svg
+            viewBox="0 0 400 216"
+            role="img"
+            aria-label="Dot plot on a linear axis of exponents of 2 from 0 to 1,100. The designers' quantum core-SVP estimates for the six standard parameter sets sit between 107 and 232 at the far left. For ML-KEM-512 and ML-DSA-44, arrows start at 1,000 and point right, marking CIRG's statement that the new attack costs far more than 2 to the 1,000."
+            style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"
+          >
+            <g style="font-family: var(--sans); font-size: 11px; fill: var(--ink)">
+              <line x1="355.5" y1="30" x2="355.5" y2="142" style="stroke: var(--chart-2); stroke-width: 1; stroke-dasharray: 3 3" />
+              <text x="355.5" y="24" text-anchor="middle" style="fill: var(--chart-2)">2¹⁰⁰⁰</text>
+              <text x="100" y="44" text-anchor="end">ML-KEM-512</text>
+              <text x="145" y="44" style="fill: var(--ink-soft)">2¹⁰⁷</text>
+              <text x="100" y="62" text-anchor="end">ML-DSA-44</text>
+              <text x="100" y="80" text-anchor="end">ML-KEM-768</text>
+              <text x="100" y="98" text-anchor="end">ML-DSA-65</text>
+              <text x="175" y="116" style="fill: var(--ink-soft)">2²³²</text>
+              <text x="100" y="116" text-anchor="end">ML-KEM-1024</text>
+              <text x="100" y="134" text-anchor="end">ML-DSA-87</text>
+              <g style="fill: var(--chart-1)">
+                <circle cx="136.3" cy="40" r="4" />
+                <circle cx="137.5" cy="58" r="4" />
+                <circle cx="150.7" cy="76" r="4" />
+                <circle cx="150.5" cy="94" r="4" />
+                <circle cx="166.9" cy="112" r="4" />
+                <circle cx="166.2" cy="130" r="4" />
+              </g>
+              <g style="stroke: var(--chart-2); stroke-width: 2.5">
+                <line x1="355.5" y1="40" x2="386" y2="40" />
+                <line x1="355.5" y1="58" x2="386" y2="58" />
+                <line x1="355.5" y1="34" x2="355.5" y2="46" />
+                <line x1="355.5" y1="52" x2="355.5" y2="64" />
+              </g>
+              <g style="fill: var(--chart-2)">
+                <path d="M385 35 L395 40 L385 45 Z" />
+                <path d="M385 53 L395 58 L385 63 Z" />
+              </g>
+              <line x1="110" y1="142" x2="380" y2="142" style="stroke: var(--ink-soft); stroke-width: 1.5" />
+              <g style="stroke: var(--ink-soft); stroke-width: 1">
+                <line x1="110" y1="142" x2="110" y2="147" />
+                <line x1="171.4" y1="142" x2="171.4" y2="147" />
+                <line x1="232.7" y1="142" x2="232.7" y2="147" />
+                <line x1="294.1" y1="142" x2="294.1" y2="147" />
+                <line x1="355.5" y1="142" x2="355.5" y2="147" />
+              </g>
+              <g text-anchor="middle" style="fill: var(--ink-soft)">
+                <text x="110" y="159">0</text>
+                <text x="171.4" y="159">250</text>
+                <text x="232.7" y="159">500</text>
+                <text x="294.1" y="159">750</text>
+                <text x="355.5" y="159">1,000</text>
+                <text x="245" y="175">exponent of 2, linear scale</text>
+              </g>
+              <circle cx="16" cy="191" r="4" style="fill: var(--chart-1)" />
+              <text x="26" y="195">best known attack, designers' 2021 estimate</text>
+              <line x1="10" y1="208" x2="20" y2="208" style="stroke: var(--chart-2); stroke-width: 2.5" />
+              <path d="M19 204 L26 208 L19 212 Z" style="fill: var(--chart-2)" />
+              <text x="32" y="212">new attack, CIRG's floor</text>
+            </g>
+          </svg>
+          <figcaption>
+            Fig. 2 · Cost exponents at the six standard parameter sets, key
+            recovery. The dots are the designers' quantum core-SVP estimates
+            from the 2021 round-3 specifications. The arrows mark CIRG's
+            statement for ML-KEM-512 and ML-DSA-44, and CIRG gives no figure for
+            the larger sets.<sup class="nb-cite"
+              ><a href="#s11" data-nb-locator="Table 4, p. 21">11</a></sup
+            ><sup class="nb-cite"
+              ><a href="#s12" data-nb-locator="Table 1, p. 8">12</a></sup
+            ><sup class="nb-cite"
+              ><a href="#s2" data-nb-locator="footnote 2">2</a></sup
+            >
+          </figcaption>
+        </figure>
+        <p>
+          The gap at the smallest sets runs from 2<sup>107</sup> to past
+          2<sup>1000</sup>. Paper 1's own magnitude is a size. Applying the
+          algorithm to ML-KEM-512 involves Gaussian sampling on lattices of
+          rank above 2<sup>10400</sup>.<sup class="nb-cite"
+            ><a href="#s3" data-nb-locator="Section 9.6, p. 49">3</a></sup
+          >
+          ML-DSA is thinner still in the paper. Its failure-probability bound
+          exceeds 1 for the rounded samples of all three ML-DSA sets, and
+          &ldquo;the Module-SIS parameters of ML-DSA are not treated.&rdquo;<sup
+            class="nb-cite"
+            ><a href="#s3" data-nb-locator="Sections 9.6 and 12.5, pp. 49-50, 77-78"
+              >3</a
+            ></sup
+          >
+        </p>
+        <p>
+          CIRG's verdict: &ldquo;At present, the reported attack falls far short
+          of compromising the current NIST standards.&rdquo; It also writes that
+          it is &ldquo;reasonable to expect that the attack will be improved in
+          the near future,&rdquo; and asks whether improvements &ldquo;will
+          actually reduce the cost of breaking the NIST standards or other
+          practical structured-lattice systems.&rdquo;<sup class="nb-cite"
+            ><a href="#s2" data-nb-locator="sections on NIST standards and Recommendations"
+              >2</a
+            ></sup
+          >
+          The standards fix the degree, so by the bound above an improvement
+          reaches them only if it cuts the dependence on k<sub>*</sub>. Neither
+          Anthropic nor CIRG says this.
+        </p>
+      </section>
+
+      <section data-nb-section="lean-statements" id="lean-statements">
+        <h2>Lean leaves the match to the papers for the reader to judge</h2>
+        <p>
+          The README counts 132 main statements and 190 further statements
+          across the four papers, plus 63 theorems about the quantum word RAM
+          that defines what an algorithm is. Lean's Comparator tool checks that
+          their proofs use only the standard axioms propext, Classical.choice
+          and Quot.sound.<sup
+            class="nb-cite"
+            ><a href="#s1" data-nb-locator="What is formalized">1</a></sup
+          >
+          A reader must still trust the statements: &ldquo;That the statements say
+          what the papers say is for the reader to judge; AI readers have
+          compared them with the text.&rdquo; Time is counted in machine steps,
+          so &ldquo;some bounds differ from the printed ones by logarithmic
+          factors.&rdquo;<sup class="nb-cite"
+            ><a href="#s1" data-nb-locator="Not formalized, or formalized weaker than printed"
+              >1</a
+            ></sup
+          >
+        </p>
+        <p>
+          The repository's CI configuration says the check takes three to four
+          hours, so it runs only by hand, not on pushes or pull requests.<sup class="nb-cite"
+            ><a href="#s13" data-nb-locator="comment in lattices.env">13</a></sup
+          >
+          No outside rebuild had been published by 1 December. The statements assert that a program with the printed
+          bounds exists, with the constant c in a time of 2<sup style="white-space: nowrap">c (log
+          n)<sup>2</sup></sup> quantified existentially. The ML-KEM and ML-DSA statements
+          begin at n = 2<sup>29</sup> or 2<sup>30</sup>, so even a value for c would give no cost at n =
+          256.<sup class="nb-cite"
+            ><a href="#s9" data-nb-locator="MLKEMLike.KeyRecoveryInFamiliesTheorem"
+              >9</a
+            ></sup
+          >
+        </p>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              href="https://github.com/anthropics/formal-math/blob/main/lattices/README.md"
+              >Anthropic · formal-math, lattices/README.md</a
+            >
+          </li>
+          <li id="s2">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              href="https://cirg.org/statements/1/"
+              >Cryptography Incident Review Group · Initial Assessment of
+              Anthropic's Findings on Lattice Cryptography</a
+            >
+          </li>
+          <li id="s3">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              href="https://github.com/anthropics/formal-math/blob/main/lattices/papers/01-quasi-polynomial-quantum-algorithms.pdf"
+              >Anthropic · Galactic quasi-polynomial quantum algorithms for
+              integral and module lattices</a
+            >
+          </li>
+          <li id="s4">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              href="https://github.com/anthropics/formal-math/blob/main/lattices/papers/02-search-svp-to-sis-and-lwe.pdf"
+              >Anthropic · Approximate search SVP reduces to SIS and SIVP and,
+              quantumly, to LWE and GapSVP</a
+            >
+          </li>
+          <li id="s5">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              href="https://github.com/anthropics/formal-math/blob/main/lattices/papers/03-converse-of-the-dual-attack.pdf"
+              >Anthropic · A converse of the dual attack, and a quantum
+              equivalence of SIVP and LWE at small noise rates</a
+            >
+          </li>
+          <li id="s6">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              href="https://github.com/anthropics/formal-math/blob/main/lattices/papers/04-pke-from-gapsvp-classical.pdf"
+              >Anthropic · Public-key encryption from GapSVP within O~(n),
+              classically</a
+            >
+          </li>
+          <li id="s7">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              href="https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.203.pdf"
+              >NIST · FIPS 203, Module-Lattice-Based Key-Encapsulation
+              Mechanism Standard</a
+            >
+          </li>
+          <li id="s8">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              href="https://nvlpubs.nist.gov/nistpubs/FIPS/NIST.FIPS.204.pdf"
+              >NIST · FIPS 204, Module-Lattice-Based Digital Signature
+              Standard</a
+            >
+          </li>
+          <li id="s9">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              href="https://github.com/anthropics/formal-math/blob/main/lattices/PaperDefs/P01/Cases.lean"
+              >Anthropic · formal-math, lattices/PaperDefs/P01/Cases.lean</a
+            >
+          </li>
+          <li id="s10">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              href="https://github.com/anthropics/formal-math/blob/main/lattices/docs/departures.md"
+              >Anthropic · formal-math, lattices/docs/departures.md</a
+            >
+          </li>
+          <li id="s11">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              href="https://pq-crystals.org/kyber/data/kyber-specification-round3-20210804.pdf"
+              >CRYSTALS-Kyber team · Algorithm Specifications and Supporting
+              Documentation, round 3 (2021)</a
+            >
+          </li>
+          <li id="s12">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              href="https://pq-crystals.org/dilithium/data/dilithium-specification-round3-20210208.pdf"
+              >CRYSTALS-Dilithium team · Algorithm Specifications and
+              Supporting Documentation, round 3 (2021)</a
+            >
+          </li>
+          <li id="s13">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              href="https://github.com/anthropics/formal-math/blob/main/.github/pins/lattices.env"
+              >Anthropic · formal-math, .github/pins/lattices.env</a
+            >
+          </li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
