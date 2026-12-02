@@ -1,0 +1,661 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Three-step DQN targets charge a ledge for falls a greedy agent never takes · Reinforcement Learning</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "reinforcement-learning",
+        "slug": "multi-step-dqn-targets",
+        "template": "lesson",
+        "title": "Three-step DQN targets charge a ledge for falls a greedy agent never takes",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-02",
+        "tags": [],
+        "sources": 7,
+        "words": 5446,
+        "reading_minutes": 24,
+        "dek": "Adding three stored rewards before reading the target network carries a reward back three cells per copy instead of one, and counts the ε-greedy explorer's moves as if the greedy policy had made them.",
+        "harness": "Claude Code",
+        "model": "Claude Opus 5.5"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Reinforcement Learning</div>
+        <h1 class="nb-title">Three-step DQN targets charge a ledge for falls a greedy agent never takes</h1>
+        <p class="nb-dekline">Adding three stored rewards before reading the target network carries a reward back three cells per copy instead of one, and counts the ε-greedy explorer's moves as if the greedy policy had made them.</p>
+        <div class="nb-byline">
+          <span>24 min read</span><span>2026-12-02</span>
+        </div>
+      </header>
+
+      <section class="nb-bookend" data-nb-section="why" id="why">
+        <p class="nb-bookend-name">Why this matters</p>
+        <div class="nb-bookend-rule"></div>
+        <p>DQN's target reads the target network one move ahead, and the target network changes only when it is copied, so a reward travels back one move per copy. Adding the rewards of the next n stored moves before reading the target network carries it n moves per copy. This is the n-step return used as DQN's target, called a multi-step target, and Rainbow and Ape-X train with it. The stored moves after the first were chosen by the exploring agent, though, and the target takes them without the importance-sampling ratio that would correct for them. Counting copies predicts when a path's first cell learns its reward, and one line of expectation shows whose values the target settles on and when that sends an agent around a ledge.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Background</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="../reinforcement-learning/n-step-returns.html">Four-step TD learns a 19-state random walk faster than TD(0) or Monte Carlo</a>: the n-step return, which this lesson uses as DQN's target.</dd>
+          <dt>02</dt>
+          <dd><a href="../reinforcement-learning/dqn-replay-and-target-networks.html">Each step on a Q-network moves the target it aims at</a>: DQN, the target network θ⁻ copied every C updates, and <code>dqn.py</code>, which <code>nstep_dqn.py</code> imports.</dd>
+          <dt>03</dt>
+          <dd><a href="../reinforcement-learning/off-policy-importance-sampling.html">Importance sampling values a policy from episodes another policy played</a>: the product of per-move ratios π/b that the multi-step target leaves out.</dd>
+          <dt>04</dt>
+          <dd><a href="../reinforcement-learning/sarsa-and-q-learning.html">Moving at random half the time, Q-learning still learns the optimal arrows</a>: behavior and target policies, and the ε-aware values SARSA settles on.</dd>
+        </dl>
+      </section>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>A corridor's reward moves back one cell per copy</h2>
+        <p>Corridor-v0 is a row of 12 cells (Fig.&nbsp;1). The agent starts in cell 0. Action 1 moves it right and action 0 moves it left, with a wall at cell 0. Entering cell 11 pays +1 and ends the episode, and every other move pays 0. The agent observes four smooth functions of its position, so the network must generalize across cells. With a discount of 0.9, moving right from cell x is worth q*(x, right) = 0.9<sup>10−x</sup>.</p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 226" role="img" aria-label="Diagram of Corridor-v0: a row of twelve cells numbered 0 to 11 with a wall left of cell 0, the start in cell 0 and a reward of plus 1 for entering cell 11. Above the row, the one-step target for moving right from cell 7 hops to cell 8 and reads the target network there. Below the row, the three-step target from cell 7 takes three stored moves, to cells 8, 9 and 10, adding their rewards, and reads the target network at cell 10. Under the row, the values q-star of moving right, cells 0 to 10: 0.35, 0.39, 0.43, 0.48, 0.53, 0.59, 0.66, 0.73, 0.81, 0.90, 1.00." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"><defs><marker id="nb-ms-a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" style="fill:var(--chart-1)"/></marker><marker id="nb-ms-a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" style="fill:var(--chart-2)"/></marker></defs><rect x="16" y="92" width="31" height="30" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><text x="31.5" y="112" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">0</text><rect x="47" y="92" width="31" height="30" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><text x="62.5" y="112" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">1</text><rect x="78" y="92" width="31" height="30" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><text x="93.5" y="112" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">2</text><rect x="109" y="92" width="31" height="30" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><text x="124.5" y="112" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">3</text><rect x="140" y="92" width="31" height="30" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><text x="155.5" y="112" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">4</text><rect x="171" y="92" width="31" height="30" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><text x="186.5" y="112" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">5</text><rect x="202" y="92" width="31" height="30" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><text x="217.5" y="112" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">6</text><rect x="233" y="92" width="31" height="30" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><text x="248.5" y="112" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">7</text><rect x="264" y="92" width="31" height="30" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><text x="279.5" y="112" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">8</text><rect x="295" y="92" width="31" height="30" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><text x="310.5" y="112" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">9</text><rect x="326" y="92" width="31" height="30" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><text x="341.5" y="112" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink)">10</text><rect x="357" y="92" width="31" height="30" style="fill:var(--chart-6);stroke:var(--ink-soft);stroke-width:1.2;fill-opacity:0.25"/><text x="372.5" y="112" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink);font-weight:600">+1</text><line x1="16" y1="86" x2="16" y2="128" style="stroke:var(--ink);stroke-width:3"/><text x="31.5" y="84" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">start</text><text x="372.5" y="84" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">goal</text><path d="M 248.5 90 Q 264 66 277.5 88" style="fill:none;stroke:var(--chart-1);stroke-width:1.8" marker-end="url(#nb-ms-a1)"/><text x="285.5" y="66" style="font-family:var(--sans);font-size:13px;fill:var(--chart-1);font-weight:600">θ⁻</text><text x="16" y="22" style="font-family:var(--sans);font-size:13px;fill:var(--ink);font-weight:600">One-step target for (7, right):</text><text x="16" y="40" style="font-family:var(--sans);font-size:13px;fill:var(--chart-1)">reward, then θ⁻ at cell 8</text><path d="M 248.5 124 Q 264 144 277.5 126" style="fill:none;stroke:var(--chart-2);stroke-width:1.8" marker-end="url(#nb-ms-a2)"/><path d="M 279.5 124 Q 295 144 308.5 126" style="fill:none;stroke:var(--chart-2);stroke-width:1.8" marker-end="url(#nb-ms-a2)"/><path d="M 310.5 124 Q 326 144 339.5 126" style="fill:none;stroke:var(--chart-2);stroke-width:1.8" marker-end="url(#nb-ms-a2)"/><text x="349.5" y="148" style="font-family:var(--sans);font-size:13px;fill:var(--chart-2);font-weight:600">θ⁻</text><text x="16" y="156" style="font-family:var(--sans);font-size:13px;fill:var(--ink);font-weight:600">Three-step target for (7, right):</text><text x="16" y="174" style="font-family:var(--sans);font-size:13px;fill:var(--chart-2)">three stored rewards, then θ⁻ at cell 10</text><text x="16" y="200" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">q*(x, right), cell by cell:</text><text x="31.5" y="218" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">0.35</text><text x="62.5" y="218" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">0.39</text><text x="93.5" y="218" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">0.43</text><text x="124.5" y="218" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">0.48</text><text x="155.5" y="218" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">0.53</text><text x="186.5" y="218" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">0.59</text><text x="217.5" y="218" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">0.66</text><text x="248.5" y="218" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">0.73</text><text x="279.5" y="218" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">0.81</text><text x="310.5" y="218" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">0.90</text><text x="341.5" y="218" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">1.00</text></svg>
+          <figcaption>Fig.&nbsp;1 · Corridor-v0 from <code>chains.py</code>, and the cells a one-step and a three-step target read for the move right from cell 7.</figcaption>
+        </figure>
+        <p>Suppose a fresh network trains with <a href="../reinforcement-learning/dqn-replay-and-target-networks.html#loss">DQN's target</a>, y = r + γ max<sub>a</sub> Q(s′, a; θ⁻), on a buffer of walks along the corridor. In <code>dqn.py</code> the target network θ⁻ is a copy of θ refreshed every 250 updates. Until the first copy, only the move from cell 10 has the reward in its target, because that move ends the episode. Every other target reads a fresh θ⁻, which knows nothing of the goal.</p>
+        <p>After the copy, θ⁻ values cell 10 at about 1, and the target for the move from cell 9 becomes 0 + 0.9 × 1 = 0.9. Each copy carries the reward back one cell, so cell 0, eleven moves from the goal, needs 11 copies. Yet the buffer also holds the moves the agent made next, and their rewards could enter the target before θ⁻ is read.</p>
+        <details>
+          <summary><code>chains.py</code>, complete</summary>
+          <p>It also defines Ledge-v0, used later. <code>uv run chains.py</code> runs Gymnasium's environment checker on both.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">chains.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.11"
+# dependencies = ["gymnasium==1.4.0"]
+# ///
+"""Two chains of cells with the only reward at the far end.
+
+Corridor-v0: cells 0 to 11, start in cell 0. Action 1 moves right and action
+0 moves left (cell 0 has a wall, so left there stays put). Entering cell 11
+pays +1 and ends the episode.
+
+Ledge-v0: from the start cell, action 1 steps onto a ledge of 4 cells and
+action 0 onto a detour of 6 cells. On either path action 1 moves forward, and
+moving forward off the last cell reaches the goal, which pays +1 and ends the
+episode. On the ledge, action 0 falls off: reward -1, episode over. On the
+detour, action 0 waits a step in place.
+
+Both observe 4 numbers and have 2 actions, the shape dqn.py's q_network takes.
+uv run chains.py runs Gymnasium's environment checker on both.
+"""
+import gymnasium as gym
+import numpy as np
+
+
+class Corridor(gym.Env):
+    observation_space = gym.spaces.Box(-1.0, 1.0, (4,), np.float32)
+    action_space = gym.spaces.Discrete(2)
+
+    def observe(self):
+        p = 2 * self.x / 11 - 1  # -1 in cell 0, +1 in cell 11
+        return np.array([p, p * p, np.sin(np.pi * p), np.cos(np.pi * p)],
+                        np.float32)
+
+    def reset(self, seed=None, options=None):
+        super().reset(seed=seed)
+        self.x = 0
+        return self.observe(), {}
+
+    def step(self, a):
+        self.x = self.x + 1 if a == 1 else max(0, self.x - 1)
+        done = self.x == 11
+        return self.observe(), float(done), done, False, {}
+
+
+class Ledge(gym.Env):
+    observation_space = gym.spaces.Box(0.0, 1.0, (4,), np.float32)
+    action_space = gym.spaces.Discrete(2)
+    LENGTH = {"ledge": 4, "detour": 6}
+
+    def observe(self):  # [at start, on ledge, on detour, share of path walked]
+        length = self.LENGTH.get(self.path, 1)
+        return np.array([self.path == "start", self.path == "ledge",
+                         self.path == "detour", self.i / length], np.float32)
+
+    def reset(self, seed=None, options=None):
+        super().reset(seed=seed)
+        self.path, self.i = "start", 0
+        return self.observe(), {}
+
+    def step(self, a):
+        if self.path == "start":
+            self.path = "ledge" if a == 1 else "detour"
+            return self.observe(), 0.0, False, False, {}
+        if a == 1:
+            self.i += 1
+            done = self.i == self.LENGTH[self.path]
+            return self.observe(), float(done), done, False, {}
+        if self.path == "ledge":
+            return self.observe(), -1.0, True, False, {}  # fell off
+        return self.observe(), 0.0, False, False, {}  # waited on the detour
+
+
+gym.register("Corridor-v0", entry_point=Corridor, max_episode_steps=200)
+gym.register("Ledge-v0", entry_point=Ledge, max_episode_steps=50)
+
+if __name__ == "__main__":
+    from gymnasium.utils.env_checker import check_env
+    for name in ("Corridor-v0", "Ledge-v0"):
+        check_env(gym.make(name).unwrapped)
+        print(name, "passes check_env")</code></pre>
+        </figure>
+        </details>
+      </section>
+
+      <section data-nb-section="n-step-target" id="n-step-target">
+        <h2>Adding n stored rewards before reading θ⁻</h2>
+        <p>A multi-step target takes the next n stored moves before it reads θ⁻. It adds their discounted rewards, then the target network's value of the state they reach. This is the <a href="../reinforcement-learning/n-step-returns.html#orientation">n-step return</a> with max<sub>a</sub> Q(·, a; θ⁻) as its final estimate.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} y_t = {} &amp; \htmlClass{nb-mc1}{R_{t+1} + \gamma R_{t+2} + \cdots + \gamma^{n-1} R_{t+n}} \\ &amp; + \htmlClass{nb-mc2}{\gamma^{n} \max_a Q(S_{t+n}, a;\, \theta^-)} \end{aligned}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">R_{t+1} + \cdots + \gamma^{n-1} R_{t+n}</span><span>the rewards of the stored transition and the n − 1 after it</span></li>
+            <li><span class="nb-math-term nb-mc2">\gamma^{n} \max_a Q(S_{t+n}, a;\, \theta^-)</span><span>the target network's value of the state they reach</span></li>
+          </ul>
+          <figcaption>The n-step DQN target. Rainbow's multi-step loss is the square of y<sub>t</sub> − Q(S<sub>t</sub>, A<sub>t</sub>; θ).<sup class="nb-cite"><a href="#s1" data-nb-locator="Multi-step learning, Eq. (2) and the loss below it, p. 3217" data-nb-url="https://cdn.aaai.org/ojs/11796/11796-13-15324-1-2-20201228.pdf#page=3">1</a></sup> If the episode ends inside the window, the target stops at the last reward. With the max in place of an average over a target policy's actions, it is Sutton and Barto's n-step Expected Sarsa return.<sup class="nb-cite"><a href="#s2" data-nb-locator="Section 7.2, equations 7.7 and 7.8, p. 148" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=170">2</a></sup></figcaption>
+        </figure>
+        <p>Now count how far the reward travels per copy, assuming for now that every stored move went right. Between copies θ⁻ is fixed. A target for a cell d moves from the goal reaches the goal if d ≤ n, and otherwise reads θ⁻ at a cell d − n moves from the goal. If θ⁻ is right within m moves of the goal, the targets are right within m + n moves, and so is θ once it fits them. A fresh θ⁻ is right nowhere, so after k copies the estimates are right within kn moves.</p>
+        <p>More updates between copies fit the targets more closely, but they can't carry the reward past what θ⁻ holds. With n = 3, cell 0 should be right after 4 copies, the first k with 3k ≥ 11.</p>
+        <p>In <code>nstep_dqn.py</code>, <code>targets</code> builds each window from a buffer that keeps transitions in the order the agent made them.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">nstep_dqn.py · excerpt</span><span>python</span></div>
+          <pre><code data-language="python">def targets(D, j, n, q_target, cut=False):
+    """The n-step target for each stored transition j: the discounted rewards
+    of transitions j, j + 1, ..., then gamma^k max_a Q(s, a; theta^-) at the
+    state s where the window stops, k transitions on. A window stops after
+    n transitions or at the end of the episode. A terminal state is worth 0.
+    """
+    y = torch.zeros(len(j))
+    discount = torch.ones(len(j))  # gamma^k while the window is open, then 0
+    for k in range(n):
+        i = j + k
+        y += discount * torch.as_tensor(D.r[i])
+        discount = discount * GAMMA
+        with torch.no_grad():
+            values = q_target(torch.as_tensor(D.s_next[i]))
+        stop = torch.as_tensor(D.last[i]) | (k == n - 1)
+        if cut and k &lt; n - 1:  # the next stored action is not theta^-'s choice
+            stop |= values.argmax(1) != torch.as_tensor(D.a[i + 1])
+        alive = 1 - torch.as_tensor(D.terminated[i])  # 0 at a terminal state
+        y += discount * stop * alive * values.max(1).values
+        discount = discount * ~stop
+    return y</code></pre>
+        </figure>
+        <details>
+          <summary><code>nstep_dqn.py</code>, complete</summary>
+          <p>It imports from <a href="../reinforcement-learning/dqn-replay-and-target-networks.html#loss"><code>dqn.py</code></a> and <code>chains.py</code>, which must sit in the same folder.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">nstep_dqn.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.11"
+# dependencies = ["torch==2.15.0", "gymnasium==1.4.0"]
+#
+# [tool.uv.sources]
+# torch = { index = "pytorch-cpu" }
+#
+# [[tool.uv.index]]
+# name = "pytorch-cpu"
+# url = "https://download.pytorch.org/whl/cpu"
+# explicit = true
+# ///
+"""DQN with n-step targets, on the ledge from chains.py.
+
+uv run nstep_dqn.py --n 5 trains one agent and prints its estimates for the
+two moves at the start. The target for a stored transition adds its reward
+and those of the n - 1 transitions after it, then the target network's max
+at the state they reach, with no importance-sampling ratio. With --cut, a
+target stops early at the first of those later transitions whose stored
+action is not the target network's greedy action, and takes the max there.
+"""
+import argparse
+
+import gymnasium as gym
+import numpy as np
+import torch
+
+import chains  # registers Corridor-v0 and Ledge-v0
+from dqn import BATCH, LR, PERIOD, greedy, q_network
+
+GAMMA, EPS = 0.9, 0.2
+STEPS, START, BUFFER = 10_000, 1_000, 5_000
+
+
+class Sequence:
+    """Every transition of a run, in the order the agent made them."""
+
+    def __init__(self, capacity):
+        self.s = np.zeros((capacity, 4), np.float32)
+        self.a = np.zeros(capacity, np.int64)
+        self.r = np.zeros(capacity, np.float32)
+        self.s_next = np.zeros((capacity, 4), np.float32)
+        self.terminated = np.zeros(capacity, np.float32)
+        self.last = np.zeros(capacity, bool)  # the episode's last transition
+        self.size = 0
+
+    def add(self, s, a, r, s_next, terminated, truncated):
+        i, self.size = self.size, self.size + 1
+        self.s[i], self.a[i], self.r[i], self.s_next[i] = s, a, r, s_next
+        self.terminated[i], self.last[i] = terminated, terminated or truncated
+
+
+def targets(D, j, n, q_target, cut=False):
+    """The n-step target for each stored transition j: the discounted rewards
+    of transitions j, j + 1, ..., then gamma^k max_a Q(s, a; theta^-) at the
+    state s where the window stops, k transitions on. A window stops after
+    n transitions or at the end of the episode. A terminal state is worth 0.
+    """
+    y = torch.zeros(len(j))
+    discount = torch.ones(len(j))  # gamma^k while the window is open, then 0
+    for k in range(n):
+        i = j + k
+        y += discount * torch.as_tensor(D.r[i])
+        discount = discount * GAMMA
+        with torch.no_grad():
+            values = q_target(torch.as_tensor(D.s_next[i]))
+        stop = torch.as_tensor(D.last[i]) | (k == n - 1)
+        if cut and k &lt; n - 1:  # the next stored action is not theta^-'s choice
+            stop |= values.argmax(1) != torch.as_tensor(D.a[i + 1])
+        alive = 1 - torch.as_tensor(D.terminated[i])  # 0 at a terminal state
+        y += discount * stop * alive * values.max(1).values
+        discount = discount * ~stop
+    return y
+
+
+def update(q, q_target, opt, D, rng, n, cut=False):
+    """One gradient step on a minibatch from the newest BUFFER transitions,
+    leaving out the last n - 1, whose windows are not complete yet."""
+    j = rng.integers(max(0, D.size - BUFFER), D.size - n + 1, size=BATCH)
+    y = targets(D, j, n, q_target, cut)
+    Q = q(torch.as_tensor(D.s[j])).gather(1, torch.as_tensor(D.a[j])[:, None])
+    loss = ((y - Q.squeeze(1)) ** 2).mean()
+    opt.zero_grad()
+    loss.backward()
+    opt.step()
+
+
+def train(seed, n, cut=False):
+    """One run on the ledge: uniformly random moves for START steps, then
+    eps-greedy with EPS. Returns Q(start, detour) and Q(start, ledge)."""
+    torch.manual_seed(seed)
+    rng = np.random.default_rng(seed)
+    env = gym.make("Ledge-v0")
+    q, q_target = q_network(), q_network()
+    q_target.load_state_dict(q.state_dict())
+    opt = torch.optim.Adam(q.parameters(), lr=LR)
+    D, updates = Sequence(STEPS), 0
+    s, _ = env.reset(seed=seed)
+    start = s
+    for t in range(1, STEPS + 1):
+        eps = 1.0 if t &lt;= START else EPS
+        a = int(rng.integers(2)) if rng.random() &lt; eps else greedy(q, s)
+        s_next, r, terminated, truncated, _ = env.step(a)
+        D.add(s, a, r, s_next, terminated, truncated)
+        s = env.reset()[0] if terminated or truncated else s_next
+        if t &gt; START:
+            update(q, q_target, opt, D, rng, n, cut)
+            updates += 1
+            if updates % PERIOD == 0:
+                q_target.load_state_dict(q.state_dict())  # theta^- = theta
+    with torch.no_grad():
+        return q(torch.as_tensor(start)).tolist()
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--n", type=int, default=1)
+    parser.add_argument("--cut", action="store_true")
+    args = parser.parse_args()
+    torch.set_num_threads(1)
+    detour, ledge = train(args.seed, args.n, args.cut)
+    print(f"Q(start, ledge) {ledge:.3f}  Q(start, detour) {detour:.3f}  "
+          f"greedy move: {'ledge' if ledge &gt; detour else 'detour'}")
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+        </figure>
+        </details>
+      </section>
+
+      <section data-nb-section="corridor-runs" id="corridor-runs">
+        <h2>Three-step targets bring cell 0 its reward in five copies</h2>
+        <p><code>corridor_copies.py</code> holds the data fixed, so that only the targets change. It fills a buffer with 3,000 steps of an agent that moves right, except that with probability ε = 0.2 it picks a move at random, as an <a href="../reinforcement-learning/epsilon-greedy-exploration.html#floor">ε-greedy</a> agent does. Fresh networks train on that buffer with n = 1 and with n = 3, copying θ into θ⁻ every 250 updates.</p>
+        <figure class="nb-figure">
+<div style="display: flex; flex-wrap: wrap; gap: 1rem"><svg viewBox="0 0 400 296" role="img" aria-label="Heatmap for n = 1: rows are copies 1 to 12 of the target network, columns are cells 0 to 10, and shading is Q(x, right) as a share of q-star. A dashed staircase marks the cells within 1 times k moves of the goal after k copies. Mean estimates by copy, cells 0 to 10: copy 1: 0.10 0.07 0.07 0.06 0.07 0.08 0.08 0.07 0.06 0.07 1.00, copy 2: 0.11 0.09 0.07 0.07 0.08 0.09 0.08 0.08 0.09 0.90 1.00, copy 3: 0.11 0.10 0.09 0.08 0.08 0.09 0.07 0.10 0.80 0.91 0.99, copy 4: 0.11 0.10 0.10 0.09 0.08 0.08 0.10 0.72 0.82 0.89 1.00, copy 5: 0.10 0.10 0.10 0.10 0.08 0.10 0.64 0.74 0.80 0.90 1.00, copy 6: 0.09 0.09 0.09 0.09 0.10 0.57 0.67 0.72 0.81 0.90 1.00, copy 7: 0.09 0.09 0.09 0.10 0.51 0.61 0.65 0.73 0.81 0.90 1.00, copy 8: 0.09 0.09 0.10 0.46 0.54 0.59 0.65 0.73 0.81 0.90 1.00, copy 9: 0.08 0.09 0.41 0.49 0.53 0.59 0.66 0.73 0.81 0.90 1.00, copy 10: 0.08 0.37 0.44 0.48 0.53 0.59 0.66 0.73 0.81 0.90 1.00, copy 11: 0.33 0.40 0.43 0.48 0.53 0.59 0.66 0.73 0.81 0.90 1.00, copy 12: 0.36 0.39 0.43 0.48 0.53 0.59 0.66 0.73 0.81 0.90 1.00." style="flex: 1 1 18rem; min-width: 0; height: auto"><text x="58" y="20" style="font-family:var(--sans);font-size:14px;fill:var(--ink);font-weight:600">n = 1</text><text x="244" y="20" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">0</text><rect x="250" y="9" width="16" height="14" style="fill:var(--chart-2);stroke:var(--ink-soft);stroke-width:0.5;fill-opacity:0"/><rect x="266" y="9" width="16" height="14" style="fill:var(--chart-2);stroke:var(--ink-soft);stroke-width:0.5;fill-opacity:0.25"/><rect x="282" y="9" width="16" height="14" style="fill:var(--chart-2);stroke:var(--ink-soft);stroke-width:0.5;fill-opacity:0.5"/><rect x="298" y="9" width="16" height="14" style="fill:var(--chart-2);stroke:var(--ink-soft);stroke-width:0.5;fill-opacity:0.75"/><rect x="314" y="9" width="16" height="14" style="fill:var(--chart-2);stroke:var(--ink-soft);stroke-width:0.5;fill-opacity:1"/><text x="336" y="20" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">q*</text><rect x="58" y="40" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.287"/><rect x="88" y="40" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.181"/><rect x="118" y="40" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.163"/><rect x="148" y="40" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.125"/><rect x="178" y="40" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.132"/><rect x="208" y="40" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.135"/><rect x="238" y="40" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.122"/><rect x="268" y="40" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.096"/><rect x="298" y="40" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.074"/><rect x="328" y="40" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.078"/><rect x="358" y="40" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><text x="50" y="52" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">1</text><rect x="58" y="56" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.315"/><rect x="88" y="56" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.232"/><rect x="118" y="56" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.163"/><rect x="148" y="56" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.146"/><rect x="178" y="56" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.151"/><rect x="208" y="56" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.152"/><rect x="238" y="56" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.122"/><rect x="268" y="56" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.110"/><rect x="298" y="56" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.111"/><rect x="328" y="56" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="358" y="56" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><text x="50" y="68" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">2</text><rect x="58" y="72" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.315"/><rect x="88" y="72" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.258"/><rect x="118" y="72" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.209"/><rect x="148" y="72" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.167"/><rect x="178" y="72" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.151"/><rect x="208" y="72" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.152"/><rect x="238" y="72" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.107"/><rect x="268" y="72" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.137"/><rect x="298" y="72" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.988"/><rect x="328" y="72" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="358" y="72" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.990"/><text x="50" y="84" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">3</text><rect x="58" y="88" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.315"/><rect x="88" y="88" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.258"/><rect x="118" y="88" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.232"/><rect x="148" y="88" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.188"/><rect x="178" y="88" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.151"/><rect x="208" y="88" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.135"/><rect x="238" y="88" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.152"/><rect x="268" y="88" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.988"/><rect x="298" y="88" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="328" y="88" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.989"/><rect x="358" y="88" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><text x="50" y="100" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">4</text><rect x="58" y="104" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.287"/><rect x="88" y="104" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.258"/><rect x="118" y="104" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.232"/><rect x="148" y="104" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.209"/><rect x="178" y="104" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.151"/><rect x="208" y="104" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.169"/><rect x="238" y="104" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.975"/><rect x="268" y="104" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="298" y="104" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.988"/><rect x="328" y="104" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="358" y="104" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><text x="50" y="116" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">5</text><rect x="58" y="120" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.258"/><rect x="88" y="120" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.232"/><rect x="118" y="120" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.209"/><rect x="148" y="120" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.188"/><rect x="178" y="120" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.188"/><rect x="208" y="120" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.965"/><rect x="238" y="120" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="268" y="120" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.988"/><rect x="298" y="120" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="328" y="120" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="358" y="120" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><text x="50" y="132" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">6</text><rect x="58" y="136" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.258"/><rect x="88" y="136" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.232"/><rect x="118" y="136" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.209"/><rect x="148" y="136" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.209"/><rect x="178" y="136" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.960"/><rect x="208" y="136" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="238" y="136" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.991"/><rect x="268" y="136" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="298" y="136" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="328" y="136" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="358" y="136" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><text x="50" y="148" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">7</text><rect x="58" y="152" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.258"/><rect x="88" y="152" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.232"/><rect x="118" y="152" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.232"/><rect x="148" y="152" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.962"/><rect x="178" y="152" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="208" y="152" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.999"/><rect x="238" y="152" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.991"/><rect x="268" y="152" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="298" y="152" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="328" y="152" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="358" y="152" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><text x="50" y="164" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">8</text><rect x="58" y="168" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.229"/><rect x="88" y="168" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.232"/><rect x="118" y="168" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.952"/><rect x="148" y="168" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="178" y="168" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.997"/><rect x="208" y="168" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.999"/><rect x="238" y="168" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="268" y="168" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="298" y="168" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="328" y="168" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="358" y="168" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><text x="50" y="180" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">9</text><rect x="58" y="184" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.229"/><rect x="88" y="184" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.955"/><rect x="118" y="184" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="148" y="184" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="178" y="184" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.997"/><rect x="208" y="184" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.999"/><rect x="238" y="184" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="268" y="184" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="298" y="184" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="328" y="184" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="358" y="184" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><text x="50" y="196" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">10</text><rect x="58" y="200" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.946"/><rect x="88" y="200" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="118" y="200" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.999"/><rect x="148" y="200" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="178" y="200" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.997"/><rect x="208" y="200" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.999"/><rect x="238" y="200" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="268" y="200" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="298" y="200" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="328" y="200" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="358" y="200" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><text x="50" y="212" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">11</text><rect x="58" y="216" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="88" y="216" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="118" y="216" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.999"/><rect x="148" y="216" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="178" y="216" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.997"/><rect x="208" y="216" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.999"/><rect x="238" y="216" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="268" y="216" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="298" y="216" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="328" y="216" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><rect x="358" y="216" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><text x="50" y="228" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">12</text><rect x="58" y="40" width="330" height="192" style="fill:none;stroke:var(--ink-soft);stroke-width:0.8"/><polyline points="358,40 358,56 328,56 328,72 298,72 298,88 268,88 268,104 238,104 238,120 208,120 208,136 178,136 178,152 148,152 148,168 118,168 118,184 88,184 88,200 58,200 58,216 58,216 58,232" style="fill:none;stroke:var(--ink);stroke-width:1.6;stroke-dasharray:4 3"/><text x="73" y="247" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">0</text><text x="103" y="247" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">1</text><text x="133" y="247" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">2</text><text x="163" y="247" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">3</text><text x="193" y="247" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">4</text><text x="223" y="247" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">5</text><text x="253" y="247" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">6</text><text x="283" y="247" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">7</text><text x="313" y="247" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">8</text><text x="343" y="247" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">9</text><text x="373" y="247" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">10</text><text x="223" y="265" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">cell x (the goal is right of cell 10)</text><text x="16" y="136" text-anchor="middle" transform="rotate(-90 16 136)" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">copies of θ⁻</text></svg><svg viewBox="0 0 400 296" role="img" aria-label="Heatmap for n = 3: rows are copies 1 to 12 of the target network, columns are cells 0 to 10, and shading is Q(x, right) as a share of q-star. A dashed staircase marks the cells within 3 times k moves of the goal after k copies. Mean estimates by copy, cells 0 to 10: copy 1: 0.06 0.05 0.05 0.06 0.07 0.06 0.04 0.08 0.64 0.83 1.00, copy 2: 0.07 0.06 0.07 0.06 0.07 0.37 0.51 0.67 0.77 0.88 1.00, copy 3: 0.06 0.06 0.22 0.31 0.44 0.52 0.61 0.70 0.78 0.89 1.01, copy 4: 0.19 0.28 0.34 0.42 0.49 0.55 0.62 0.70 0.78 0.88 1.00, copy 5: 0.29 0.33 0.37 0.43 0.48 0.54 0.62 0.70 0.78 0.88 1.00, copy 6: 0.30 0.34 0.38 0.43 0.49 0.54 0.61 0.70 0.77 0.88 1.00, copy 7: 0.29 0.33 0.38 0.43 0.49 0.55 0.62 0.70 0.78 0.88 1.00, copy 8: 0.30 0.34 0.38 0.43 0.49 0.54 0.62 0.70 0.78 0.89 1.01, copy 9: 0.31 0.34 0.38 0.43 0.49 0.55 0.63 0.71 0.78 0.88 1.00, copy 10: 0.30 0.34 0.38 0.43 0.49 0.54 0.62 0.70 0.77 0.88 0.99, copy 11: 0.31 0.34 0.38 0.43 0.49 0.54 0.61 0.70 0.78 0.88 1.00, copy 12: 0.31 0.34 0.38 0.43 0.49 0.54 0.62 0.70 0.78 0.88 1.01." style="flex: 1 1 18rem; min-width: 0; height: auto"><text x="58" y="20" style="font-family:var(--sans);font-size:14px;fill:var(--ink);font-weight:600">n = 3</text><text x="244" y="20" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">0</text><rect x="250" y="9" width="16" height="14" style="fill:var(--chart-2);stroke:var(--ink-soft);stroke-width:0.5;fill-opacity:0"/><rect x="266" y="9" width="16" height="14" style="fill:var(--chart-2);stroke:var(--ink-soft);stroke-width:0.5;fill-opacity:0.25"/><rect x="282" y="9" width="16" height="14" style="fill:var(--chart-2);stroke:var(--ink-soft);stroke-width:0.5;fill-opacity:0.5"/><rect x="298" y="9" width="16" height="14" style="fill:var(--chart-2);stroke:var(--ink-soft);stroke-width:0.5;fill-opacity:0.75"/><rect x="314" y="9" width="16" height="14" style="fill:var(--chart-2);stroke:var(--ink-soft);stroke-width:0.5;fill-opacity:1"/><text x="336" y="20" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">q*</text><rect x="58" y="40" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.172"/><rect x="88" y="40" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.129"/><rect x="118" y="40" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.116"/><rect x="148" y="40" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.125"/><rect x="178" y="40" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.132"/><rect x="208" y="40" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.102"/><rect x="238" y="40" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.061"/><rect x="268" y="40" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.110"/><rect x="298" y="40" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.790"/><rect x="328" y="40" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.922"/><rect x="358" y="40" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><text x="50" y="52" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">1</text><rect x="58" y="56" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.201"/><rect x="88" y="56" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.155"/><rect x="118" y="56" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.163"/><rect x="148" y="56" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.125"/><rect x="178" y="56" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.132"/><rect x="208" y="56" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.627"/><rect x="238" y="56" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.777"/><rect x="268" y="56" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.919"/><rect x="298" y="56" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.951"/><rect x="328" y="56" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.978"/><rect x="358" y="56" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><text x="50" y="68" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">2</text><rect x="58" y="72" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.172"/><rect x="88" y="72" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.155"/><rect x="118" y="72" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.511"/><rect x="148" y="72" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.648"/><rect x="178" y="72" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.828"/><rect x="208" y="72" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.881"/><rect x="238" y="72" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.930"/><rect x="268" y="72" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.960"/><rect x="298" y="72" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.963"/><rect x="328" y="72" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.989"/><rect x="358" y="72" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><text x="50" y="84" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">3</text><rect x="58" y="88" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.545"/><rect x="88" y="88" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.723"/><rect x="118" y="88" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.790"/><rect x="148" y="88" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.878"/><rect x="178" y="88" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.922"/><rect x="208" y="88" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.931"/><rect x="238" y="88" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.945"/><rect x="268" y="88" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.960"/><rect x="298" y="88" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.963"/><rect x="328" y="88" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.978"/><rect x="358" y="88" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><text x="50" y="100" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">4</text><rect x="58" y="104" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.832"/><rect x="88" y="104" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.852"/><rect x="118" y="104" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.860"/><rect x="148" y="104" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.899"/><rect x="178" y="104" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.903"/><rect x="208" y="104" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.914"/><rect x="238" y="104" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.945"/><rect x="268" y="104" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.960"/><rect x="298" y="104" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.963"/><rect x="328" y="104" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.978"/><rect x="358" y="104" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><text x="50" y="116" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">5</text><rect x="58" y="120" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.860"/><rect x="88" y="120" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.878"/><rect x="118" y="120" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.883"/><rect x="148" y="120" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.899"/><rect x="178" y="120" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.922"/><rect x="208" y="120" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.914"/><rect x="238" y="120" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.930"/><rect x="268" y="120" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.960"/><rect x="298" y="120" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.951"/><rect x="328" y="120" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.978"/><rect x="358" y="120" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><text x="50" y="132" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">6</text><rect x="58" y="136" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.832"/><rect x="88" y="136" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.852"/><rect x="118" y="136" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.883"/><rect x="148" y="136" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.899"/><rect x="178" y="136" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.922"/><rect x="208" y="136" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.931"/><rect x="238" y="136" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.945"/><rect x="268" y="136" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.960"/><rect x="298" y="136" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.963"/><rect x="328" y="136" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.978"/><rect x="358" y="136" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><text x="50" y="148" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">7</text><rect x="58" y="152" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.860"/><rect x="88" y="152" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.878"/><rect x="118" y="152" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.883"/><rect x="148" y="152" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.899"/><rect x="178" y="152" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.922"/><rect x="208" y="152" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.914"/><rect x="238" y="152" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.945"/><rect x="268" y="152" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.960"/><rect x="298" y="152" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.963"/><rect x="328" y="152" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.989"/><rect x="358" y="152" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><text x="50" y="164" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">8</text><rect x="58" y="168" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.889"/><rect x="88" y="168" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.878"/><rect x="118" y="168" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.883"/><rect x="148" y="168" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.899"/><rect x="178" y="168" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.922"/><rect x="208" y="168" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.931"/><rect x="238" y="168" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.960"/><rect x="268" y="168" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.974"/><rect x="298" y="168" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.963"/><rect x="328" y="168" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.978"/><rect x="358" y="168" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><text x="50" y="180" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">9</text><rect x="58" y="184" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.860"/><rect x="88" y="184" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.878"/><rect x="118" y="184" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.883"/><rect x="148" y="184" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.899"/><rect x="178" y="184" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.922"/><rect x="208" y="184" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.914"/><rect x="238" y="184" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.945"/><rect x="268" y="184" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.960"/><rect x="298" y="184" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.951"/><rect x="328" y="184" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.978"/><rect x="358" y="184" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.990"/><text x="50" y="196" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">10</text><rect x="58" y="200" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.889"/><rect x="88" y="200" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.878"/><rect x="118" y="200" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.883"/><rect x="148" y="200" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.899"/><rect x="178" y="200" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.922"/><rect x="208" y="200" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.914"/><rect x="238" y="200" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.930"/><rect x="268" y="200" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.960"/><rect x="298" y="200" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.963"/><rect x="328" y="200" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.978"/><rect x="358" y="200" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><text x="50" y="212" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">11</text><rect x="58" y="216" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.889"/><rect x="88" y="216" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.878"/><rect x="118" y="216" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.883"/><rect x="148" y="216" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.899"/><rect x="178" y="216" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.922"/><rect x="208" y="216" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.914"/><rect x="238" y="216" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.945"/><rect x="268" y="216" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.960"/><rect x="298" y="216" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.963"/><rect x="328" y="216" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:0.978"/><rect x="358" y="216" width="30" height="16" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1;fill-opacity:1.000"/><text x="50" y="228" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">12</text><rect x="58" y="40" width="330" height="192" style="fill:none;stroke:var(--ink-soft);stroke-width:0.8"/><polyline points="298,40 298,56 208,56 208,72 118,72 118,88 58,88 58,104 58,104 58,120 58,120 58,136 58,136 58,152 58,152 58,168 58,168 58,184 58,184 58,200 58,200 58,216 58,216 58,232" style="fill:none;stroke:var(--ink);stroke-width:1.6;stroke-dasharray:4 3"/><text x="73" y="247" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">0</text><text x="103" y="247" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">1</text><text x="133" y="247" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">2</text><text x="163" y="247" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">3</text><text x="193" y="247" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">4</text><text x="223" y="247" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">5</text><text x="253" y="247" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">6</text><text x="283" y="247" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">7</text><text x="313" y="247" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">8</text><text x="343" y="247" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">9</text><text x="373" y="247" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">10</text><text x="223" y="265" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">cell x (the goal is right of cell 10)</text><text x="16" y="136" text-anchor="middle" transform="rotate(-90 16 136)" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">copies of θ⁻</text></svg></div>
+          <figcaption>Fig.&nbsp;2 · Q(x, right) after each copy of θ⁻ as a share of q*(x, right), means of five runs, each on its own buffer. Right of the dashed staircase lie the cells within kn moves of the goal after k copies. From the output of <code>corridor_copies.py</code>.</figcaption>
+        </figure>
+        <p>With n = 1, the reward reaches one more cell per copy, and cell 0 settles after 11 copies. With n = 3, it advances three cells per copy, and cell 0 settles after 5, one copy later than the count. Along the staircase the three-step estimates are only partway up.</p>
+        <p>Away from the goal the three-step estimates settle below q*, at 0.31 against 0.35 in cell 0. The one-step estimates settle on q*.</p>
+        <details>
+          <summary><code>corridor_copies.py</code>, complete</summary>
+          <p>It imports from <code>nstep_dqn.py</code> and takes about a minute on one core.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">corridor_copies.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.11"
+# dependencies = ["torch==2.15.0", "gymnasium==1.4.0"]
+#
+# [tool.uv.sources]
+# torch = { index = "pytorch-cpu" }
+#
+# [[tool.uv.index]]
+# name = "pytorch-cpu"
+# url = "https://download.pytorch.org/whl/cpu"
+# explicit = true
+# ///
+"""How far the corridor's reward reaches after each target-network copy.
+
+One buffer holds 3,000 steps of an agent that moves right, except that with
+probability EPS it picks a move at random. Fresh networks train on that same
+buffer with n-step targets, copying theta into theta^- every PERIOD updates.
+After each copy the script prints Q(x, right) for cells x = 0 to 10,
+averaged over SEEDS runs, for n = 1, n = 3, and n = 3 with nstep_dqn.py's
+--cut.
+"""
+import gymnasium as gym
+import numpy as np
+import torch
+
+import chains
+from dqn import LR, PERIOD, q_network
+from nstep_dqn import EPS, GAMMA, Sequence, update
+
+SEEDS, COPIES = 5, 12
+
+
+def observation(x):
+    env = chains.Corridor()
+    env.x = x
+    return env.observe()
+
+
+CELLS = torch.as_tensor(np.array([observation(x) for x in range(11)]))
+
+
+def collect(seed, steps=3_000):
+    rng = np.random.default_rng(seed)
+    env, D = gym.make("Corridor-v0"), Sequence(steps)
+    s, _ = env.reset(seed=seed)
+    for _ in range(steps):
+        a = int(rng.integers(2)) if rng.random() &lt; EPS else 1
+        s_next, r, terminated, truncated, _ = env.step(a)
+        D.add(s, a, r, s_next, terminated, truncated)
+        s = env.reset()[0] if terminated or truncated else s_next
+    return D
+
+
+def fit(D, n, seed, cut=False):
+    """Q(x, right) at cells 0 to 10 after each copy, for one fresh network."""
+    torch.manual_seed(seed)
+    rng = np.random.default_rng(seed)
+    q, q_target = q_network(), q_network()
+    q_target.load_state_dict(q.state_dict())
+    opt = torch.optim.Adam(q.parameters(), lr=LR)
+    rows = []
+    for _ in range(COPIES):
+        for _ in range(PERIOD):
+            update(q, q_target, opt, D, rng, n, cut)
+        q_target.load_state_dict(q.state_dict())  # theta^- = theta
+        with torch.no_grad():
+            rows.append(q(CELLS)[:, 1].numpy())
+    return np.array(rows)
+
+
+def main():
+    torch.set_num_threads(1)
+    print(f"Q(x, right) after each copy, mean of {SEEDS} runs; cell x =")
+    print(f"{'':&gt;17}" + "".join(f"{x:6d}" for x in range(11)))
+    q_star = [GAMMA ** (10 - x) for x in range(11)]
+    print(f"{'q*':&gt;17}" + "".join(f"{v:6.2f}" for v in q_star))
+    for name, n, cut in (("n = 1", 1, False), ("n = 3", 3, False),
+                         ("n = 3, --cut", 3, True)):
+        runs = [fit(collect(seed), n, seed, cut) for seed in range(SEEDS)]
+        for c, row in enumerate(np.mean(runs, axis=0), 1):
+            print(f"{name:&gt;12} {c:4d}" + "".join(f"{v:6.2f}" for v in row))
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+        </figure>
+        </details>
+        <details>
+          <summary>The output of <code>uv run corridor_copies.py</code></summary>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run corridor_copies.py</span><span>text</span></div>
+          <pre><code data-language="text">Q(x, right) after each copy, mean of 5 runs; cell x =
+                      0     1     2     3     4     5     6     7     8     9    10
+               q*  0.35  0.39  0.43  0.48  0.53  0.59  0.66  0.73  0.81  0.90  1.00
+       n = 1    1  0.10  0.07  0.07  0.06  0.07  0.08  0.08  0.07  0.06  0.07  1.00
+       n = 1    2  0.11  0.09  0.07  0.07  0.08  0.09  0.08  0.08  0.09  0.90  1.00
+       n = 1    3  0.11  0.10  0.09  0.08  0.08  0.09  0.07  0.10  0.80  0.91  0.99
+       n = 1    4  0.11  0.10  0.10  0.09  0.08  0.08  0.10  0.72  0.82  0.89  1.00
+       n = 1    5  0.10  0.10  0.10  0.10  0.08  0.10  0.64  0.74  0.80  0.90  1.00
+       n = 1    6  0.09  0.09  0.09  0.09  0.10  0.57  0.67  0.72  0.81  0.90  1.00
+       n = 1    7  0.09  0.09  0.09  0.10  0.51  0.61  0.65  0.73  0.81  0.90  1.00
+       n = 1    8  0.09  0.09  0.10  0.46  0.54  0.59  0.65  0.73  0.81  0.90  1.00
+       n = 1    9  0.08  0.09  0.41  0.49  0.53  0.59  0.66  0.73  0.81  0.90  1.00
+       n = 1   10  0.08  0.37  0.44  0.48  0.53  0.59  0.66  0.73  0.81  0.90  1.00
+       n = 1   11  0.33  0.40  0.43  0.48  0.53  0.59  0.66  0.73  0.81  0.90  1.00
+       n = 1   12  0.36  0.39  0.43  0.48  0.53  0.59  0.66  0.73  0.81  0.90  1.00
+       n = 3    1  0.06  0.05  0.05  0.06  0.07  0.06  0.04  0.08  0.64  0.83  1.00
+       n = 3    2  0.07  0.06  0.07  0.06  0.07  0.37  0.51  0.67  0.77  0.88  1.00
+       n = 3    3  0.06  0.06  0.22  0.31  0.44  0.52  0.61  0.70  0.78  0.89  1.01
+       n = 3    4  0.19  0.28  0.34  0.42  0.49  0.55  0.62  0.70  0.78  0.88  1.00
+       n = 3    5  0.29  0.33  0.37  0.43  0.48  0.54  0.62  0.70  0.78  0.88  1.00
+       n = 3    6  0.30  0.34  0.38  0.43  0.49  0.54  0.61  0.70  0.77  0.88  1.00
+       n = 3    7  0.29  0.33  0.38  0.43  0.49  0.55  0.62  0.70  0.78  0.88  1.00
+       n = 3    8  0.30  0.34  0.38  0.43  0.49  0.54  0.62  0.70  0.78  0.89  1.01
+       n = 3    9  0.31  0.34  0.38  0.43  0.49  0.55  0.63  0.71  0.78  0.88  1.00
+       n = 3   10  0.30  0.34  0.38  0.43  0.49  0.54  0.62  0.70  0.77  0.88  0.99
+       n = 3   11  0.31  0.34  0.38  0.43  0.49  0.54  0.61  0.70  0.78  0.88  1.00
+       n = 3   12  0.31  0.34  0.38  0.43  0.49  0.54  0.62  0.70  0.78  0.88  1.01
+n = 3, --cut    1  0.08  0.07  0.06  0.07  0.07  0.07  0.06  0.07  0.29  0.38  1.00
+n = 3, --cut    2  0.09  0.08  0.08  0.07  0.07  0.14  0.27  0.42  0.49  0.90  1.00
+n = 3, --cut    3  0.08  0.09  0.12  0.15  0.24  0.37  0.43  0.48  0.81  0.90  1.00
+n = 3, --cut    4  0.12  0.15  0.22  0.26  0.36  0.40  0.53  0.73  0.81  0.90  1.00
+n = 3, --cut    5  0.18  0.21  0.29  0.38  0.50  0.58  0.66  0.73  0.81  0.90  1.00
+n = 3, --cut    6  0.24  0.30  0.41  0.47  0.53  0.59  0.66  0.73  0.81  0.90  1.00
+n = 3, --cut    7  0.33  0.38  0.43  0.48  0.53  0.59  0.66  0.73  0.81  0.90  1.00
+n = 3, --cut    8  0.35  0.39  0.43  0.48  0.53  0.59  0.66  0.73  0.81  0.90  1.00
+n = 3, --cut    9  0.35  0.39  0.43  0.48  0.53  0.59  0.66  0.73  0.81  0.90  1.00
+n = 3, --cut   10  0.35  0.39  0.43  0.48  0.53  0.59  0.66  0.73  0.81  0.90  1.00
+n = 3, --cut   11  0.35  0.39  0.43  0.48  0.53  0.59  0.66  0.73  0.81  0.90  1.00
+n = 3, --cut   12  0.35  0.39  0.43  0.48  0.53  0.59  0.66  0.73  0.81  0.90  1.00</code></pre>
+        </figure>
+        </details>
+      </section>
+
+      <section data-nb-section="behavior-moves" id="behavior-moves">
+        <h2>The moves inside the window are the explorer's</h2>
+        <p>A one-step target uses one stored action, A<sub>t</sub>, and Q(S<sub>t</sub>, A<sub>t</sub>) is the value of having taken it, whoever chose it. An n-step target also uses A<sub>t+1</sub>, …, A<sub>t+n−1</sub>. In a running DQN the agent chose those ε-greedily, with a network older than θ. Call that rule the <a href="../reinforcement-learning/sarsa-and-q-learning.html#off-policy">behavior policy</a> b. Only the max at the end is the greedy policy's.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} &amp; \mathbb{E}[\,y_t \mid S_t, A_t\,] \\ &amp; = \mathbb{E}_{\htmlClass{nb-mc1}{b}}\bigl[\, R_{t+1} + \cdots + \gamma^{n-1} R_{t+n} \\ &amp; \qquad + \gamma^{n} \htmlClass{nb-mc2}{\max_a} Q(S_{t+n}, a;\, \theta^-) \,\bigr] \end{aligned}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">b</span><span>the behavior policy, which chose A<sub>t+1</sub>, …, A<sub>t+n−1</sub></span></li>
+            <li><span class="nb-math-term nb-mc2">\max_a</span><span>the greedy policy, which acts only at the end of the window</span></li>
+          </ul>
+          <figcaption>The average of an n-step target over the moves the buffer holds after (S<sub>t</sub>, A<sub>t</sub>).</figcaption>
+        </figure>
+        <p>Every estimate trains toward this average, and θ⁻ copies those estimates. Rowland, Dabney and Munos show that, with b and the greedy policy fixed, the process settles on the action values of a policy that acts greedily for one move, follows b for the next n − 1, and repeats.<sup class="nb-cite"><a href="#s3" data-nb-locator="Section 2, &quot;n-step uncorrected returns&quot;, p. 3, and Appendix B.1, Proposition B.1, p. 14" data-nb-url="https://arxiv.org/pdf/1910.07478v2#page=3">3</a></sup> In the corridor, b steps left with probability 0.1, at a cost of two moves. The three-step target values each cell as if two moves in three came from b, so it settles below q*.</p>
+        <p>Importance sampling corrects for b with a <a href="../reinforcement-learning/off-policy-importance-sampling.html#orientation">product of per-move ratios</a>. Off-policy n-step Expected Sarsa, whose return under a greedy target policy π is this target, weights each update by the ratio of the n − 1 middle moves.<sup class="nb-cite"><a href="#s2" data-nb-locator="Section 7.3, equations 7.9 to 7.11 and the paragraph after them, pp. 148-150" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=172">2</a></sup></p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} \rho_{t+1:t+n-1} &amp;= \prod_{k=t+1}^{t+n-1} \frac{\pi(A_k \mid S_k)}{b(A_k \mid S_k)} \\ &amp;= \begin{cases} \prod_{k} 1 / b(A_k \mid S_k) &amp; \text{all greedy} \\ 0 &amp; \text{otherwise} \end{cases} \end{aligned}</div>
+          <figcaption>The ratio that weights an off-policy n-step Expected Sarsa update, and its value when π is greedy. A<sub>t</sub> needs no ratio, and the max considers every action at the end.<sup class="nb-cite"><a href="#s2" data-nb-locator="Section 7.3, the paragraph after equation 7.11, p. 150" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=172">2</a></sup></figcaption>
+        </figure>
+        <p>One non-greedy move sets the weight to 0, and the book's rule is that such a return "should be given zero weight and be totally ignored".<sup class="nb-cite"><a href="#s2" data-nb-locator="Section 7.3, p. 149" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=171">2</a></sup> Rainbow's printed multi-step loss has no ratio.<sup class="nb-cite"><a href="#s1" data-nb-locator="Multi-step learning, the loss below Eq. (2), p. 3217" data-nb-url="https://cdn.aaai.org/ojs/11796/11796-13-15324-1-2-20201228.pdf#page=3">1</a></sup> Ape-X's authors say their target has "no off-policy correction, which in theory could adversely affect the value estimation".<sup class="nb-cite"><a href="#s4" data-nb-locator="Section 3.1, p. 4" data-nb-url="https://arxiv.org/pdf/1803.00933#page=4">4</a></sup></p>
+        <p>Sutton and Barto's tree-backup return needs no ratio. With a greedy π it keeps the rewards up to the first stored move that isn't greedy, stops there, and takes the max.<sup class="nb-cite"><a href="#s2" data-nb-locator="Section 7.5, equation 7.16, p. 153" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=175">2</a></sup> Retrace, from Munos and colleagues, weights each stored move by at most min(1, π/b).<sup class="nb-cite"><a href="#s5" data-nb-locator="Section 2, the trace definitions after Eq. (3), p. 3" data-nb-url="https://arxiv.org/pdf/1606.02647v2#page=3">5</a></sup> Under a greedy π that weight is 0 at a non-greedy move, so Retrace stops at the same place. <code>nstep_dqn.py</code>'s <code>--cut</code> flag stops there too, with θ⁻ deciding which move is greedy. On the same corridor buffers, three-step targets with <code>--cut</code> settle on q*, 0.35 in cell 0, after about 8 copies instead of 5, since cut windows reach less far.</p>
+      </section>
+
+      <section data-nb-section="ledge" id="ledge">
+        <h2>A fall inside the window costs the ledge its lead</h2>
+        <p>On Atari and on mountain car, uncorrected multi-step targets have raised scores. Rainbow, which reads the end of each window with <a href="../reinforcement-learning/double-q-learning.html#double-dqn">Double DQN's</a> rule, chose n = 3 from 1, 3 and 5, and removing multi-step learning hurt both its early and its final performance.<sup class="nb-cite"><a href="#s1" data-nb-locator="The Integrated Agent, p. 3217; Experimental Methods, p. 3218; ablation paragraph, p. 3220" data-nb-url="https://cdn.aaai.org/ojs/11796/11796-13-15324-1-2-20201228.pdf#page=6">1</a></sup> It set ε to 0 and explored with noisy networks instead.<sup class="nb-cite"><a href="#s1" data-nb-locator="Experimental Methods, p. 3218" data-nb-url="https://cdn.aaai.org/ojs/11796/11796-13-15324-1-2-20201228.pdf#page=4">1</a></sup> Fedus and colleagues found uncorrected three-step returns to be the only one of four additions that let DQN gain materially from a buffer ten times larger, whose data are older.<sup class="nb-cite"><a href="#s6" data-nb-locator="Section 4.1 and footnote 1, p. 3066" data-nb-url="https://proceedings.mlr.press/v119/fedus20a/fedus20a.pdf#page=6">6</a></sup> On mountain car, Hernandez-Garcia and Sutton's 20-step Q-learning, the longest target they tried, did better early and overall than any shorter one.<sup class="nb-cite"><a href="#s7" data-nb-locator="Section 4.2, p. 7" data-nb-url="https://arxiv.org/pdf/1901.07510v2#page=7">7</a></sup> Each of these studies measured scores, and none measured the bias in the values.</p>
+        <p>Ledge-v0 in <code>chains.py</code> puts a costly exploratory move beside the shortest path (Fig.&nbsp;3). From the start, action 1 steps onto a ledge of 4 cells and action 0 onto a detour of 6. On either path action 1 moves forward, and leaving the last cell reaches the goal, worth +1. On the ledge action 0 falls off, paying −1 and ending the episode. On the detour it waits a step. The ledge takes five moves and the detour seven, so q*(start, ledge) = 0.9<sup>4</sup> = 0.656 and q*(start, detour) = 0.9<sup>6</sup> = 0.531. The map is a two-action version of Sutton and Barto's cliff walk.<sup class="nb-cite"><a href="#s2" data-nb-locator="Example 6.6, Cliff Walking, p. 132" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=154">2</a></sup></p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 262" role="img" aria-label="Map of Ledge-v0. From the start cell, one move leads onto a ledge of four cells and the other onto a detour of six cells. Both paths end at a goal worth plus 1. On a ledge cell the exploratory move falls off for minus 1; on a detour cell it waits in place. In all 20 runs of each target, the greedy move at the start is the ledge for n = 1 and for n = 5 with cut, and the detour for n = 3 and n = 5. q-star at the start is 0.656 for the ledge and 0.531 for the detour." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"><defs><marker id="nb-ms-a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" style="fill:var(--ink-soft)"/></marker></defs><text x="8" y="18" style="font-family:var(--sans);font-size:13px;fill:var(--ink);font-weight:600">Greedy move at the start, in all 20 runs</text><rect x="8" y="30" width="18" height="8" style="fill:var(--chart-2);stroke:none;stroke-width:0;fill-opacity:0.7"/><text x="32" y="38" style="font-family:var(--sans);font-size:12px;fill:var(--ink)">detour: n = 3 and n = 5</text><rect x="196" y="30" width="18" height="8" style="fill:var(--chart-1);stroke:none;stroke-width:0;fill-opacity:0.7"/><text x="220" y="38" style="font-family:var(--sans);font-size:12px;fill:var(--ink)">ledge: n = 1; n = 5, --cut</text><rect x="8" y="136" width="36" height="26" rx="4" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><text x="26" y="154" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink)">start</text><rect x="352" y="136" width="40" height="26" rx="4" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><rect x="352" y="136" width="40" height="26" rx="4" style="fill:var(--chart-6);stroke:none;stroke-width:0;fill-opacity:0.25"/><text x="372" y="154" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink);font-weight:600">+1</text><rect x="82" y="86" width="34" height="26" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><rect x="116" y="86" width="34" height="26" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><rect x="150" y="86" width="34" height="26" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><rect x="184" y="86" width="34" height="26" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><rect x="218" y="86" width="34" height="26" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><rect x="252" y="86" width="34" height="26" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><rect x="116" y="192" width="34" height="26" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><line x1="133" y1="219" x2="133" y2="234" style="stroke:var(--ink-soft);stroke-width:1.2" marker-end="url(#nb-ms-a3)"/><rect x="150" y="192" width="34" height="26" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><line x1="167" y1="219" x2="167" y2="234" style="stroke:var(--ink-soft);stroke-width:1.2" marker-end="url(#nb-ms-a3)"/><rect x="184" y="192" width="34" height="26" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><line x1="201" y1="219" x2="201" y2="234" style="stroke:var(--ink-soft);stroke-width:1.2" marker-end="url(#nb-ms-a3)"/><rect x="218" y="192" width="34" height="26" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><line x1="235" y1="219" x2="235" y2="234" style="stroke:var(--ink-soft);stroke-width:1.2" marker-end="url(#nb-ms-a3)"/><text x="260" y="232" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">action 0 falls: −1</text><text x="82" y="78" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">detour, 6 cells: action 0 waits a step</text><text x="116" y="184" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">ledge, 4 cells</text><polyline points="44,144 99,99 269,99 352,144" style="fill:none;stroke:var(--chart-2);stroke-width:6;stroke-opacity:0.55;stroke-linejoin:round;stroke-linecap:round"/><polyline points="44,154 133,205 235,205 352,154" style="fill:none;stroke:var(--chart-1);stroke-width:6;stroke-opacity:0.55;stroke-linejoin:round;stroke-linecap:round"/><text x="8" y="256" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">q* at the start: ledge 0.656, detour 0.531</text></svg>
+          <figcaption>Fig.&nbsp;3 · Ledge-v0 from <code>chains.py</code>, and the move each target's agent makes at the start in all 20 of its runs. From the output of <code>ledge_runs.py</code>.</figcaption>
+        </figure>
+        <p>With ε = 0.2, b falls at each ledge cell with probability ε/2 = 0.1. A five-step window from (start, ledge) holds the whole walk, so its target reads no estimate. It averages b's return along the ledge.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} \mathbb{E}_b[\,y\,] &amp;= \htmlClass{nb-mc1}{\bigl(1 - \tfrac{\varepsilon}{2}\bigr)^{4} \gamma^{4}} - \htmlClass{nb-mc2}{\sum_{i=0}^{3} \tfrac{\varepsilon}{2} \bigl(1 - \tfrac{\varepsilon}{2}\bigr)^{i} \gamma^{i+1}} \\ &amp;= 0.4305 - 0.2698 = 0.161 \end{aligned}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">\bigl(1 - \tfrac{\varepsilon}{2}\bigr)^{4} \gamma^{4}</span><span>four forward moves, then the goal's +1</span></li>
+            <li><span class="nb-math-term nb-mc2">\tfrac{\varepsilon}{2} \bigl(1 - \tfrac{\varepsilon}{2}\bigr)^{i} \gamma^{i+1}</span><span>i forward moves, then a fall and its −1</span></li>
+          </ul>
+          <figcaption>The average five-step target for (start, ledge). The second line puts in ε = 0.2 and γ = 0.9.</figcaption>
+        </figure>
+        <p>That is a quarter of the ledge's value and well below the detour's 0.531. The detour's exploratory move only waits, so its estimate loses a little discount. A five-step agent should take the detour, as SARSA took "the longer but safer path" on the cliff.<sup class="nb-cite"><a href="#s2" data-nb-locator="Example 6.6, p. 132" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=154">2</a></sup></p>
+        <p><code>ledge_runs.py</code> trains <code>nstep_dqn.py</code>'s agent 20 times per target. Each run makes 1,000 random moves, then 9,000 ε-greedy moves with one update each from the newest 5,000 transitions.</p>
+        <table class="nb-table">
+          <caption>Q(start, ledge) and Q(start, detour), means over 20 runs per target, and the runs whose greedy move at the start is the ledge. From the output of <code>ledge_runs.py</code>.</caption>
+          <thead>
+            <tr><th>Target</th><th>Ledge</th><th>Detour</th><th>Runs on the ledge</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>n = 1</td><td>0.656</td><td>0.531</td><td>20 of 20</td></tr>
+            <tr><td>n = 3</td><td>0.256</td><td>0.506</td><td>0 of 20</td></tr>
+            <tr><td>n = 5</td><td>0.162</td><td>0.506</td><td>0 of 20</td></tr>
+            <tr><td>n = 5, <code>--cut</code></td><td>0.656</td><td>0.527</td><td>20 of 20</td></tr>
+            <tr><td>q*</td><td>0.656</td><td>0.531</td><td></td></tr>
+          </tbody>
+        </table>
+        <p>One-step targets take the ledge in every run, with Q(start, ledge) at q* to three places. Three-step and five-step targets take the detour in every run, and on other seeds the five-step mean stays within a few hundredths of the derived 0.161. With <code>--cut</code>, five-step targets take the ledge again.</p>
+        <details>
+          <summary><code>ledge_runs.py</code>, complete</summary>
+          <p>It runs one process per core and takes about four minutes on four.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">ledge_runs.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.11"
+# dependencies = ["torch==2.15.0", "gymnasium==1.4.0"]
+#
+# [tool.uv.sources]
+# torch = { index = "pytorch-cpu" }
+#
+# [[tool.uv.index]]
+# name = "pytorch-cpu"
+# url = "https://download.pytorch.org/whl/cpu"
+# explicit = true
+# ///
+"""nstep_dqn.py's agent on the ledge, SEEDS runs for each target.
+
+Prints, for each target, the mean over runs of Q(start, ledge) and
+Q(start, detour) and the number of runs whose greedy move at the start is
+the ledge.
+"""
+from multiprocessing import Pool
+
+import numpy as np
+import torch
+
+from nstep_dqn import train
+
+SEEDS = range(20)
+TARGETS = [(1, False), (3, False), (5, False), (5, True)]
+
+
+def run(job):
+    torch.set_num_threads(1)
+    return train(*job)
+
+
+def main():
+    jobs = [(seed, n, cut) for n, cut in TARGETS for seed in SEEDS]
+    with Pool() as pool:
+        out = np.array(pool.map(run, jobs))
+    out = out.reshape(len(TARGETS), len(SEEDS), 2)
+    print(f"{len(SEEDS)} runs per target")
+    print(f"{'target':&gt;12} {'Q(start, ledge)':&gt;16} {'Q(start, detour)':&gt;17}"
+          f" {'runs taking the ledge':&gt;22}")
+    for (n, cut), runs in zip(TARGETS, out):
+        detour, ledge = runs[:, 0], runs[:, 1]
+        name = f"n = {n}" + (", --cut" if cut else "")
+        print(f"{name:&gt;12} {ledge.mean():16.3f} {detour.mean():17.3f}"
+              f" {int((ledge &gt; detour).sum()):22d}")
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+        </figure>
+        </details>
+        <details>
+          <summary>The output of <code>uv run ledge_runs.py</code></summary>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run ledge_runs.py</span><span>text</span></div>
+          <pre><code data-language="text">20 runs per target
+      target  Q(start, ledge)  Q(start, detour)  runs taking the ledge
+       n = 1            0.656             0.531                     20
+       n = 3            0.256             0.506                      0
+       n = 5            0.162             0.506                      0
+n = 5, --cut            0.656             0.527                     20</code></pre>
+        </figure>
+        </details>
+        <aside class="nb-note">
+          <span class="nb-note-label">Problems</span>
+          <p>1. Fill the corridor's buffer from an agent that always moves right. How many copies does n = 5 need before cell 0's estimate is right, and where does that estimate settle?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>Cell 0 is 11 moves from the goal, and each copy reaches 5 moves further, so it needs 3 copies. Every stored move is greedy, so the target needs no correction and settles on q*(0, right) = 0.9<sup>10</sup> = 0.35.</p>
+          </details>
+          <p>2. Make n longer than any episode. What does the multi-step target estimate, and which method from the <a href="../reinforcement-learning/sarsa-and-q-learning.html#target-averages">SARSA lesson</a> settles on similar values?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>Every window runs to the end of its episode, so a target reads θ⁻ only where the time limit truncated the episode. Otherwise each target is the return of following b after A<sub>t</sub>, so the estimates are b's own action values. With b ε-greedy in the current estimates, the agent improves toward the best ε-greedy policy, where SARSA with a fixed ε settles. Like SARSA on the cliff, it would take the detour.</p>
+          </details>
+        </aside>
+      </section>
+
+      <section class="nb-bookend" data-nb-section="takeaway" id="takeaway">
+        <p class="nb-bookend-name">The takeaway</p>
+        <div class="nb-bookend-rule"></div>
+        <p>DQN's target network changes only when it is copied, so a one-step target carries a reward back one move per copy and an n-step target n moves. With n = 3 the estimate in the corridor's first cell settled after 5 copies instead of 11. The n − 1 moves inside each window came from the behavior policy, and without importance-sampling ratios the target settles on the values of a policy that follows b for n − 1 moves of every n. On the ledge, five-step targets valued the short path at about 0.16 instead of 0.656, and every three-step and five-step agent took the detour. Cutting each window at the first non-greedy move put every five-step agent back on the ledge.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Go deeper</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="http://incompleteideas.net/book/RLbook2020.pdf#page=170">Sutton and Barto, Reinforcement Learning: An Introduction, Sections 7.3 to 7.5</a>: off-policy n-step Sarsa and Expected Sarsa with their ratios (pp. 148-150), and tree backup, which needs none (pp. 152-154).</dd>
+          <dt>02</dt>
+          <dd><a href="https://arxiv.org/abs/1910.07478">Rowland, Dabney and Munos, Adaptive Trade-Offs in Off-Policy Learning</a>: Section 2 and Proposition B.1 (pp. 3 and 14) for where uncorrected n-step targets settle, and Figure 1 for how their fixed-point bias trades against faster contraction as n grows.</dd>
+          <dt>03</dt>
+          <dd><a href="https://proceedings.mlr.press/v119/fedus20a.html">Fedus et al., Revisiting Fundamentals of Experience Replay</a>: Sections 4 and 5 (pp. 3066-3068) test why n-step returns let DQN use larger, older buffers on Atari.</dd>
+          <dt>04</dt>
+          <dd><a href="https://arxiv.org/abs/1901.07510">Hernandez-Garcia and Sutton, Understanding Multi-Step Deep Reinforcement Learning</a>: Section 4.2 (pp. 6-7) varies n from 1 to 20 on mountain car for uncorrected Q-learning and five other multi-step targets, tree backup and Retrace among them.</dd>
+          <dt>05</dt>
+          <dd><a href="https://arxiv.org/abs/1606.02647">Munos et al., Safe and Efficient Off-Policy Reinforcement Learning</a>: Section 2 and Table 1 (pp. 3-4) write importance sampling, Q(λ), tree backup and Retrace as one update that differs only in each move's weight.</dd>
+        </dl>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1"><a data-nb-source data-nb-kind="primary" data-nb-note="Proceedings of the AAAI Conference on Artificial Intelligence 32(1), pp. 3215-3222, 2018. Page numbers are the proceedings pages; the PDF page is the proceedings page minus 3214. Primary for its own loss, settings and ablation. arXiv: https://arxiv.org/abs/1710.02298." href="https://ojs.aaai.org/index.php/AAAI/article/view/11796">AAAI &middot; Matteo Hessel, Joseph Modayil, Hado van Hasselt and colleagues, Rainbow: Combining Improvements in Deep Reinforcement Learning, 2018</a></li>
+          <li id="s2"><a data-nb-source data-nb-kind="primary" data-nb-note="Read in the authors' free copy of the 2020 printing, http://incompleteideas.net/book/RLbook2020.pdf, which the cited-passage links open. Page numbers are the printed ones; the PDF page is the printed page plus 22." href="https://mitpress.mit.edu/9780262039246/reinforcement-learning/">MIT Press &middot; Richard S. Sutton and Andrew G. Barto, Reinforcement Learning: An Introduction, 2nd edition, 2018</a></li>
+          <li id="s3"><a data-nb-source data-nb-kind="primary" data-nb-note="AISTATS 2020, PMLR 108:34-44. Page numbers are those of arXiv v2, which includes the appendix with Proposition B.1." href="https://arxiv.org/abs/1910.07478">arXiv &middot; Mark Rowland, Will Dabney and Rémi Munos, Adaptive Trade-Offs in Off-Policy Learning, 2020</a></li>
+          <li id="s4"><a data-nb-source data-nb-kind="primary" data-nb-note="ICLR 2018. Page numbers are those of the arXiv PDF." href="https://arxiv.org/abs/1803.00933">arXiv &middot; Dan Horgan, John Quan, David Budden and colleagues, Distributed Prioritized Experience Replay, 2018</a></li>
+          <li id="s5"><a data-nb-source data-nb-kind="primary" data-nb-note="NeurIPS 2016. Page numbers are those of arXiv v2, https://arxiv.org/abs/1606.02647." href="https://proceedings.neurips.cc/paper/2016/hash/c3992e9a68c5ae12bd18488bc579b30d-Abstract.html">NeurIPS &middot; Rémi Munos, Tom Stepleton, Anna Harutyunyan and Marc G. Bellemare, Safe and Efficient Off-Policy Reinforcement Learning, 2016</a></li>
+          <li id="s6"><a data-nb-source data-nb-kind="primary" data-nb-note="ICML 2020, PMLR 119:3061-3071. Page numbers are the proceedings pages; the PDF page is the proceedings page minus 3060." href="https://proceedings.mlr.press/v119/fedus20a.html">PMLR &middot; William Fedus, Prajit Ramachandran, Rishabh Agarwal and colleagues, Revisiting Fundamentals of Experience Replay, 2020</a></li>
+          <li id="s7"><a data-nb-source data-nb-kind="primary" data-nb-note="arXiv v2, 7 February 2019. Page numbers are the PDF's own." href="https://arxiv.org/abs/1901.07510">arXiv &middot; J. Fernando Hernandez-Garcia and Richard S. Sutton, Understanding Multi-Step Deep Reinforcement Learning: A Systematic Study of the DQN Target, 2019</a></li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
