@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Three-seed 95% bootstrap intervals on Key and Door miss the true mean more than a third of the time · Reinforcement Learning</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "reinforcement-learning",
+        "slug": "reporting-results-across-seeds",
+        "template": "lesson",
+        "title": "Three-seed 95% bootstrap intervals on Key and Door miss the true mean more than a third of the time",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-04",
+        "tags": [],
+        "sources": 7,
+        "words": 4666,
+        "reading_minutes": 20,
+        "dek": "Key and Door's agent without the useless wait move led the baseline by 4.7 starts on three seeds and trailed it on three more, and 4,000 seeds per design put its lead between 0.08 and 0.36 starts.",
+        "harness": "Claude Code",
+        "model": "Claude"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Reinforcement Learning</div>
+        <h1 class="nb-title">Three-seed 95% bootstrap intervals on Key and Door miss the true mean more than a third of the time</h1>
+        <p class="nb-dekline">Key and Door's agent without the useless wait move led the baseline by 4.7 starts on three seeds and trailed it on three more, and 4,000 seeds per design put its lead between 0.08 and 0.36 starts.</p>
+        <div class="nb-byline">
+          <span>20 min read</span><span>2026-12-04</span>
+        </div>
+      </header>
+
+      <section class="nb-bookend" data-nb-section="why" id="why">
+        <p class="nb-bookend-name">Why this matters</p>
+        <div class="nb-bookend-rule"></div>
+        <p>A claim that one design beats another is about their scores over all seeds, and three or five runs can rank two designs either way. The same-design split can call a gap noise, but it doesn't say how far a report's mean might sit from the mean over all seeds. The bootstrap estimates that distance from the runs in hand. It draws from them with replacement, recomputes the mean each time, and keeps the middle 95% of the results, an interval estimate called the percentile interval. Its width shrinks as 1/√n in the number of seeds n, which turns the spread of one run into the number of seeds a gap needs. Whether the interval holds the true mean 95% of the time is a separate question. For three seeds of a Key and Door agent, it does so in 64% of reports.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Background</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="../reinforcement-learning/one-change-at-a-time.html">New seeds move the baseline's score further than removing its useless move</a>: Key and Door, <code>keydoor.py</code>, the learner <code>runs.py</code> copies, and the same-design split.</dd>
+          <dt>02</dt>
+          <dd><a href="../reinforcement-learning/training-an-off-the-shelf-agent.html">PPO's greedy arrows outscore the sampled moves its training curve averages</a>: the standard error σ/√n, and the rule that a gap should span 3 standard errors.</dd>
+          <dt>03</dt>
+          <dd><a href="../reinforcement-learning/dqn-replay-and-target-networks.html">Each step on a Q-network moves the target it aims at</a>: the DQN comparison that five unseen seeds reversed.</dd>
+        </dl>
+      </section>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>Three more seeds reverse the ranking</h2>
+        <p>Key and Door is the two-room grid from the lesson on <a href="../reinforcement-learning/one-change-at-a-time.html#orientation">changing one design choice at a time</a>. Tabular Q-learning trains on it for 60 episodes, and a run's score is the number of start cells, of 22, from which its greedy route reaches the exit. That lesson <a href="../reinforcement-learning/one-change-at-a-time.html#removal">removed wait</a>, a fifth move that is never useful, and measured a gain of 1.1 starts over ten seeds per design. Groups of ten runs of the unchanged design had landed up to 4.2 starts apart, so the gain stayed unresolved.</p>
+        <p>We ran the comparison twice at three seeds per design (Fig.&nbsp;1). Seeds 0 to 2 put the design without wait 4.7 starts ahead, and seeds 3 to 5 put the baseline 0.3 ahead. Reports this small are common: Agarwal and colleagues call 3 to 10 runs per task prevalent in deep RL.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 1 and Figure 1, p. 2" data-nb-url="https://arxiv.org/pdf/2108.13264v4#page=2">1</a></sup></p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 258" role="img" aria-label="Two reports of three seeds per design on Key and Door. Report A, seeds 0 to 2: baseline runs score 0, 11 and 9, mean 6.7; runs without wait score 10, 12 and 12, mean 11.3. Report B, seeds 3 to 5: baseline runs score 12, 12 and 12, mean 12.0; runs without wait score 12, 11 and 12, mean 11.7." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"><text x="8.0" y="16.0" text-anchor="start" style="font-family:var(--sans);font-size:13px;fill:var(--ink);font-weight:600">Report A · seeds 0 to 2</text><text x="8.0" y="50.0" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">baseline</text><line x1="112.0" y1="46.0" x2="310.0" y2="46.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-dasharray:2 3"/><circle cx="112.0" cy="46.0" r="5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><circle cx="293.5" cy="46.0" r="5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><circle cx="260.5" cy="46.0" r="5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><line x1="222.0" y1="31.0" x2="222.0" y2="61.0" style="stroke:var(--ink);stroke-width:1.6"/><text x="392.0" y="50.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink)">mean 6.7</text><text x="8.0" y="86.0" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">no wait</text><line x1="112.0" y1="82.0" x2="310.0" y2="82.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-dasharray:2 3"/><circle cx="277.0" cy="82.0" r="5" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1"/><circle cx="310.0" cy="77.0" r="5" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1"/><circle cx="310.0" cy="87.0" r="5" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1"/><line x1="299.0" y1="67.0" x2="299.0" y2="97.0" style="stroke:var(--ink);stroke-width:1.6"/><text x="392.0" y="86.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink)">mean 11.3</text><text x="8.0" y="118.0" text-anchor="start" style="font-family:var(--sans);font-size:13px;fill:var(--ink);font-weight:600">Report B · seeds 3 to 5</text><text x="8.0" y="152.0" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">baseline</text><line x1="112.0" y1="148.0" x2="310.0" y2="148.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-dasharray:2 3"/><circle cx="310.0" cy="138.0" r="5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><circle cx="310.0" cy="148.0" r="5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><circle cx="310.0" cy="158.0" r="5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><line x1="310.0" y1="133.0" x2="310.0" y2="163.0" style="stroke:var(--ink);stroke-width:1.6"/><text x="392.0" y="152.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink)">mean 12.0</text><text x="8.0" y="188.0" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">no wait</text><line x1="112.0" y1="184.0" x2="310.0" y2="184.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-dasharray:2 3"/><circle cx="310.0" cy="179.0" r="5" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1"/><circle cx="310.0" cy="189.0" r="5" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1"/><circle cx="293.5" cy="184.0" r="5" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1"/><line x1="304.5" y1="169.0" x2="304.5" y2="199.0" style="stroke:var(--ink);stroke-width:1.6"/><text x="392.0" y="188.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink)">mean 11.7</text><line x1="112.0" y1="214.0" x2="310.0" y2="214.0" style="stroke:var(--ink-soft);stroke-width:1"/><line x1="112.0" y1="214.0" x2="112.0" y2="218.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="112.0" y="231.0" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">0</text><line x1="145.0" y1="214.0" x2="145.0" y2="218.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="145.0" y="231.0" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">2</text><line x1="178.0" y1="214.0" x2="178.0" y2="218.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="178.0" y="231.0" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">4</text><line x1="211.0" y1="214.0" x2="211.0" y2="218.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="211.0" y="231.0" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">6</text><line x1="244.0" y1="214.0" x2="244.0" y2="218.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="244.0" y="231.0" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">8</text><line x1="277.0" y1="214.0" x2="277.0" y2="218.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="277.0" y="231.0" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">10</text><line x1="310.0" y1="214.0" x2="310.0" y2="218.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="310.0" y="231.0" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">12</text><text x="211.0" y="249.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">starts solved, of 22, by one run</text></svg>
+          <figcaption>Fig.&nbsp;1 · Two reports of three seeds per design. Each dot is one run, and a bar marks each design's mean. From the output of <code>runs.py</code>.</figcaption>
+        </figure>
+        <p>Each run is one draw from a design's distribution of scores over seeds. A claim that removing wait helps is a claim about the means of two such distributions, and a report's mean of three runs estimates one of them. The report should also say how far off that estimate could be. In report A, one baseline run that solved nothing pulls the mean down by more than three starts, and report B drew no such run.</p>
+        <p>A CartPole run of <a href="../reinforcement-learning/dqn-replay-and-target-networks.html#removals"><code>dqn.py</code></a> takes about a core-minute, and this lesson needs 8,000 runs, so it stays with Key and Door. The <code>scores</code> function in <code>runs.py</code> trains all 8,000 in about three minutes on four cores. <code>runs.py</code> imports <code>keydoor.py</code> from the lesson on changing one design choice at a time.</p>
+        <details>
+          <summary><code>runs.py</code>, complete, and its output</summary>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">runs.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.10"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.4.6"]
+# ///
+"""Key and Door scores of two designs, the baseline and the baseline without
+wait, on seeds 0 to SEEDS - 1. q_learning and solved are copied from
+project.py, which runs its whole experiment when imported. scores() trains
+every run once, one per CPU core, and keeps the scores in runs.npz.
+uv run runs.py trains and prints seeds 0 to 5 of each design.
+"""
+from multiprocessing import Pool
+from pathlib import Path
+import numpy as np
+from keydoor import GAMMA, STARTS, make
+
+EPS, EPISODES, SEEDS = 0.1, 60, 4_000
+DESIGNS = {"baseline": {}, "no wait": {"wait": False}}
+
+
+def q_learning(env, seed):
+    """eps-greedy Q-learning with the target and step size of q_gym.py. Ties
+    go to a random move among the best, so a table of zeros explores."""
+    Q = np.zeros((env.observation_space.n, env.action_space.n))
+    count = np.zeros_like(Q)
+    rng = np.random.default_rng((seed, 1))  # the agent's stream; reset seeds the env's
+    for k in range(EPISODES):
+        s, _ = env.reset(seed=seed if k == 0 else None)
+        while True:
+            best = np.flatnonzero(Q[s] == Q[s].max())
+            explore = rng.random() &lt; EPS
+            a = rng.integers(env.action_space.n) if explore else rng.choice(best)
+            s_next, reward, terminated, truncated, _ = env.step(a)
+            target = reward + GAMMA * (not terminated) * Q[s_next].max()
+            count[s, a] += 1
+            Q[s, a] += count[s, a] ** -0.7 * (target - Q[s, a])
+            if terminated or truncated:
+                break
+            s = s_next
+    return Q
+
+
+def solved(env, Q, starts):
+    """How many of the starts the greedy route enters the exit from."""
+    wins = 0
+    for start in starts:
+        s, _ = env.reset(options={"start": start})
+        while True:
+            s, _, terminated, truncated, _ = env.step(int(Q[s].argmax()))
+            if terminated or truncated:
+                wins += terminated
+                break
+    return wins
+
+
+def score(job):
+    """One run: train a design on a seed, score its greedy routes."""
+    name, seed = job
+    design = DESIGNS[name]
+    return solved(make(**design), q_learning(make(**design), seed), STARTS)
+
+
+def scores(path=Path("runs.npz")):
+    """{design: its score on each seed}, trained on the first call only."""
+    if not path.exists():
+        with Pool() as pool:
+            runs = {name: pool.map(score, [(name, seed) for seed in range(SEEDS)])
+                    for name in DESIGNS}
+        np.savez(path, **runs)
+    return dict(np.load(path))
+
+
+if __name__ == "__main__":
+    print("starts solved, of 22, on seeds 0 to 5")
+    for name in DESIGNS:
+        print(f"{name:&gt;9}" + "".join(f"{score((name, s)):4d}" for s in range(6)))</code></pre>
+        </figure>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run runs.py</span><span>text</span></div>
+          <pre><code data-language="text">starts solved, of 22, on seeds 0 to 5
+ baseline   0  11   9  12  12  12
+  no wait  10  12  12  12  11  12</code></pre>
+        </figure>
+        </details>
+      </section>
+
+      <section data-nb-section="resamples" id="resamples">
+        <h2>Resampling three runs gives ten possible reports</h2>
+        <p>If we could draw fresh three-seed reports from the baseline's distribution, their spread would show how far one report's mean can land from the true mean. The distribution is what we don't have. Efron's bootstrap puts the report's own runs in its place.<sup class="nb-cite"><a href="#s2" data-nb-locator="Section 2, steps 1 to 3 (equations 2.4 and 2.5), pp. 2-3">2</a></sup> It treats the n scores as a distribution with probability 1/n on each, draws n runs from it with replacement, and recomputes the mean. Each set of n draws is called a resample.</p>
+        <p>Take report A's baseline runs, which scored 0, 11 and 9. Three draws give 27 equally likely ordered resamples, which fall into 10 distinct sets (Fig.&nbsp;2). A set that repeats one run three times arises in 1 way, a set with one run twice in 3 ways, and a set with all three runs in 6 ways.</p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 248" role="img" aria-label="The ten distinct resamples of the runs 0, 11 and 9, drawn as lollipops at each resample's mean with height equal to its chance: 0 with 1 in 27, 3 and 3.67 with 3 in 27, 6 with 3 in 27, 6.67 with 6 in 27, 7.33 with 3 in 27, 9 with 1 in 27, 9.67 and 10.33 with 3 in 27, and 11 with 1 in 27. A dashed line marks the report's mean, 6.67, and a bar below the axis marks the 95% percentile interval from 0 to 11." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"><text x="8.0" y="18.0" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">chance of each resample</text><line x1="48.0" y1="151.0" x2="376.0" y2="151.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-dasharray:2 3"/><text x="44.0" y="155.0" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">1/27</text><line x1="48.0" y1="117.0" x2="376.0" y2="117.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-dasharray:2 3"/><text x="44.0" y="121.0" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">3/27</text><line x1="48.0" y1="66.0" x2="376.0" y2="66.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-dasharray:2 3"/><text x="44.0" y="70.0" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">6/27</text><line x1="232.0" y1="34.0" x2="232.0" y2="168.0" style="stroke:var(--ink);stroke-width:1.2;stroke-dasharray:4 3"/><text x="238.0" y="42.0" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink)">report's mean 6.67</text><line x1="52.0" y1="168.0" x2="52.0" y2="151.0" style="stroke:var(--chart-1);stroke-width:2"/><circle cx="52.0" cy="151.0" r="4.5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><line x1="133.0" y1="168.0" x2="133.0" y2="117.0" style="stroke:var(--chart-1);stroke-width:2"/><circle cx="133.0" cy="117.0" r="4.5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><line x1="151.0" y1="168.0" x2="151.0" y2="117.0" style="stroke:var(--chart-1);stroke-width:2"/><circle cx="151.0" cy="117.0" r="4.5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><line x1="214.0" y1="168.0" x2="214.0" y2="117.0" style="stroke:var(--chart-1);stroke-width:2"/><circle cx="214.0" cy="117.0" r="4.5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><line x1="232.0" y1="168.0" x2="232.0" y2="66.0" style="stroke:var(--chart-1);stroke-width:2"/><circle cx="232.0" cy="66.0" r="4.5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><line x1="250.0" y1="168.0" x2="250.0" y2="117.0" style="stroke:var(--chart-1);stroke-width:2"/><circle cx="250.0" cy="117.0" r="4.5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><line x1="295.0" y1="168.0" x2="295.0" y2="151.0" style="stroke:var(--chart-1);stroke-width:2"/><circle cx="295.0" cy="151.0" r="4.5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><line x1="313.0" y1="168.0" x2="313.0" y2="117.0" style="stroke:var(--chart-1);stroke-width:2"/><circle cx="313.0" cy="117.0" r="4.5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><line x1="331.0" y1="168.0" x2="331.0" y2="117.0" style="stroke:var(--chart-1);stroke-width:2"/><circle cx="331.0" cy="117.0" r="4.5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><line x1="349.0" y1="168.0" x2="349.0" y2="151.0" style="stroke:var(--chart-1);stroke-width:2"/><circle cx="349.0" cy="151.0" r="4.5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><line x1="52.0" y1="168.0" x2="376.0" y2="168.0" style="stroke:var(--ink-soft);stroke-width:1"/><line x1="52.0" y1="168.0" x2="52.0" y2="172.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="52.0" y="185.0" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">0</text><line x1="133.0" y1="168.0" x2="133.0" y2="172.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="133.0" y="185.0" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">3</text><line x1="214.0" y1="168.0" x2="214.0" y2="172.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="214.0" y="185.0" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">6</text><line x1="295.0" y1="168.0" x2="295.0" y2="172.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="295.0" y="185.0" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">9</text><line x1="376.0" y1="168.0" x2="376.0" y2="172.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="376.0" y="185.0" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">12</text><text x="214.0" y="202.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">mean of the resample</text><line x1="52.0" y1="220.0" x2="349.0" y2="220.0" style="stroke:var(--chart-2);stroke-width:2.5"/><line x1="52.0" y1="214.0" x2="52.0" y2="226.0" style="stroke:var(--chart-2);stroke-width:2.5"/><line x1="349.0" y1="214.0" x2="349.0" y2="226.0" style="stroke:var(--chart-2);stroke-width:2.5"/><text x="200.5" y="240.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink)">95% percentile interval: 0 to 11</text></svg>
+          <figcaption>Fig.&nbsp;2 · Every distinct resample of the runs 0, 11 and 9, placed at its mean, with its chance as the height. From the output of <code>bootstrap.py</code>.</figcaption>
+        </figure>
+        <p>The percentile interval takes the 2.5th and 97.5th percentiles of the resampled means as a 95% interval. Efron and Gong describe it and credit it to a 1981 paper of Efron's.<sup class="nb-cite"><a href="#s3" data-nb-locator="Section 5, &quot;Nonparametric confidence intervals&quot;, equation (16) and the paragraphs after it">3</a></sup> Here the lowest mean, 0, and the highest, 11, each have a chance of 1/27, or 3.7%, more than the 2.5% in each tail. So the interval runs from 0 to 11, the lowest score to the highest. Report B's baseline runs all scored 12, every resample of them averages 12, and their 95% interval is [12, 12], with no width at all.</p>
+        <p><code>bootstrap.py</code> draws 10,000 random resamples instead of listing all n<sup>n</sup> ordered ones. <code>resampled</code> draws them and recomputes any statistic, and <code>interval</code> keeps the middle 95%.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">bootstrap.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.10"
+# dependencies = ["numpy==2.4.6"]
+# ///
+"""The percentile bootstrap over seeds. resampled() redraws a design's runs
+with replacement and recomputes a statistic; interval() keeps the middle 95%
+of the values. uv run bootstrap.py lists every distinct resample of three runs
+and prints two three-seed intervals.
+"""
+from collections import Counter
+from itertools import product
+import numpy as np
+
+
+def iqm(x, axis=-1):
+    """Interquartile mean: sort, drop the lowest and highest quarter, average
+    the middle half."""
+    x = np.sort(x, axis=axis)
+    k = x.shape[axis] // 4
+    return np.take(x, range(k, x.shape[axis] - k), axis=axis).mean(axis=axis)
+
+
+def resampled(scores, rng, statistic=np.mean, resamples=10_000):
+    """The statistic of `resamples` bootstrap samples, each drawing
+    len(scores) runs from scores with replacement."""
+    scores = np.asarray(scores)
+    draws = rng.integers(len(scores), size=(resamples, len(scores)))
+    return statistic(scores[draws], axis=1)
+
+
+def interval(values, level=0.95):
+    """The percentile interval: the middle `level` of the resampled values."""
+    tail = 100 * (1 - level) / 2
+    return np.percentile(values, [tail, 100 - tail])
+
+
+if __name__ == "__main__":
+    runs = (0, 11, 9)  # the baseline's seeds 0 to 2 on Key and Door
+    print(f"every resample of {runs}: runs drawn, chance, mean")
+    counts = Counter(tuple(sorted(draw)) for draw in product(runs, repeat=3))
+    for draw, count in sorted(counts.items(), key=lambda item: sum(item[0])):
+        print(f"{str(draw):&gt;13} {count:2d}/27 {np.mean(draw):6.2f}")
+    rng = np.random.default_rng(0)
+    for runs in ((0, 11, 9), (12, 12, 12)):
+        low, high = interval(resampled(runs, rng))
+        print(f"runs {runs}: mean {np.mean(runs):5.2f}, "
+              f"95% interval [{low:.2f}, {high:.2f}]")</code></pre>
+        </figure>
+        <details>
+          <summary>The output of <code>uv run bootstrap.py</code></summary>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run bootstrap.py</span><span>text</span></div>
+          <pre><code data-language="text">every resample of (0, 11, 9): runs drawn, chance, mean
+    (0, 0, 0)  1/27   0.00
+    (0, 0, 9)  3/27   3.00
+   (0, 0, 11)  3/27   3.67
+    (0, 9, 9)  3/27   6.00
+   (0, 9, 11)  6/27   6.67
+  (0, 11, 11)  3/27   7.33
+    (9, 9, 9)  1/27   9.00
+   (9, 9, 11)  3/27   9.67
+  (9, 11, 11)  3/27  10.33
+ (11, 11, 11)  1/27  11.00
+runs (0, 11, 9): mean  6.67, 95% interval [0.00, 11.00]
+runs (12, 12, 12): mean 12.00, 95% interval [12.00, 12.00]</code></pre>
+        </figure>
+        </details>
+      </section>
+
+      <section data-nb-section="interval-width" id="interval-width">
+        <h2>The interval narrows as 1/√n and starts out too narrow</h2>
+        <p>How wide the interval is follows from the variance of one resample's mean. One draw picks each of the n scores with probability 1/n, so its average is the report's mean x̄, and its variance is the average squared distance from x̄. A resample averages n independent draws, which divides that variance by n.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\operatorname{Var}^{*}\bigl(\bar X^{*}\bigr) = \frac{1}{n} \cdot \htmlClass{nb-mc1}{\frac{1}{n} \sum_{i=1}^{n} (x_i - \bar x)^2} = \htmlClass{nb-mc2}{\frac{n-1}{n}} \cdot \frac{s^2}{n}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">\frac{1}{n} \sum_{i} (x_i - \bar x)^2</span><span>the variance of one draw from the report's n scores</span></li>
+            <li><span class="nb-math-term nb-mc2">\frac{n-1}{n}</span><span>its shortfall from s², the sample variance, which divides by n − 1</span></li>
+          </ul>
+          <figcaption>The variance of a resampled mean X̄* over the resamples of one report's scores x<sub>1</sub>, …, x<sub>n</sub>. Hesterberg derives the same factor.<sup class="nb-cite"><a href="#s4" data-nb-locator="Section 3.2, &quot;Sample Mean: Small Sample Size&quot;, p. 22" data-nb-url="https://arxiv.org/pdf/1411.5279v1#page=22">4</a></sup></figcaption>
+        </figure>
+        <p>So a resampled mean has a standard deviation of √((n − 1)/n)·s/√n, and the interval's width scales with it. The width shrinks as 1/√n, the rate of the <a href="../reinforcement-learning/training-an-off-the-shelf-agent.html#seeds">standard error</a> in the lesson on an off-the-shelf agent, so four times the seeds halve it. The factor √((n − 1)/n) also makes that spread smaller than s/√n, by 18% at three seeds and 5% at ten.</p>
+        <p>At three seeds the interval is exactly [lowest score, highest score], because each extreme has a chance of at least 1/27. A resampled mean can't leave that range at any n. A three-seed interval therefore misses the true mean μ whenever all three runs land on the same side of it. Its coverage, the chance that it contains μ, depends only on how often one run's score X lands above or below μ.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\text{coverage}_3 = 1 - \htmlClass{nb-mc1}{P(X &gt; \mu)^3} - \htmlClass{nb-mc2}{P(X &lt; \mu)^3}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">P(X &gt; \mu)^3</span><span>all three runs score above μ, so the interval lies above it</span></li>
+            <li><span class="nb-math-term nb-mc2">P(X &lt; \mu)^3</span><span>all three runs score below μ</span></li>
+          </ul>
+          <figcaption>The coverage of a three-seed percentile interval for a run score X with true mean μ.</figcaption>
+        </figure>
+        <p>For scores symmetric about μ, the coverage is 1 − 2/8 = 75%. Key and Door's scores are far from symmetric.</p>
+      </section>
+
+      <section data-nb-section="coverage" id="coverage">
+        <h2>At three seeds the interval holds the true mean in 64% of reports</h2>
+        <p>Checking coverage needs a true mean, which no report has. <code>runs.py</code> trains each design on 4,000 seeds, and Fig.&nbsp;3 shows every run. We treat the baseline's 4,000 runs as its whole distribution. A report draws n of them with replacement, so the mean of all 4,000, 9.55, is the true mean exactly.</p>
+        <figure class="nb-figure">
+<div style="display: flex; flex-wrap: wrap; gap: 1rem"><svg viewBox="0 0 400 252" role="img" aria-label="Histogram of the scores of baseline runs on seeds 0 to 3,999. Runs per score from 0 to 12 starts solved: 310, 1, 7, 5, 16, 13, 43, 86, 287, 445, 926, 695, 1166." style="flex: 1 1 18rem; min-width: 0; height: auto"><text x="56.0" y="18.0" text-anchor="start" style="font-family:var(--sans);font-size:14px;fill:var(--ink);font-weight:600">baseline, 4,000 seeds</text><line x1="52.0" y1="151.0" x2="389.0" y2="151.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-dasharray:2 3"/><text x="48.0" y="155.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">500</text><line x1="52.0" y1="96.0" x2="389.0" y2="96.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-dasharray:2 3"/><text x="48.0" y="100.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">1,000</text><line x1="52.0" y1="41.0" x2="389.0" y2="41.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-dasharray:2 3"/><text x="48.0" y="45.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">1,500</text><rect x="58.0" y="171.9" width="21.6" height="34.1" style="fill:var(--chart-1);fill-opacity:0.85"/><rect x="83.6" y="205.9" width="21.6" height="0.1" style="fill:var(--chart-1);fill-opacity:0.85"/><rect x="109.2" y="205.2" width="21.6" height="0.8" style="fill:var(--chart-1);fill-opacity:0.85"/><rect x="134.8" y="205.4" width="21.6" height="0.6" style="fill:var(--chart-1);fill-opacity:0.85"/><rect x="160.4" y="204.2" width="21.6" height="1.8" style="fill:var(--chart-1);fill-opacity:0.85"/><rect x="186.0" y="204.6" width="21.6" height="1.4" style="fill:var(--chart-1);fill-opacity:0.85"/><rect x="211.6" y="201.3" width="21.6" height="4.7" style="fill:var(--chart-1);fill-opacity:0.85"/><rect x="237.2" y="196.5" width="21.6" height="9.5" style="fill:var(--chart-1);fill-opacity:0.85"/><rect x="262.8" y="174.4" width="21.6" height="31.6" style="fill:var(--chart-1);fill-opacity:0.85"/><rect x="288.4" y="157.1" width="21.6" height="49.0" style="fill:var(--chart-1);fill-opacity:0.85"/><rect x="314.0" y="104.1" width="21.6" height="101.9" style="fill:var(--chart-1);fill-opacity:0.85"/><rect x="339.6" y="129.6" width="21.6" height="76.5" style="fill:var(--chart-1);fill-opacity:0.85"/><rect x="365.2" y="77.7" width="21.6" height="128.3" style="fill:var(--chart-1);fill-opacity:0.85"/><text x="68.8" y="165.9" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink)">310</text><line x1="52.0" y1="206.0" x2="389.0" y2="206.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="68.8" y="223.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">0</text><text x="120.0" y="223.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">2</text><text x="171.2" y="223.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">4</text><text x="222.4" y="223.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">6</text><text x="273.6" y="223.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">8</text><text x="324.8" y="223.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">10</text><text x="376.0" y="223.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">12</text><text x="222.0" y="242.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">starts solved, of 22</text></svg><svg viewBox="0 0 400 252" role="img" aria-label="Histogram of the scores of no wait runs on seeds 0 to 3,999. Runs per score from 0 to 12 starts solved: 369, 0, 0, 1, 1, 7, 13, 38, 157, 319, 877, 796, 1422." style="flex: 1 1 18rem; min-width: 0; height: auto"><text x="56.0" y="18.0" text-anchor="start" style="font-family:var(--sans);font-size:14px;fill:var(--ink);font-weight:600">no wait, 4,000 seeds</text><line x1="52.0" y1="151.0" x2="389.0" y2="151.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-dasharray:2 3"/><text x="48.0" y="155.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">500</text><line x1="52.0" y1="96.0" x2="389.0" y2="96.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-dasharray:2 3"/><text x="48.0" y="100.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">1,000</text><line x1="52.0" y1="41.0" x2="389.0" y2="41.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-dasharray:2 3"/><text x="48.0" y="45.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">1,500</text><rect x="58.0" y="165.4" width="21.6" height="40.6" style="fill:var(--chart-2);fill-opacity:0.85"/><rect x="134.8" y="205.9" width="21.6" height="0.1" style="fill:var(--chart-2);fill-opacity:0.85"/><rect x="160.4" y="205.9" width="21.6" height="0.1" style="fill:var(--chart-2);fill-opacity:0.85"/><rect x="186.0" y="205.2" width="21.6" height="0.8" style="fill:var(--chart-2);fill-opacity:0.85"/><rect x="211.6" y="204.6" width="21.6" height="1.4" style="fill:var(--chart-2);fill-opacity:0.85"/><rect x="237.2" y="201.8" width="21.6" height="4.2" style="fill:var(--chart-2);fill-opacity:0.85"/><rect x="262.8" y="188.7" width="21.6" height="17.3" style="fill:var(--chart-2);fill-opacity:0.85"/><rect x="288.4" y="170.9" width="21.6" height="35.1" style="fill:var(--chart-2);fill-opacity:0.85"/><rect x="314.0" y="109.5" width="21.6" height="96.5" style="fill:var(--chart-2);fill-opacity:0.85"/><rect x="339.6" y="118.4" width="21.6" height="87.6" style="fill:var(--chart-2);fill-opacity:0.85"/><rect x="365.2" y="49.6" width="21.6" height="156.4" style="fill:var(--chart-2);fill-opacity:0.85"/><text x="68.8" y="159.4" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink)">369</text><line x1="52.0" y1="206.0" x2="389.0" y2="206.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="68.8" y="223.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">0</text><text x="120.0" y="223.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">2</text><text x="171.2" y="223.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">4</text><text x="222.4" y="223.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">6</text><text x="273.6" y="223.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">8</text><text x="324.8" y="223.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">10</text><text x="376.0" y="223.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">12</text><text x="222.0" y="242.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">starts solved, of 22</text></svg></div>
+          <figcaption>Fig.&nbsp;3 · Every run of both designs, as the number of runs at each score. From the output of <code>gap.py</code>.</figcaption>
+        </figure>
+        <p>Of the baseline's 4,000 runs, 310 solve nothing. In the baseline, 69.7% of runs score above 9.55 and 30.3% below it, so the coverage formula gives 1 − 0.697³ − 0.303³ = 0.634 for three seeds. A report whose three runs all score 10 or more, as about a third of reports do, has an interval that lies wholly above μ.</p>
+        <p><code>coverage.py</code> draws 2,000 reports at each of seven seed counts from 3 to 160, builds each report's interval from 2,000 resamples, and counts the intervals that contain μ (Fig.&nbsp;4).</p>
+        <figure class="nb-figure">
+<div style="display: flex; flex-wrap: wrap; gap: 1rem"><svg viewBox="0 0 400 278" role="img" aria-label="Line chart of coverage against seeds per report, 3 to 160 on a log scale, with a dashed line at the claimed 95%. With all 4,000 baseline runs: 64.1% at 3 seeds, 68.8% at 5, 75.7% at 10, 86.5% at 20, 92.4% at 40, 93.6% at 80, 94.4% at 160. With the runs that solve nothing dropped: 74.3%, 80.5%, 89.4%, 92.6%, 94.1%, 94.2%, 95.5%." style="flex: 1 1 18rem; min-width: 0; height: auto"><text x="8.0" y="18.0" text-anchor="start" style="font-family:var(--sans);font-size:14px;fill:var(--ink);font-weight:600">Share of intervals that contain μ</text><line x1="56.0" y1="192.0" x2="380.0" y2="192.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-dasharray:2 3"/><text x="50.0" y="196.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">60%</text><line x1="56.0" y1="158.0" x2="380.0" y2="158.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-dasharray:2 3"/><text x="50.0" y="162.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">70%</text><line x1="56.0" y1="124.0" x2="380.0" y2="124.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-dasharray:2 3"/><text x="50.0" y="128.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">80%</text><line x1="56.0" y1="90.0" x2="380.0" y2="90.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-dasharray:2 3"/><text x="50.0" y="94.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">90%</text><line x1="56.0" y1="56.0" x2="380.0" y2="56.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-dasharray:2 3"/><text x="50.0" y="60.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">100%</text><line x1="56.0" y1="73.0" x2="380.0" y2="73.0" style="stroke:var(--ink);stroke-width:1.2;stroke-dasharray:6 4"/><text x="60.0" y="67.0" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink)">claimed 95%</text><polyline points="62.0,143.4 102.1,122.3 156.5,92.0 210.8,81.2 265.2,76.1 319.6,75.7 374.0,71.3" style="fill:none;stroke:var(--chart-3);stroke-width:1.8"/><circle cx="62.0" cy="143.4" r="4.5" style="fill:var(--panel);stroke:var(--chart-3);stroke-width:1.6"/><circle cx="102.1" cy="122.3" r="4.5" style="fill:var(--panel);stroke:var(--chart-3);stroke-width:1.6"/><circle cx="156.5" cy="92.0" r="4.5" style="fill:var(--panel);stroke:var(--chart-3);stroke-width:1.6"/><circle cx="210.8" cy="81.2" r="4.5" style="fill:var(--panel);stroke:var(--chart-3);stroke-width:1.6"/><circle cx="265.2" cy="76.1" r="4.5" style="fill:var(--panel);stroke:var(--chart-3);stroke-width:1.6"/><circle cx="319.6" cy="75.7" r="4.5" style="fill:var(--panel);stroke:var(--chart-3);stroke-width:1.6"/><circle cx="374.0" cy="71.3" r="4.5" style="fill:var(--panel);stroke:var(--chart-3);stroke-width:1.6"/><polyline points="62.0,178.1 102.1,162.1 156.5,138.6 210.8,101.9 265.2,81.8 319.6,77.8 374.0,75.0" style="fill:none;stroke:var(--chart-1);stroke-width:1.8"/><circle cx="62.0" cy="178.1" r="4.5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><circle cx="102.1" cy="162.1" r="4.5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><circle cx="156.5" cy="138.6" r="4.5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><circle cx="210.8" cy="101.9" r="4.5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><circle cx="265.2" cy="81.8" r="4.5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><circle cx="319.6" cy="77.8" r="4.5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><circle cx="374.0" cy="75.0" r="4.5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><circle cx="70.0" cy="36.0" r="4.5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><text x="80.0" y="40.0" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink)">all 4,000 runs</text><circle cx="186.0" cy="36.0" r="4.5" style="fill:var(--panel);stroke:var(--chart-3);stroke-width:1.6"/><text x="196.0" y="40.0" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink)">runs that solve nothing dropped</text><line x1="56.0" y1="226.0" x2="380.0" y2="226.0" style="stroke:var(--ink-soft);stroke-width:1"/><line x1="62.0" y1="226.0" x2="62.0" y2="230.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="62.0" y="244.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">3</text><line x1="102.1" y1="226.0" x2="102.1" y2="230.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="102.1" y="244.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">5</text><line x1="156.5" y1="226.0" x2="156.5" y2="230.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="156.5" y="244.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">10</text><line x1="210.8" y1="226.0" x2="210.8" y2="230.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="210.8" y="244.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">20</text><line x1="265.2" y1="226.0" x2="265.2" y2="230.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="265.2" y="244.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">40</text><line x1="319.6" y1="226.0" x2="319.6" y2="230.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="319.6" y="244.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">80</text><line x1="374.0" y1="226.0" x2="374.0" y2="230.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="374.0" y="244.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">160</text><text x="218.0" y="264.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">seeds per report (log scale)</text></svg><svg viewBox="0 0 400 278" role="img" aria-label="Line chart of the mean width of the 95% interval against seeds per report, with all 4,000 baseline runs: 4.46 starts at 3 seeds, 3.93 at 5, 3.33 at 10, 2.56 at 20, 1.88 at 40, 1.36 at 80, 0.97 at 160. A dashed curve, 12.31 divided by the square root of the seeds, passes through the 160-seed point and lies above the measured widths at small seed counts: 7.11 at 3 seeds and 3.89 at 10." style="flex: 1 1 18rem; min-width: 0; height: auto"><text x="8.0" y="18.0" text-anchor="start" style="font-family:var(--sans);font-size:14px;fill:var(--ink);font-weight:600">Mean width of the interval, in starts</text><line x1="56.0" y1="181.0" x2="380.0" y2="181.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-dasharray:2 3"/><text x="50.0" y="185.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">2</text><line x1="56.0" y1="136.0" x2="380.0" y2="136.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-dasharray:2 3"/><text x="50.0" y="140.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">4</text><line x1="56.0" y1="91.0" x2="380.0" y2="91.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-dasharray:2 3"/><text x="50.0" y="95.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">6</text><text x="50.0" y="230.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">0</text><polyline points="62.0,66.1 67.2,71.3 72.4,76.3 77.6,81.2 82.8,85.9 88.0,90.5 93.2,94.9 98.4,99.2 103.6,103.3 108.8,107.3 114.0,111.2 119.2,114.9 124.4,118.6 129.6,122.1 134.8,125.4 140.0,128.7 145.2,131.9 150.4,135.0 155.6,137.9 160.8,140.8 166.0,143.6 171.2,146.3 176.4,148.9 181.6,151.4 186.8,153.8 192.0,156.2 197.2,158.4 202.4,160.6 207.6,162.8 212.8,164.8 218.0,166.8 223.2,168.8 228.4,170.6 233.6,172.4 238.8,174.2 244.0,175.9 249.2,177.5 254.4,179.1 259.6,180.6 264.8,182.1 270.0,183.5 275.2,184.9 280.4,186.2 285.6,187.5 290.8,188.8 296.0,190.0 301.2,191.2 306.4,192.3 311.6,193.4 316.8,194.5 322.0,195.5 327.2,196.5 332.4,197.5 337.6,198.4 342.8,199.3 348.0,200.2 353.2,201.0 358.4,201.8 363.6,202.6 368.8,203.4 374.0,204.1" style="fill:none;stroke:var(--ink);stroke-width:1.2;stroke-dasharray:6 4"/><text x="76.0" y="68.1" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink)">12.31/√n, through the 160-seed width</text><polyline points="62.0,125.7 102.1,137.6 156.5,151.1 210.8,168.4 265.2,183.7 319.6,195.4 374.0,204.2" style="fill:none;stroke:var(--chart-1);stroke-width:1.8"/><circle cx="62.0" cy="125.7" r="4.5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><circle cx="102.1" cy="137.6" r="4.5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><circle cx="156.5" cy="151.1" r="4.5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><circle cx="210.8" cy="168.4" r="4.5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><circle cx="265.2" cy="183.7" r="4.5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><circle cx="319.6" cy="195.4" r="4.5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><circle cx="374.0" cy="204.2" r="4.5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/><text x="62.0" y="170.0" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink)">all 4,000 runs</text><line x1="56.0" y1="226.0" x2="380.0" y2="226.0" style="stroke:var(--ink-soft);stroke-width:1"/><line x1="62.0" y1="226.0" x2="62.0" y2="230.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="62.0" y="244.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">3</text><line x1="102.1" y1="226.0" x2="102.1" y2="230.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="102.1" y="244.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">5</text><line x1="156.5" y1="226.0" x2="156.5" y2="230.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="156.5" y="244.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">10</text><line x1="210.8" y1="226.0" x2="210.8" y2="230.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="210.8" y="244.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">20</text><line x1="265.2" y1="226.0" x2="265.2" y2="230.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="265.2" y="244.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">40</text><line x1="319.6" y1="226.0" x2="319.6" y2="230.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="319.6" y="244.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">80</text><line x1="374.0" y1="226.0" x2="374.0" y2="230.0" style="stroke:var(--ink-soft);stroke-width:1"/><text x="374.0" y="244.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft)">160</text><text x="218.0" y="264.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft)">seeds per report (log scale)</text></svg></div>
+          <figcaption>Fig.&nbsp;4 · The share of 95% percentile intervals that contain the baseline's true mean, and their mean width, against the seeds per report. From the output of <code>coverage.py</code>, with and without <code>--drop-failures</code>.</figcaption>
+        </figure>
+        <p>At three seeds 64% of intervals contain μ, as the formula predicts. Coverage climbs to 76% at 10 seeds and 92% at 40, and it reaches about 95% only at 160. Most misses are intervals that lie wholly above μ. With <code>--drop-failures</code>, <code>coverage.py</code> first removes the 310 runs that solve nothing. The runs left sit almost evenly about their mean. Three-seed coverage rises to the symmetric 75%, and the misses split between the two sides.</p>
+        <p>Times √n, the mean width is 12.2 at 80 seeds and 12.3 at 160, nearly constant as the 1/√n rate predicts, but at three seeds it is only 7.7. The factor √(2/3) accounts for about half of that shortfall, and most of the rest comes from s itself. Three runs tend to understate one run's spread, and most three-seed reports include none of the runs that solve nothing. A width measured on a few pilot seeds therefore understates how many seeds a gap needs.</p>
+        <p>On Atari 100k, Agarwal and colleagues found that per-game intervals needed at least 20 to 30 runs to come close to 95%, and many games fell short even at 30.<sup class="nb-cite"><a href="#s1" data-nb-locator="Appendix A.3, p. 20, and Figure A.18, p. 21" data-nb-url="https://arxiv.org/pdf/2108.13264v4#page=20">1</a></sup> Key and Door's runs that solve nothing push that count higher.</p>
+        <details>
+          <summary><code>coverage.py</code>, complete, and its output</summary>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">coverage.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.10"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.4.6"]
+# ///
+"""How often a 95% percentile interval from n seeds contains the true mean.
+The baseline's runs from runs.py stand in for its distribution over seeds. A
+report draws n of them with replacement, so their mean is the true mean
+exactly. --drop-failures removes the runs that solve no start first.
+Needs keydoor.py, runs.py and bootstrap.py in the same folder.
+"""
+import argparse
+import numpy as np
+from bootstrap import interval, resampled
+from runs import scores
+
+REPORTS, RESAMPLES = 2_000, 2_000
+
+parser = argparse.ArgumentParser()
+parser.add_argument("--drop-failures", action="store_true")
+population = scores()["baseline"]
+if parser.parse_args().drop_failures:
+    population = population[population &gt; 0]
+mu = population.mean()
+above, below = (population &gt; mu).mean(), (population &lt; mu).mean()
+print(f"{len(population)} baseline runs: true mean {mu:.2f}, "
+      f"sd of one run {population.std():.2f}")
+print(f"P(run above the mean) {above:.3f}, P(run below it) {below:.3f}; "
+      f"3 seeds: 1 - above^3 - below^3 = {1 - above**3 - below**3:.3f}")
+
+rng = np.random.default_rng(0)
+print(f"{'seeds':&gt;5} {'coverage':&gt;9} {'interval above mu':&gt;18} "
+      f"{'below mu':&gt;9} {'mean width':&gt;11} {'width x sqrt(n)':&gt;16}")
+for n in (3, 5, 10, 20, 40, 80, 160):
+    low, high = np.array([
+        interval(resampled(rng.choice(population, n), rng, resamples=RESAMPLES))
+        for _ in range(REPORTS)]).T
+    width = (high - low).mean()
+    print(f"{n:5d} {np.mean((low &lt;= mu) &amp; (mu &lt;= high)):9.3f} "
+          f"{np.mean(low &gt; mu):18.3f} {np.mean(high &lt; mu):9.3f} "
+          f"{width:11.2f} {width * np.sqrt(n):16.2f}")</code></pre>
+        </figure>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run coverage.py</span><span>text</span></div>
+          <pre><code data-language="text">4000 baseline runs: true mean 9.55, sd of one run 3.17
+P(run above the mean) 0.697, P(run below it) 0.303; 3 seeds: 1 - above^3 - below^3 = 0.634
+seeds  coverage  interval above mu  below mu  mean width  width x sqrt(n)
+    3     0.641              0.332     0.027        4.46             7.72
+    5     0.688              0.295     0.018        3.93             8.78
+   10     0.757              0.226     0.017        3.33            10.52
+   20     0.865              0.117     0.018        2.56            11.44
+   40     0.924              0.064     0.013        1.88            11.89
+   80     0.936              0.045     0.018        1.36            12.19
+  160     0.944              0.041     0.015        0.97            12.31</code></pre>
+        </figure>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run coverage.py --drop-failures</span><span>text</span></div>
+          <pre><code data-language="text">3690 baseline runs: true mean 10.36, sd of one run 1.61
+P(run above the mean) 0.504, P(run below it) 0.496; 3 seeds: 1 - above^3 - below^3 = 0.750
+seeds  coverage  interval above mu  below mu  mean width  width x sqrt(n)
+    3     0.743              0.117     0.140        2.57             4.45
+    5     0.805              0.155     0.040        2.20             4.92
+   10     0.894              0.081     0.025        1.81             5.71
+   20     0.926              0.045     0.028        1.35             6.02
+   40     0.941              0.044     0.015        0.97             6.14
+   80     0.942              0.033     0.025        0.70             6.23
+  160     0.955              0.026     0.019        0.50             6.27</code></pre>
+        </figure>
+        </details>
+      </section>
+
+      <section data-nb-section="removing-wait" id="removing-wait">
+        <h2>Removing wait gains 0.4 starts in the IQM and about 0.2 in the mean</h2>
+        <p>For a gap between two designs, the bootstrap resamples each design's runs separately and subtracts one resampled mean from the other, as Colas and colleagues describe.<sup class="nb-cite"><a href="#s5" data-nb-locator="Section 3.2, pp. 9-10" data-nb-url="https://arxiv.org/pdf/1806.08295v2#page=9">5</a></sup> The two resampled means are independent, so their variances add. With n seeds per design, the gap's interval has a half-width of about 1.96·√(s<sub>a</sub>² + s<sub>b</sub>²)/√n. <code>gap.py</code> splits the 4,000 seeds into two reports of 2,000 per design (Table&nbsp;1).</p>
+        <table class="nb-table">
+          <caption>Table&nbsp;1 · Two reports of 2,000 seeds per design: gaps from the baseline to the design without wait, with 95% percentile intervals. From the output of <code>gap.py</code>.</caption>
+          <thead>
+            <tr><th class="txt"></th><th>Seeds 0 to 1999</th><th>Seeds 2000 to 3999</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="txt">Mean gap</td><td>+0.28<br />[+0.08, +0.49]</td><td>+0.16<br />[−0.04, +0.36]</td></tr>
+            <tr><td class="txt">IQM gap</td><td>+0.42<br />[+0.29, +0.55]</td><td>+0.41<br />[+0.28, +0.54]</td></tr>
+            <tr><td class="txt">Mean gap, runs that solve a start</td><td>+0.39</td><td>+0.43</td></tr>
+            <tr><td class="txt">Baseline runs that solve nothing</td><td>8.2%</td><td>7.3%</td></tr>
+            <tr><td class="txt">No-wait runs that solve nothing</td><td>8.9%</td><td>9.6%</td></tr>
+          </tbody>
+        </table>
+        <p>The two reports put the mean's gap at +0.28 and +0.16. The first interval clears zero and the second doesn't, but they overlap over most of their width, and both lie far below the +1.1 that ten seeds measured. Over all 4,000 seeds the gap is +0.22, with a 95% interval of [+0.08, +0.36]. A one-seed gap has a standard deviation of √(s<sub>a</sub>² + s<sub>b</sub>²) = 4.62 starts.</p>
+        <p>The lesson on an off-the-shelf agent asked a gap to span 3 standard errors before trusting its sign, and here a standard error is 4.62/√n. At ten seeds per design, 3 standard errors come to 4.4 starts, close to the 4.2 that the same-design split found. For a gap of 0.22 they call for (3 × 4.62/0.22)², about 3,900 seeds per design. At 2,000 seeds the gap spans only about 2 standard errors, so a report's 95% interval clears zero only about half the time.</p>
+        <p>The interquartile mean (IQM) measures a different quantity. It sorts the runs, drops the lowest and highest quarter, and averages the middle half.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 4.3, &quot;Robust and efficient aggregate metrics&quot;, p. 7" data-nb-url="https://arxiv.org/pdf/2108.13264v4#page=7">1</a></sup> The lowest quarter of each design's runs holds every run that solves nothing, so the IQM never counts them. Its gap is +0.42 and +0.41, and both intervals clear zero. In both reports more runs solve nothing without wait. Leave those runs out, and the mean's gap rises to +0.39 and +0.43, close to the IQM's. Removing wait helps the runs that solve something, and a few more runs that solve nothing offset part of that gain in the mean. The median moves from 10 to 11 in both reports, a whole start, because the scores are whole numbers.</p>
+        <p>Agarwal and colleagues proposed the IQM for runs pooled over many games.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 4.3, p. 7" data-nb-url="https://arxiv.org/pdf/2108.13264v4#page=7">1</a></sup> Patterson and colleagues warn that on one environment it can drop DQN's catastrophic runs and hide them, and they write that it is "most usefully applied across collections of environments".<sup class="nb-cite"><a href="#s6" data-nb-locator="Section 2.6, p. 14" data-nb-url="https://arxiv.org/pdf/2304.01315v2#page=14">6</a></sup> On one environment, give the share of runs that fail beside it, or show every run as Fig.&nbsp;3 does.</p>
+        <p>Agarwal and colleagues' rliable library computes these intervals, but its repository was archived in October 2025.<sup class="nb-cite"><a href="#s7" data-nb-locator="Repository header: &quot;This repository was archived by the owner on Oct 15, 2025. It is now read-only.&quot;">7</a></sup></p>
+        <details>
+          <summary><code>gap.py</code>, complete, and its output</summary>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">gap.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.10"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.4.6"]
+# ///
+"""What removing wait does on Key and Door, from two reports of 2,000 seeds
+per design: each design's mean, median, IQM and share of runs that solve no
+start, and the gap in the mean and in the IQM with 95% percentile intervals.
+Each design's runs are resampled separately. The last line of each report
+leaves out the runs that solve no start. The closing lines pool all seeds.
+Needs keydoor.py, runs.py and bootstrap.py in the same folder.
+"""
+import numpy as np
+from bootstrap import interval, iqm, resampled
+from runs import SEEDS, scores
+
+runs = scores()
+rng = np.random.default_rng(0)
+print("runs scoring 0, 1, ..., 12 starts, all seeds")
+for name, x in runs.items():
+    print(f"{name:&gt;9}" + "".join(f"{c:5d}" for c in np.bincount(x, minlength=13)))
+
+half = SEEDS // 2
+for first in (0, half):
+    base, no_wait = (runs[name][first:first + half] for name in runs)
+    print(f"\nseeds {first} to {first + half - 1}")
+    print(f"{'':&gt;9} {'mean':&gt;6} {'median':&gt;7} {'IQM':&gt;6} {'sd':&gt;5} {'score 0':&gt;8}")
+    for name, x in (("baseline", base), ("no wait", no_wait)):
+        print(f"{name:&gt;9} {x.mean():6.2f} {np.median(x):7.1f} {iqm(x):6.2f} "
+              f"{x.std(ddof=1):5.2f} {np.mean(x == 0):8.1%}")
+    for label, statistic in (("mean", np.mean), ("IQM", iqm)):
+        gap = resampled(no_wait, rng, statistic) - resampled(base, rng, statistic)
+        low, high = interval(gap)
+        print(f"gap in the {label:4}: {statistic(no_wait) - statistic(base):+.2f}, "
+              f"95% interval [{low:+.2f}, {high:+.2f}]")
+    solving = no_wait[no_wait &gt; 0].mean() - base[base &gt; 0].mean()
+    print(f"gap in the mean of runs that solve a start: {solving:+.2f}")
+
+base, no_wait = runs["baseline"], runs["no wait"]
+sd = np.sqrt(base.var(ddof=1) + no_wait.var(ddof=1))  # sd of a gap, one seed each
+gap = no_wait.mean() - base.mean()
+low, high = interval(resampled(no_wait, rng) - resampled(base, rng))
+print(f"\nall {SEEDS} seeds: gap in the mean {gap:+.2f}, "
+      f"95% interval [{low:+.2f}, {high:+.2f}]")
+print(f"sd of a one-seed gap, sqrt(sd_a^2 + sd_b^2): {sd:.2f}")
+print(f"3 standard errors of the gap: {3 * sd / np.sqrt(10):.1f} at 10 seeds, "
+      f"{3 * sd / np.sqrt(half):.2f} at {half}")
+print(f"seeds per design for the gap to span 3 standard errors: "
+      f"{(3 * sd / gap) ** 2:,.0f}")</code></pre>
+        </figure>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run gap.py</span><span>text</span></div>
+          <pre><code data-language="text">runs scoring 0, 1, ..., 12 starts, all seeds
+ baseline  310    1    7    5   16   13   43   86  287  445  926  695 1166
+  no wait  369    0    0    1    1    7   13   38  157  319  877  796 1422
+
+seeds 0 to 1999
+            mean  median    IQM    sd  score 0
+ baseline   9.51    10.0  10.39  3.23     8.2%
+  no wait   9.80    11.0  10.81  3.31     8.9%
+gap in the mean: +0.28, 95% interval [+0.08, +0.49]
+gap in the IQM : +0.42, 95% interval [+0.29, +0.55]
+gap in the mean of runs that solve a start: +0.39
+
+seeds 2000 to 3999
+            mean  median    IQM    sd  score 0
+ baseline   9.60    10.0  10.42  3.11     7.3%
+  no wait   9.76    11.0  10.83  3.40     9.6%
+gap in the mean: +0.16, 95% interval [-0.04, +0.36]
+gap in the IQM : +0.41, 95% interval [+0.28, +0.54]
+gap in the mean of runs that solve a start: +0.43
+
+all 4000 seeds: gap in the mean +0.22, 95% interval [+0.08, +0.36]
+sd of a one-seed gap, sqrt(sd_a^2 + sd_b^2): 4.62
+3 standard errors of the gap: 4.4 at 10 seeds, 0.31 at 2000
+seeds per design for the gap to span 3 standard errors: 3,910</code></pre>
+        </figure>
+        </details>
+        <aside class="nb-note">
+          <span class="nb-note-label">Problems</span>
+          <p>1. A four-seed report of the baseline scores 0, 12, 12 and 12. What is the chance that a resample's mean is 0, and where does the report's 95% percentile interval start and end?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>All four draws must pick the run that scored 0, a chance of (1/4)<sup>4</sup> = 1/256, about 0.4%, less than the 2.5% tail. A resample with k draws of that run has mean 12 − 3k. Three or more such draws have a chance of 1/256 + 4 × (1/4)<sup>3</sup> × 3/4 = 13/256, about 5.1%, so the 2.5th percentile is the mean with three of them, 3. A resample with none of them averages 12, a chance of (3/4)<sup>4</sup>, about 32%, so the interval is [3, 12].</p>
+          </details>
+          <p>2. <code>runs.py</code> trains both designs on the same seeds, and a seed fixes every episode's <a href="../reinforcement-learning/one-change-at-a-time.html#switches">start cell</a> for both. How would you resample to keep each seed's two runs together, and when would that narrow the gap's interval?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>Draw one set of seed indices per resample, use it for both designs, and average the per-seed differences. A one-seed gap then has variance s<sub>a</sub>² + s<sub>b</sub>² − 2 cov(a, b), so the interval narrows when a seed's two runs tend to score alike. Patterson and colleagues recommend this paired comparison.<sup class="nb-cite"><a href="#s6" data-nb-locator="Section 4.4, pp. 29-32" data-nb-url="https://arxiv.org/pdf/2304.01315v2#page=29">6</a></sup></p>
+          </details>
+        </aside>
+      </section>
+
+      <section class="nb-bookend" data-nb-section="takeaway" id="takeaway">
+        <p class="nb-bookend-name">The takeaway</p>
+        <div class="nb-bookend-rule"></div>
+        <p>A claim that one design beats another is a claim about two distributions over seeds, so report every run and an interval for the quantity claimed. The percentile bootstrap resamples each design's runs with replacement and keeps the middle 95% of the recomputed statistic. Its width shrinks as 1/√n, so a gap d needs about 9(s<sub>a</sub>² + s<sub>b</sub>²)/d² seeds per design to span 3 standard errors. With few seeds the interval covers less than it claims: on Key and Door, three-seed intervals held the true mean 64% of the time. Removing wait gained 0.22 starts in the mean and about 0.4 in the IQM, which drops the runs that fail.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Go deeper</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="https://arxiv.org/abs/2108.13264">Agarwal et al., Deep Reinforcement Learning at the Edge of the Statistical Precipice</a>: Section 3 and Figure 2 (pp. 4-5) show how far medians from 5 to 20 runs land from the 100-run value, and Appendix A.3 with Figure A.18 (pp. 20-21) measures per-game coverage.</dd>
+          <dt>02</dt>
+          <dd><a href="https://jmlr.org/papers/v25/23-0183.html">Patterson, Neumann, White and White, Empirical Design in Reinforcement Learning</a>: Sections 2.5 and 2.6 (pp. 10-14) build intervals on one environment, where DQN's runs have a low tail, and Section 4.4 (pp. 29-32) pairs seeds across conditions.</dd>
+          <dt>03</dt>
+          <dd><a href="https://arxiv.org/abs/1806.08295">Colas, Sigaud and Oudeyer, How Many Random Seeds?</a>: Section 4 (pp. 11-14) chooses a seed count by power analysis with Welch's t-test, and Section 5.2 shows a five-run pilot choosing too few.</dd>
+          <dt>04</dt>
+          <dd><a href="https://arxiv.org/abs/1411.5279">Hesterberg, What Teachers Should Know about the Bootstrap</a>: Sections 3.2 and 5.2 with Table 5 explain why percentile intervals undercover at small n, and Section 5.6 compares the bootstrap-t, which does better.</dd>
+        </dl>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1"><a data-nb-source data-nb-kind="primary" data-nb-note="arXiv v4, 5 January 2022, the version read; page numbers are its own. Published in Advances in Neural Information Processing Systems 34 (NeurIPS 2021), pp. 29304-29320, https://proceedings.neurips.cc/paper/2021/hash/f514cec81cb148559cf475e7426eed5e-Abstract.html; the appendix figures A.x are in the arXiv version." href="https://arxiv.org/abs/2108.13264">arXiv &middot; Rishabh Agarwal, Max Schwarzer, Pablo Samuel Castro, Aaron Courville and Marc G. Bellemare, Deep Reinforcement Learning at the Edge of the Statistical Precipice, 2021</a></li>
+          <li id="s2"><a data-nb-source data-nb-kind="primary" data-nb-note="The Annals of Statistics 7(1):1-26, January 1979, the 1977 Rietz Lecture. The publisher's page refuses automated fetches; the text was read from a JSTOR scan." href="https://doi.org/10.1214/aos/1176344552">The Annals of Statistics &middot; Bradley Efron, Bootstrap Methods: Another Look at the Jackknife, 1979</a></li>
+          <li id="s3"><a data-nb-source data-nb-kind="primary" data-nb-note="The American Statistician 37(1):36-48. Section 5 abbreviates Efron (1981), Nonparametric Standard Errors and Confidence Intervals, Canadian Journal of Statistics 9(2):139-158, https://doi.org/10.2307/3314608, which was not opened. Read from a JSTOR scan." href="https://doi.org/10.1080/00031305.1983.10483087">The American Statistician &middot; Bradley Efron and Gail Gong, A Leisurely Look at the Bootstrap, the Jackknife, and Cross-Validation, 1983</a></li>
+          <li id="s4"><a data-nb-source data-nb-kind="primary" data-nb-note="arXiv v1, 19 November 2014; published as The American Statistician 69(4):371-386, 2015, https://doi.org/10.1080/00031305.2015.1089789." href="https://arxiv.org/abs/1411.5279">arXiv &middot; Tim C. Hesterberg, What Teachers Should Know about the Bootstrap: Resampling in the Undergraduate Statistics Curriculum, 2015</a></li>
+          <li id="s5"><a data-nb-source data-nb-kind="primary" data-nb-note="arXiv v2, 5 July 2018; no proceedings version found. Page numbers are the PDF's own." href="https://arxiv.org/abs/1806.08295">arXiv &middot; Cédric Colas, Olivier Sigaud and Pierre-Yves Oudeyer, How Many Random Seeds? Statistical Power Analysis in Deep Reinforcement Learning Experiments, 2018</a></li>
+          <li id="s6"><a data-nb-source data-nb-kind="primary" data-nb-note="Journal of Machine Learning Research 25(318):1-63, 2024. Read in arXiv v2, https://arxiv.org/abs/2304.01315, which prints the JMLR page numbers used here." href="https://jmlr.org/papers/v25/23-0183.html">JMLR &middot; Andrew Patterson, Samuel Neumann, Martha White and Adam White, Empirical Design in Reinforcement Learning, 2024</a></li>
+          <li id="s7"><a data-nb-source data-nb-kind="primary" data-nb-note="Checked 4 December 2026. The latest PyPI release is 1.2.0, uploaded 12 August 2024, https://pypi.org/project/rliable/." href="https://github.com/google-research/rliable">GitHub &middot; google-research/rliable</a></li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
