@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Full correction leaves prioritized replay with uniform replay's expected update, scaled down · Reinforcement Learning</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "reinforcement-learning",
+        "slug": "prioritized-replay",
+        "template": "lesson",
+        "title": "Full correction leaves prioritized replay with uniform replay's expected update, scaled down",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-05",
+        "tags": [],
+        "sources": 5,
+        "words": 5327,
+        "reading_minutes": 23,
+        "dek": "Prioritized replay without its weights learned a 14-state Blind Cliffwalk in a tenth of uniform replay's updates but overvalued a move that pays one time in four.",
+        "harness": "Claude Code",
+        "model": "claude-opus-5-5"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Reinforcement Learning</div>
+        <h1 class="nb-title">Full correction leaves prioritized replay with uniform replay's expected update, scaled down</h1>
+        <p class="nb-dekline">Prioritized replay without its weights learned a 14-state Blind Cliffwalk in a tenth of uniform replay's updates but overvalued a move that pays one time in four.</p>
+        <div class="nb-byline">
+          <span>23 min read</span><span>2026-12-05</span>
+        </div>
+      </header>
+
+      <section class="nb-bookend" data-nb-section="why" id="why">
+        <p class="nb-bookend-name">Why this matters</p>
+        <div class="nb-bookend-rule"></div>
+        <p>A replay memory can hold the one transition in which the agent was paid among thousands that repeat what its estimates already say. DQN's uniform replay draws that transition as rarely as any other. Drawing each stored transition with probability proportional to a power of its last TD error puts the transitions the estimates still get wrong into far more updates, and Schaul and colleagues named this prioritized experience replay. The uneven draw can also change what the estimates converge to, and an importance-sampling weight, the off-policy lesson's ratio applied to the draw, undoes the change. Given the two exponents that set the draw and the weight, you can predict where an estimate settles and why the weight reaches full strength only late in training. Rainbow's authors found prioritized replay and multi-step targets the two parts their Atari agent could least do without.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Background</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="../reinforcement-learning/dqn-replay-and-target-networks.html">Each step on a Q-network moves the target it aims at</a>: the replay buffer that draws every stored transition with the same probability, DQN's loss over that draw, and <code>dqn.py</code>.</dd>
+          <dt>02</dt>
+          <dd><a href="../reinforcement-learning/sarsa-and-q-learning.html">Moving at random half the time, Q-learning still learns the optimal arrows</a>: Q-learning's target, which the Blind Cliffwalk's learner uses with a table.</dd>
+          <dt>03</dt>
+          <dd><a href="../reinforcement-learning/off-policy-importance-sampling.html">Importance sampling values a policy from episodes another policy played</a>: the importance-sampling ratio, and the weighted estimate that divides by the sum of the ratios.</dd>
+          <dt>04</dt>
+          <dd><a href="../reinforcement-learning/multi-step-dqn-targets.html">Three-step DQN targets charge a ledge for falls a greedy agent never takes</a>: multi-step targets, one of Rainbow's six parts.</dd>
+          <dt>05</dt>
+          <dd><a href="../reinforcement-learning/double-q-learning.html">A second table removes Q-learning's upward bias only if it learns from other samples</a>: Double DQN, another of Rainbow's parts.</dd>
+          <dt>06</dt>
+          <dd><a href="../reinforcement-learning/reporting-results-across-seeds.html">Three-seed 95% bootstrap intervals on Key and Door miss the true mean more than a third of the time</a>: how many runs a comparison of agents needs.</dd>
+        </dl>
+      </section>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>One paying transition in thirty</h2>
+        <p>Schaul and colleagues built the Blind Cliffwalk to show what prioritizing replay can gain when rewards are rare.<sup class="nb-cite"><a href="#s1" data-nb-locator="§3.1, p. 2" data-nb-url="https://arxiv.org/pdf/1511.05952v4#page=2">1</a></sup> It is a chain of n states (Fig.&nbsp;1). In every state, the action right moves to the next state and the action wrong ends the episode with reward 0. Right from the last state ends the episode with reward 1, which a sequence of random moves reaches with probability 2<sup>−n</sup>.<sup class="nb-cite"><a href="#s1" data-nb-locator="§3.1, p. 2; Figure 1, left, p. 3" data-nb-url="https://arxiv.org/pdf/1511.05952v4#page=2">1</a></sup></p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 200" role="img" aria-label="The Blind Cliffwalk with four states, 0 to 3, in a row. A solid arrow labelled right leads from each state to the next; the right arrows from states 0, 1 and 2 are stored 8, 4 and 2 times. The right arrow from state 3 leads to a box marked reward 1 and is stored once. From each state a dashed arrow labelled wrong leads down to a bar marked episode ends, reward 0; those arrows are stored 8, 4, 2 and 1 times." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"><circle cx="40" cy="70" r="17" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.5"/><text x="40.0" y="75.0" text-anchor="middle" style="font-family:var(--sans);font-size:15px;fill:var(--ink);font-weight:600;">0</text><line x1="57.0" y1="70.0" x2="95.0" y2="70.0" style="stroke:var(--ink);stroke-width:1.5;"/><polygon points="101.0,70.0 94.0,73.5 94.0,66.5" style="fill:var(--ink)"/><text x="79.0" y="61.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink);">×8</text><line x1="40.0" y1="87.0" x2="40.0" y2="146.0" style="stroke:var(--ink-soft);stroke-width:1.5;stroke-dasharray:4 3"/><polygon points="40.0,152.0 36.5,145.0 43.5,145.0" style="fill:var(--ink-soft)"/><text x="46.0" y="118.0" text-anchor="start" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft);">×8</text><circle cx="118" cy="70" r="17" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.5"/><text x="118.0" y="75.0" text-anchor="middle" style="font-family:var(--sans);font-size:15px;fill:var(--ink);font-weight:600;">1</text><line x1="135.0" y1="70.0" x2="173.0" y2="70.0" style="stroke:var(--ink);stroke-width:1.5;"/><polygon points="179.0,70.0 172.0,73.5 172.0,66.5" style="fill:var(--ink)"/><text x="157.0" y="61.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink);">×4</text><line x1="118.0" y1="87.0" x2="118.0" y2="146.0" style="stroke:var(--ink-soft);stroke-width:1.5;stroke-dasharray:4 3"/><polygon points="118.0,152.0 114.5,145.0 121.5,145.0" style="fill:var(--ink-soft)"/><text x="124.0" y="118.0" text-anchor="start" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft);">×4</text><circle cx="196" cy="70" r="17" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.5"/><text x="196.0" y="75.0" text-anchor="middle" style="font-family:var(--sans);font-size:15px;fill:var(--ink);font-weight:600;">2</text><line x1="213.0" y1="70.0" x2="251.0" y2="70.0" style="stroke:var(--ink);stroke-width:1.5;"/><polygon points="257.0,70.0 250.0,73.5 250.0,66.5" style="fill:var(--ink)"/><text x="235.0" y="61.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink);">×2</text><line x1="196.0" y1="87.0" x2="196.0" y2="146.0" style="stroke:var(--ink-soft);stroke-width:1.5;stroke-dasharray:4 3"/><polygon points="196.0,152.0 192.5,145.0 199.5,145.0" style="fill:var(--ink-soft)"/><text x="202.0" y="118.0" text-anchor="start" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft);">×2</text><circle cx="274" cy="70" r="17" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.5"/><text x="274.0" y="75.0" text-anchor="middle" style="font-family:var(--sans);font-size:15px;fill:var(--ink);font-weight:600;">3</text><line x1="291.0" y1="70.0" x2="330.0" y2="70.0" style="stroke:var(--chart-2);stroke-width:2;"/><polygon points="336.0,70.0 329.0,73.5 329.0,66.5" style="fill:var(--chart-2)"/><text x="313.5" y="61.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--chart-2);font-weight:600;">×1</text><line x1="274.0" y1="87.0" x2="274.0" y2="146.0" style="stroke:var(--ink-soft);stroke-width:1.5;stroke-dasharray:4 3"/><polygon points="274.0,152.0 270.5,145.0 277.5,145.0" style="fill:var(--ink-soft)"/><text x="280.0" y="118.0" text-anchor="start" style="font-family:var(--sans);font-size:13px;fill:var(--ink-soft);">×1</text><rect x="338" y="52" width="56" height="36" rx="4" style="fill:var(--panel);stroke:var(--chart-2);stroke-width:2"/><text x="366.0" y="68.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--chart-2);font-weight:600;">reward</text><text x="366.0" y="83.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--chart-2);font-weight:600;">1</text><rect x="20" y="153" width="276" height="22" rx="3" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1"/><text x="158.0" y="169.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">episode ends, reward 0</text><text x="20.0" y="26.0" text-anchor="start" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink);">right (solid)</text><text x="310.0" y="130.0" text-anchor="start" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">wrong</text><text x="310.0" y="145.0" text-anchor="start" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">(dashed)</text></svg>
+          <figcaption>Fig.&nbsp;1 · The Blind Cliffwalk with n = 4, labeled with how many times the memory stores each transition. After Schaul et al.'s Figure 1, with counts from <code>cliffwalk.py</code>.<sup class="nb-cite"><a href="#s1" data-nb-locator="Figure 1, left, and caption, p. 3" data-nb-url="https://arxiv.org/pdf/1511.05952v4#page=3">1</a></sup></figcaption>
+        </figure>
+        <p>The agent doesn't act while it learns. Its memory holds the transitions of all 2<sup>n</sup> action sequences, each played until the episode ends, so each transition is stored as often as random play would produce it.<sup class="nb-cite"><a href="#s1" data-nb-locator="Appendix B.1, p. 13" data-nb-url="https://arxiv.org/pdf/1511.05952v4#page=13">1</a></sup> For n = 4 that makes 30 transitions. Both transitions from state 0 are stored 8 times, and the paying transition once.</p>
+        <p>The learner is <a href="../reinforcement-learning/sarsa-and-q-learning.html#update-rules">Q-learning</a> with a table, one replayed transition per update, with the paper's step size of 1/4 and discount γ = 1 − 1/n. Its estimates start as draws from the paper's N(0, 0.1), which we read as a standard deviation of 0.1, and count as learned once their mean squared error to Q* falls below 10<sup>−3</sup>.<sup class="nb-cite"><a href="#s1" data-nb-locator="Appendix B.1, p. 13" data-nb-url="https://arxiv.org/pdf/1511.05952v4#page=13">1</a></sup> Right from state s pays 1 after n − s moves, so Q*(s, right) = γ<sup>n−1−s</sup>, and Q*(0, right) = 0.422 when n = 4.</p>
+        <details>
+          <summary><code>cliffwalk.py</code>, complete</summary>
+          <p><code>cliffwalk.py</code> imports <code>per.py</code>, printed in the next section.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">cliffwalk.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.11"
+# dependencies = ["numpy==2.4.6"]
+# ///
+"""The Blind Cliffwalk of Schaul et al. (2016), its fixed replay memory, and
+tabular Q-learning that replays the memory uniformly or by priority.
+
+States 0 to n - 1. Action 1, "right", moves from state s to s + 1, and from
+the last state it ends the episode with reward 1. Action 0, "wrong", ends the
+episode with reward 0. The memory holds the transitions of all 2**n action
+sequences, each played until the episode ends, in random order. That is
+2**(n + 1) - 2 transitions, and exactly one of them pays.
+"""
+import numpy as np
+
+from per import PrioritizedReplay
+
+ETA = 0.25  # the step size, as in the paper
+
+def memory(n, rng, coin=1):
+    """Arrays s, a, r, s_next, done. With coin=k every sequence is played k
+    times, and the last right move pays 1 in only one of its k plays."""
+    rows = []
+    for seq in rng.permutation(coin * 2 ** n) % 2 ** n:
+        for s in range(n):
+            a = (seq &gt;&gt; s) &amp; 1  # bit s of the sequence is the action in state s
+            last = s == n - 1
+            s_next = min(s + 1, n - 1)  # unread when the move ends the episode
+            rows.append((s, a, float(a and last), s_next, float(not a or last)))
+            if not a:
+                break
+    s, a, r, s_next, done = (np.array(column) for column in zip(*rows))
+    r[np.flatnonzero(r)[1:]] = 0.0  # only the first play of the paying move pays
+    return s, a, r, s_next, done
+
+def true_q(n, pay=1.0):
+    """Q*(s, right) = pay * gamma**(n - 1 - s), and Q*(s, wrong) = 0."""
+    q = np.zeros((n, 2))
+    q[:, 1] = pay * (1 - 1 / n) ** (n - 1 - np.arange(n))
+    return q
+
+def replay(n, seed, alpha=0.0, beta=0.0, eps=1e-3, coin=1, eta=ETA):
+    """Tabular Q-learning on the memory, one replayed transition per update.
+    Yields Q and w * delta after each update. alpha=0 is uniform replay."""
+    rng = np.random.default_rng(seed)
+    S, A, R, S_next, done = memory(n, rng, coin)
+    N, gamma = len(S), 1 - 1 / n  # keeps the values on a similar scale for every n
+    Q = rng.normal(0.0, 0.1, (n, 2))  # the paper's N(0, 0.1); 0.1 read as the s.d.
+    per = PrioritizedReplay(N, alpha, eps)
+    for i in range(N):
+        per.add(i)
+    while True:
+        if alpha == 0:  # every P(i) is 1/N; rng.integers draws the same way, faster
+            i, w = rng.integers(N), 1.0
+        else:
+            (i,), (w,) = per.sample(rng, 1, beta)
+        y = R[i] + gamma * (1 - done[i]) * Q[S_next[i]].max()
+        delta = y - Q[S[i], A[i]]
+        Q[S[i], A[i]] += eta * w * delta
+        if alpha:
+            per.update([i], [delta])
+        yield Q, w * delta
+
+def updates_needed(n, seed, **kwargs):
+    """Updates until the mean squared error to Q* falls below 10**-3, and how
+    many of them moved an estimate by more than ETA * 0.1."""
+    q_star, large = true_q(n), 0
+    for u, (Q, step) in enumerate(replay(n, seed, **kwargs), start=1):
+        large += abs(step) &gt; 0.1
+        if ((Q - q_star) ** 2).mean() &lt; 1e-3:
+            return u, large
+
+if __name__ == "__main__":
+    s, a, r, s_next, done = memory(4, np.random.default_rng(0))
+    print(f"n = 4: {len(s)} transitions, {int(r.sum())} with reward 1")
+    print(f"{'state':&gt;5} {'right':&gt;6} {'wrong':&gt;6} {'Q*(s, right)':&gt;13}")
+    for state in range(4):
+        right, wrong = ((s == state) &amp; (a == 1)).sum(), ((s == state) &amp; (a == 0)).sum()
+        print(f"{state:5d} {right:6d} {wrong:6d} {true_q(4)[state, 1]:13.3f}")</code></pre>
+        </figure>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run cliffwalk.py</span><span>text</span></div>
+          <pre><code data-language="text">n = 4: 30 transitions, 1 with reward 1
+state  right  wrong  Q*(s, right)
+    0      8      8         0.422
+    1      4      4         0.562
+    2      2      2         0.750
+    3      1      1         1.000</code></pre>
+        </figure>
+        </details>
+        <p>Q-learning has to learn these values from the back. The paying transition's target is 1 from the first update, but the right move from state 2 has the target γ max<sub>a</sub> Q(3, a), which is right only once Q(3, right) is. Uniform replay ignores that order. It spends more than half its updates on state 0, where the right move's target stays wrong until Q(1, right) is learned, and one in 30 on the paying transition. Each added state doubles the memory, and the paying transition is still stored once.</p>
+      </section>
+
+      <section data-nb-section="drawing-by-td-error" id="drawing-by-td-error">
+        <h2>Drawing by the last TD error</h2>
+        <p>Prioritized replay stores with each transition the TD error δ<sub>i</sub> it had when it was last replayed, and draws transitions in proportion to a power of that error's size.<sup class="nb-cite"><a href="#s1" data-nb-locator="§3.3 and Eq. (1), p. 4" data-nb-url="https://arxiv.org/pdf/1511.05952v4#page=4">1</a></sup></p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">P(i) = \frac{\htmlClass{nb-mc1}{p_i}^{\htmlClass{nb-mc2}{\alpha}}}{\sum_k p_k^{\alpha}} \qquad p_i = |\delta_i| + \epsilon</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">p_i</span><span>transition i's priority, its last error's size plus a small ε that keeps every probability above 0</span></li>
+            <li><span class="nb-math-term nb-mc2">\alpha</span><span>how strongly priority shapes the draw; α = 0 is uniform replay</span></li>
+          </ul>
+          <figcaption>Proportional prioritization, Schaul et al.'s Eq. (1).<sup class="nb-cite"><a href="#s1" data-nb-locator="§3.3 and Eq. (1), p. 4" data-nb-url="https://arxiv.org/pdf/1511.05952v4#page=4">1</a></sup></figcaption>
+        </figure>
+        <p>A transition's error is known only once it has been replayed, so each new transition enters at the largest priority, "in order to guarantee that all experience is seen at least once".<sup class="nb-cite"><a href="#s1" data-nb-locator="§3.2, p. 3; Algorithm 1, line 6, p. 5" data-nb-url="https://arxiv.org/pdf/1511.05952v4#page=3">1</a></sup> After that, its priority changes only when it is replayed. <code>per.py</code> keeps the priorities in a sum tree, whose leaves hold each p<sub>i</sub><sup>α</sup> and whose other nodes hold the sums of their two children, so a draw walks from the root to one leaf in log<sub>2</sub> N steps.<sup class="nb-cite"><a href="#s1" data-nb-locator="§3.3, p. 4; Appendix B.2.1, pp. 13–14" data-nb-url="https://arxiv.org/pdf/1511.05952v4#page=14">1</a></sup> The docstring of <code>per.py</code> says where its calls go in <code>dqn.py</code>.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">per.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.11"
+# dependencies = ["numpy==2.4.6"]
+# ///
+"""Proportional prioritized replay, after Schaul et al. (2016), Algorithm 1.
+
+PrioritizedReplay keeps one priority per slot of a replay memory. The caller
+keeps the transitions in its own arrays and passes slot numbers. Slot i is
+drawn with probability P(i) = p_i**alpha / sum_k p_k**alpha, where p_i is
+|delta_i| + eps for the TD error delta_i seen the last time slot i was
+replayed. A new slot gets the largest priority seen so far, since its error
+is unknown until it is replayed. Each draw comes with the importance-sampling
+weight w_i = (N P(i))**-beta / max_j (N P(j))**-beta = (min_j P(j) / P(i))**beta.
+
+A sum tree holds the p**alpha: leaf i is slot i, and every other node is the
+sum of its two children, so a draw and an update each take log2(N) steps.
+
+In dqn.py's train, the changes go where Algorithm 1 puts them. Call
+add(replay.i) just before replay.add stores a transition. Draw the minibatch
+with slots, w = sample(rng, BATCH, beta), raising beta linearly to 1 by the
+last step. Multiply each squared error by its w before taking the mean, and
+pass the minibatch's y - Q to update(slots, ...).
+"""
+import numpy as np
+
+class PrioritizedReplay:
+    def __init__(self, capacity, alpha, eps):
+        self.leaves = 1 &lt;&lt; (capacity - 1).bit_length()  # a power of two
+        self.tree = np.zeros(2 * self.leaves)  # tree[1] is the sum of all p**alpha
+        self.alpha, self.eps = alpha, eps
+        self.p_max, self.size = 1.0, 0  # Algorithm 1 starts with p_1 = 1
+
+    def _set(self, i, p):
+        j = self.leaves + i
+        self.tree[j] = p ** self.alpha
+        while j &gt; 1:  # refresh every sum on the path up to the root
+            j //= 2
+            self.tree[j] = self.tree[2 * j] + self.tree[2 * j + 1]
+
+    def add(self, i):
+        """Slot i holds a new transition: give it the largest priority so far."""
+        self._set(i, self.p_max)
+        self.size = max(self.size, i + 1)
+
+    def sample(self, rng, k, beta):
+        """k slots, one from each of k equal slices of the total, and their weights."""
+        total = self.tree[1]
+        targets = (np.arange(k) + rng.random(k)) * total / k
+        slots = np.empty(k, np.int64)
+        for n, x in enumerate(targets):
+            j = 1
+            while j &lt; self.leaves:  # go left if x falls in the left child's sum
+                j *= 2
+                if x &gt;= self.tree[j] and self.tree[j + 1] &gt; 0:
+                    x -= self.tree[j]
+                    j += 1
+            slots[n] = j - self.leaves
+        P = self.tree[self.leaves + slots] / total
+        P_min = self.tree[self.leaves:self.leaves + self.size].min() / total
+        return slots, (P_min / P) ** beta
+
+    def update(self, slots, deltas):
+        """Each replayed slot's priority becomes |delta| + eps."""
+        for i, delta in zip(slots, deltas):
+            p = abs(delta) + self.eps
+            self.p_max = max(self.p_max, p)
+            self._set(i, p)</code></pre>
+        </figure>
+        <p>The paper gives no α or ε for this task, so we compare uniform replay with α = 0.5 and α = 1, with ε = 0.001 and every weight 1 (β = 0). <code>updates.py</code> counts the updates each setting needs on chains of 4 to 14 states, over 10 seeds.</p>
+        <details>
+          <summary><code>updates.py</code>, complete</summary>
+          <p>It took under half a minute on four cores.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">updates.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.11"
+# dependencies = ["numpy==2.4.6"]
+# ///
+"""Updates until tabular Q-learning has learned the Blind Cliffwalk's values
+from its fixed memory, for chains of 4 to 14 states, 10 seeds per setting.
+
+alpha = 0 is uniform replay. The prioritized runs use eps = 0.001 and no
+importance-sampling correction. --beta 1 instead runs alpha = 1 with full
+correction. Each setting's seeds run in parallel, one per CPU core.
+"""
+import argparse
+from functools import partial
+from multiprocessing import Pool
+
+import numpy as np
+
+from cliffwalk import updates_needed
+
+SIZES, SEEDS = (4, 6, 8, 10, 12, 14), range(10)
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--beta", type=float, default=0.0)
+    beta = parser.parse_args().beta
+    print(f"beta = {beta:g}. Updates until the mean squared error to Q* is below"
+          " 0.001,\nmedian [range] over 10 seeds, and the median number of them"
+          " with |w delta| &gt; 0.1.")
+    with Pool() as pool:
+        for alpha in (1.0,) if beta else (0.0, 0.5, 1.0):
+            print(f"\nalpha = {alpha:g}")
+            print(f"{'n':&gt;3} {'memory N':&gt;9} {'updates':&gt;24} {'|w delta|&gt;0.1':&gt;14}")
+            for n in SIZES:
+                job = partial(updates_needed, n, alpha=alpha, beta=beta)
+                u, large = np.array(pool.map(job, SEEDS)).T
+                spread = f"{np.median(u):.0f} [{u.min()}, {u.max()}]"
+                print(f"{n:3d} {2 ** (n + 1) - 2:9d} {spread:&gt;24}"
+                      f" {np.median(large):14.0f}", flush=True)
+
+if __name__ == "__main__":
+    main()</code></pre>
+        </figure>
+        </details>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run updates.py</span><span>text</span></div>
+          <pre><code data-language="text">beta = 0. Updates until the mean squared error to Q* is below 0.001,
+median [range] over 10 seeds, and the median number of them with |w delta| &gt; 0.1.
+
+alpha = 0
+  n  memory N                  updates  |w delta|&gt;0.1
+  4        30           366 [236, 466]             28
+  6       126        1725 [1254, 2742]             35
+  8       510        7066 [4683, 7634]             40
+ 10      2046     26442 [17288, 38522]             50
+ 12      8190   101619 [79443, 133846]             53
+ 14     32766  417429 [325679, 577061]             58
+
+alpha = 0.5
+  n  memory N                  updates  |w delta|&gt;0.1
+  4        30           170 [135, 190]             32
+  6       126           510 [421, 605]             42
+  8       510        1564 [1353, 2002]             52
+ 10      2046        5605 [4254, 7069]             62
+ 12      8190     20366 [16380, 26029]             66
+ 14     32766     76422 [60511, 90415]             70
+
+alpha = 1
+  n  memory N                  updates  |w delta|&gt;0.1
+  4        30           126 [108, 141]             36
+  6       126           367 [333, 414]             48
+  8       510           941 [844, 998]             64
+ 10      2046        2932 [2794, 3147]             74
+ 12      8190      10673 [9829, 10993]             83
+ 14     32766     39521 [38187, 44506]             88</code></pre>
+        </figure>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 300" role="img" aria-label="Log-log chart of updates needed against the number of stored transitions, from 30 to 32,766. Uniform replay rises from 366 to 417,429 updates; prioritized replay with alpha 0.5 from 170 to 76,422; with alpha 1 from 126 to 39,521. All three lines rise with about the same slope, and the gap between uniform and alpha 1 widens from about three times to about ten times." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"><line x1="58.0" y1="252.0" x2="300.0" y2="252.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="52.0" y="256.0" text-anchor="end" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">10<tspan dy="-6" style="font-size:9px">2</tspan></text><line x1="58.0" y1="193.5" x2="300.0" y2="193.5" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="52.0" y="197.5" text-anchor="end" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">10<tspan dy="-6" style="font-size:9px">3</tspan></text><line x1="58.0" y1="135.0" x2="300.0" y2="135.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="52.0" y="139.0" text-anchor="end" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">10<tspan dy="-6" style="font-size:9px">4</tspan></text><line x1="58.0" y1="76.5" x2="300.0" y2="76.5" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="52.0" y="80.5" text-anchor="end" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">10<tspan dy="-6" style="font-size:9px">5</tspan></text><line x1="58.0" y1="18.0" x2="300.0" y2="18.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35"/><text x="52.0" y="22.0" text-anchor="end" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">10<tspan dy="-6" style="font-size:9px">6</tspan></text><line x1="58.0" y1="252.0" x2="58.0" y2="256.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="58.0" y="270.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">10<tspan dy="-6" style="font-size:9px">1</tspan></text><line x1="118.5" y1="252.0" x2="118.5" y2="256.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="118.5" y="270.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">10<tspan dy="-6" style="font-size:9px">2</tspan></text><line x1="179.0" y1="252.0" x2="179.0" y2="256.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="179.0" y="270.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">10<tspan dy="-6" style="font-size:9px">3</tspan></text><line x1="239.5" y1="252.0" x2="239.5" y2="256.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="239.5" y="270.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">10<tspan dy="-6" style="font-size:9px">4</tspan></text><line x1="300.0" y1="252.0" x2="300.0" y2="256.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="300.0" y="270.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">10<tspan dy="-6" style="font-size:9px">5</tspan></text><line x1="58.0" y1="252.0" x2="300.0" y2="252.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="179.0" y="290.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">stored transitions N (log scale)</text><text transform="rotate(-90 14 135.0)" x="14.0" y="135.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">updates needed (log scale)</text><path d="M86.9,219.0 L124.6,179.6 L161.3,143.8 L197.8,110.3 L234.3,76.1 L270.7,40.2" style="fill:none;stroke:var(--chart-1);stroke-width:2"/><line x1="86.9" y1="230.2" x2="86.9" y2="212.9" style="stroke:var(--chart-1);stroke-width:1.5;stroke-opacity:0.6"/><circle cx="86.9" cy="219.0" r="3" style="fill:var(--chart-1)"/><line x1="124.6" y1="187.7" x2="124.6" y2="167.9" style="stroke:var(--chart-1);stroke-width:1.5;stroke-opacity:0.6"/><circle cx="124.6" cy="179.6" r="3" style="fill:var(--chart-1)"/><line x1="161.3" y1="154.3" x2="161.3" y2="141.9" style="stroke:var(--chart-1);stroke-width:1.5;stroke-opacity:0.6"/><circle cx="161.3" cy="143.8" r="3" style="fill:var(--chart-1)"/><line x1="197.8" y1="121.1" x2="197.8" y2="100.7" style="stroke:var(--chart-1);stroke-width:1.5;stroke-opacity:0.6"/><circle cx="197.8" cy="110.3" r="3" style="fill:var(--chart-1)"/><line x1="234.3" y1="82.3" x2="234.3" y2="69.1" style="stroke:var(--chart-1);stroke-width:1.5;stroke-opacity:0.6"/><circle cx="234.3" cy="76.1" r="3" style="fill:var(--chart-1)"/><line x1="270.7" y1="46.5" x2="270.7" y2="32.0" style="stroke:var(--chart-1);stroke-width:1.5;stroke-opacity:0.6"/><circle cx="270.7" cy="40.2" r="3" style="fill:var(--chart-1)"/><text x="278.7" y="44.2" text-anchor="start" style="font-family:var(--sans);font-size:12.5px;fill:var(--chart-1);font-weight:600;">α = 0, uniform</text><path d="M86.9,238.5 L124.6,210.6 L161.3,182.1 L197.8,149.7 L234.3,116.9 L270.7,83.3" style="fill:none;stroke:var(--chart-3);stroke-width:2"/><line x1="86.9" y1="244.4" x2="86.9" y2="235.7" style="stroke:var(--chart-3);stroke-width:1.5;stroke-opacity:0.6"/><circle cx="86.9" cy="238.5" r="3" style="fill:var(--chart-3)"/><line x1="124.6" y1="215.5" x2="124.6" y2="206.3" style="stroke:var(--chart-3);stroke-width:1.5;stroke-opacity:0.6"/><circle cx="124.6" cy="210.6" r="3" style="fill:var(--chart-3)"/><line x1="161.3" y1="185.8" x2="161.3" y2="175.9" style="stroke:var(--chart-3);stroke-width:1.5;stroke-opacity:0.6"/><circle cx="161.3" cy="182.1" r="3" style="fill:var(--chart-3)"/><line x1="197.8" y1="156.7" x2="197.8" y2="143.8" style="stroke:var(--chart-3);stroke-width:1.5;stroke-opacity:0.6"/><circle cx="197.8" cy="149.7" r="3" style="fill:var(--chart-3)"/><line x1="234.3" y1="122.5" x2="234.3" y2="110.7" style="stroke:var(--chart-3);stroke-width:1.5;stroke-opacity:0.6"/><circle cx="234.3" cy="116.9" r="3" style="fill:var(--chart-3)"/><line x1="270.7" y1="89.3" x2="270.7" y2="79.1" style="stroke:var(--chart-3);stroke-width:1.5;stroke-opacity:0.6"/><circle cx="270.7" cy="83.3" r="3" style="fill:var(--chart-3)"/><text x="278.7" y="87.3" text-anchor="start" style="font-family:var(--sans);font-size:12.5px;fill:var(--chart-3);font-weight:600;">α = 0.5</text><path d="M86.9,246.1 L124.6,219.0 L161.3,195.0 L197.8,166.2 L234.3,133.3 L270.7,100.1" style="fill:none;stroke:var(--chart-2);stroke-width:2"/><line x1="86.9" y1="250.0" x2="86.9" y2="243.3" style="stroke:var(--chart-2);stroke-width:1.5;stroke-opacity:0.6"/><circle cx="86.9" cy="246.1" r="3" style="fill:var(--chart-2)"/><line x1="124.6" y1="221.4" x2="124.6" y2="215.9" style="stroke:var(--chart-2);stroke-width:1.5;stroke-opacity:0.6"/><circle cx="124.6" cy="219.0" r="3" style="fill:var(--chart-2)"/><line x1="161.3" y1="197.8" x2="161.3" y2="193.6" style="stroke:var(--chart-2);stroke-width:1.5;stroke-opacity:0.6"/><circle cx="161.3" cy="195.0" r="3" style="fill:var(--chart-2)"/><line x1="197.8" y1="167.4" x2="197.8" y2="164.4" style="stroke:var(--chart-2);stroke-width:1.5;stroke-opacity:0.6"/><circle cx="197.8" cy="166.2" r="3" style="fill:var(--chart-2)"/><line x1="234.3" y1="135.4" x2="234.3" y2="132.6" style="stroke:var(--chart-2);stroke-width:1.5;stroke-opacity:0.6"/><circle cx="234.3" cy="133.3" r="3" style="fill:var(--chart-2)"/><line x1="270.7" y1="101.0" x2="270.7" y2="97.1" style="stroke:var(--chart-2);stroke-width:1.5;stroke-opacity:0.6"/><circle cx="270.7" cy="100.1" r="3" style="fill:var(--chart-2)"/><text x="278.7" y="104.1" text-anchor="start" style="font-family:var(--sans);font-size:12.5px;fill:var(--chart-2);font-weight:600;">α = 1</text></svg>
+          <figcaption>Fig.&nbsp;2 · Updates until the values are learned, against the number of stored transitions, on log scales. Dots are medians of 10 seeds and bars span them. From <code>updates.py</code>.</figcaption>
+        </figure>
+        <p>At 14 states, with 32,766 stored transitions, uniform replay needed 417,429 updates and α = 1 needed 39,521. The gap widens from 3 times at 4 states to about 10 times from 10 states on, where both counts grow nearly as fast as the memory.</p>
+        <p>An update moves an estimate by η|wδ|, so the last column counts updates that moved one by more than 0.025. Every setting made only a few dozen, 58 for uniform replay at 14 states and 88 for α = 1. The rest replayed transitions whose error was below 0.1, and uniform replay made ten times as many of those.</p>
+        <p>Every prioritized run also reached Q* with no correction.</p>
+      </section>
+
+      <section data-nb-section="uncorrected-fixed-point" id="uncorrected-fixed-point">
+        <h2>Where an uncorrected estimate settles</h2>
+        <p>To see what uneven drawing does, average one update over the draw. Replaying transition i moves the parameters θ by ηw<sub>i</sub>δ<sub>i</sub>∇Q(s<sub>i</sub>, a<sub>i</sub>; θ), where w<sub>i</sub> is the weight <code>sample</code> returns. For a table, the gradient picks out the entry of (s<sub>i</sub>, a<sub>i</sub>).</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\mathbb{E}[\Delta\theta] = \eta \sum_{i=1}^{N} \htmlClass{nb-mc1}{P(i)} \, \htmlClass{nb-mc2}{w_i} \, \delta_i \, \nabla_\theta Q(s_i, a_i; \theta)</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">P(i)</span><span>how often transition i is drawn</span></li>
+            <li><span class="nb-math-term nb-mc2">w_i</span><span>the weight on its update, 1 so far</span></li>
+          </ul>
+          <figcaption>The expected update over one draw from N stored transitions.</figcaption>
+        </figure>
+        <p>The estimates stop moving on average where this sum is zero. With uniform replay every P(i)w<sub>i</sub> is 1/N, and the expected update is a step down the gradient of <a href="../reinforcement-learning/dqn-replay-and-target-networks.html#loss">DQN's loss</a> over a uniform draw, with the target held fixed. Prioritized replay multiplies each δ<sub>i</sub> by a P(i) that grows with |δ<sub>i</sub>|. In the Blind Cliffwalk every stored copy of a pair has the same target, and a table gives each pair its own value, so Q* makes every δ<sub>i</sub> zero whatever P is.</p>
+        <p>Where one pair's stored targets disagree, no value zeroes all their errors. Their errors cancel at the plain average of the targets only if every copy is drawn equally often. Random rewards, random next states and a network that can't fit every target all cause such disagreement. For one table entry, a zero sum gives the value directly.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">Q(s, a) = \frac{\sum_{i \in (s, a)} P(i) \, w_i \, y_i}{\sum_{i \in (s, a)} P(i) \, w_i}</div>
+          <figcaption>Where one table entry settles: the average of its stored targets y<sub>i</sub>, each weighted by P(i)w<sub>i</sub>.</figcaption>
+        </figure>
+        <p>A coin-flip version of the Cliffwalk makes targets disagree. It takes n = 4 and stores every action sequence four times, and the last right move pays 1 in only one of its four plays, so Q*(3, right) = 0.25. Fig.&nbsp;3 follows uncorrected prioritized replay with α = 1 on that entry. At Q = 0.25 the paying play's error is 0.75 and each other play's is 0.25, so the paying play is drawn as often as the other three together. Q(3, right) climbs until the paying play's share of the draws equals Q. With ε left out, that happens where (1 − Q)<sup>2</sup> = 3Q<sup>2</sup>, at Q = 0.366.</p>
+        <figure class="nb-figure">
+<div style="display: flex; flex-wrap: wrap; gap: 1rem"><svg viewBox="0 0 200 190" role="img" aria-label="Uniform replay at any Q: share of draws for the four plays of the last right move, the paying play first: 25.0%, 25.0%, 25.0%, 25.0%. Average target 0.250." style="flex: 1 1 15rem; min-width: 0; max-width: 20rem; height: auto"><text x="8.0" y="16.0" text-anchor="start" style="font-family:var(--sans);font-size:13px;fill:var(--ink);font-weight:600;">Uniform replay</text><text x="8.0" y="32.0" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">any Q: share of draws</text><line x1="8.0" y1="150.0" x2="192.0" y2="150.0" style="stroke:var(--ink-soft);stroke-width:1;"/><rect x="22" y="105.5" width="30" height="44.5" style="fill:var(--chart-2)"/><text x="37.0" y="100.5" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink);">25%</text><text x="37.0" y="165.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">y=1</text><rect x="66" y="105.5" width="30" height="44.5" style="fill:var(--chart-1)"/><text x="81.0" y="100.5" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink);">25%</text><text x="81.0" y="165.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">y=0</text><rect x="110" y="105.5" width="30" height="44.5" style="fill:var(--chart-1)"/><text x="125.0" y="100.5" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink);">25%</text><text x="125.0" y="165.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">y=0</text><rect x="154" y="105.5" width="30" height="44.5" style="fill:var(--chart-1)"/><text x="169.0" y="100.5" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink);">25%</text><text x="169.0" y="165.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">y=0</text><text x="8.0" y="184.0" text-anchor="start" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink);font-weight:600;">average target 0.250</text></svg><svg viewBox="0 0 200 190" role="img" aria-label="α = 1, no weights at Q = 0.25: share of draws for the four plays of the last right move, the paying play first: 49.9%, 16.7%, 16.7%, 16.7%. Average target 0.499." style="flex: 1 1 15rem; min-width: 0; max-width: 20rem; height: auto"><text x="8.0" y="16.0" text-anchor="start" style="font-family:var(--sans);font-size:13px;fill:var(--ink);font-weight:600;">α = 1, no weights</text><text x="8.0" y="32.0" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">Q = 0.25: share of draws</text><line x1="8.0" y1="150.0" x2="192.0" y2="150.0" style="stroke:var(--ink-soft);stroke-width:1;"/><rect x="22" y="61.0" width="30" height="89.0" style="fill:var(--chart-2)"/><text x="37.0" y="56.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink);">50%</text><text x="37.0" y="165.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">y=1</text><rect x="66" y="120.3" width="30" height="29.7" style="fill:var(--chart-1)"/><text x="81.0" y="115.3" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink);">17%</text><text x="81.0" y="165.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">y=0</text><rect x="110" y="120.3" width="30" height="29.7" style="fill:var(--chart-1)"/><text x="125.0" y="115.3" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink);">17%</text><text x="125.0" y="165.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">y=0</text><rect x="154" y="120.3" width="30" height="29.7" style="fill:var(--chart-1)"/><text x="169.0" y="115.3" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink);">17%</text><text x="169.0" y="165.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">y=0</text><text x="8.0" y="184.0" text-anchor="start" style="font-family:var(--sans);font-size:12.5px;fill:var(--chart-2);font-weight:600;">average target 0.499</text></svg><svg viewBox="0 0 200 190" role="img" aria-label="α = 1, no weights at Q = 0.366: share of draws for the four plays of the last right move, the paying play first: 36.6%, 21.1%, 21.1%, 21.1%. Average target 0.366." style="flex: 1 1 15rem; min-width: 0; max-width: 20rem; height: auto"><text x="8.0" y="16.0" text-anchor="start" style="font-family:var(--sans);font-size:13px;fill:var(--ink);font-weight:600;">α = 1, no weights</text><text x="8.0" y="32.0" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">Q = 0.366: share of draws</text><line x1="8.0" y1="150.0" x2="192.0" y2="150.0" style="stroke:var(--ink-soft);stroke-width:1;"/><rect x="22" y="84.8" width="30" height="65.2" style="fill:var(--chart-2)"/><text x="37.0" y="79.8" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink);">37%</text><text x="37.0" y="165.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">y=1</text><rect x="66" y="112.3" width="30" height="37.7" style="fill:var(--chart-1)"/><text x="81.0" y="107.3" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink);">21%</text><text x="81.0" y="165.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">y=0</text><rect x="110" y="112.3" width="30" height="37.7" style="fill:var(--chart-1)"/><text x="125.0" y="107.3" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink);">21%</text><text x="125.0" y="165.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">y=0</text><rect x="154" y="112.3" width="30" height="37.7" style="fill:var(--chart-1)"/><text x="169.0" y="107.3" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink);">21%</text><text x="169.0" y="165.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">y=0</text><text x="8.0" y="184.0" text-anchor="start" style="font-family:var(--sans);font-size:12.5px;fill:var(--chart-2);font-weight:600;">average target 0.366</text></svg><svg viewBox="0 0 200 190" role="img" aria-label="α = 1, β = 1 weights at Q = 0.25: share of draws × weight for the four plays of the last right move, the paying play first: 25.0%, 25.0%, 25.0%, 25.0%. Average target 0.250." style="flex: 1 1 15rem; min-width: 0; max-width: 20rem; height: auto"><text x="8.0" y="16.0" text-anchor="start" style="font-family:var(--sans);font-size:13px;fill:var(--ink);font-weight:600;">α = 1, β = 1 weights</text><text x="8.0" y="32.0" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">Q = 0.25: draws × weight</text><line x1="8.0" y1="150.0" x2="192.0" y2="150.0" style="stroke:var(--ink-soft);stroke-width:1;"/><rect x="22" y="105.5" width="30" height="44.5" style="fill:var(--chart-2)"/><text x="37.0" y="100.5" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink);">25%</text><text x="37.0" y="165.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">y=1</text><rect x="66" y="105.5" width="30" height="44.5" style="fill:var(--chart-1)"/><text x="81.0" y="100.5" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink);">25%</text><text x="81.0" y="165.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">y=0</text><rect x="110" y="105.5" width="30" height="44.5" style="fill:var(--chart-1)"/><text x="125.0" y="100.5" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink);">25%</text><text x="125.0" y="165.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">y=0</text><rect x="154" y="105.5" width="30" height="44.5" style="fill:var(--chart-1)"/><text x="169.0" y="100.5" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink);">25%</text><text x="169.0" y="165.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">y=0</text><text x="8.0" y="184.0" text-anchor="start" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink);font-weight:600;">average target 0.250</text></svg></div>
+          <figcaption>Fig.&nbsp;3 · Each stored play's share of the draws of the coin-flip Cliffwalk's last right move, paying play first, and in the last panel that share times the play's weight. The average target equals the paying play's share. Computed from the derivation, with ε = 0.001.</figcaption>
+        </figure>
+        <p>Schaul and colleagues weight each update by w<sub>i</sub> = (N·P(i))<sup>−β</sup>, which "fully compensates for the non-uniform probabilities P(i) if β = 1".<sup class="nb-cite"><a href="#s1" data-nb-locator="§3.4, p. 5" data-nb-url="https://arxiv.org/pdf/1511.05952v4#page=5">1</a></sup> At β = 1, P(i)w<sub>i</sub> = 1/N for every transition. They also divide every weight by the largest, so that weights only shrink updates.<sup class="nb-cite"><a href="#s1" data-nb-locator="§3.4 and Algorithm 1, line 10, p. 5" data-nb-url="https://arxiv.org/pdf/1511.05952v4#page=5">1</a></sup> The paper doesn't say whether the largest is taken over the minibatch or the memory. A minibatch of one would make every weight 1, so <code>per.py</code> takes it over the memory, where N cancels.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">w_i = \frac{(N \, P(i))^{-\htmlClass{nb-mc1}{\beta}}}{\max_j \, (N \, P(j))^{-\beta}} = \left( \frac{\min_j P(j)}{P(i)} \right)^{\beta}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">\beta</span><span>how much of the uneven draw the weight undoes, none at 0 and all at 1</span></li>
+          </ul>
+          <figcaption>Prioritized replay's importance-sampling weight, divided by its largest value.<sup class="nb-cite"><a href="#s1" data-nb-locator="§3.4 and Algorithm 1, line 10, p. 5" data-nb-url="https://arxiv.org/pdf/1511.05952v4#page=5">1</a></sup></figcaption>
+        </figure>
+        <p>The paper calls folding w<sub>i</sub> into the update "weighted IS, not ordinary IS".<sup class="nb-cite"><a href="#s1" data-nb-locator="§3.4, p. 5" data-nb-url="https://arxiv.org/pdf/1511.05952v4#page=5">1</a></sup> The <a href="../reinforcement-learning/off-policy-importance-sampling.html#scaled-returns">weighted importance sampling</a> of the off-policy lesson divides by the sum of the ratios. Dividing every weight by one constant leaves ordinary importance sampling, scaled down.</p>
+        <p>For any β, P(i)w<sub>i</sub> is proportional to p<sub>i</sub><sup>α(1−β)</sup>, because the sum in P(i) and min<sub>j</sub> P(j) are the same for every transition.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} P(i) \, w_i &= P(i)^{1-\beta} \left( \min_j P(j) \right)^{\beta} \\ &= \frac{\left( \min_j P(j) \right)^{\beta}}{\left( \sum_k p_k^{\alpha} \right)^{1-\beta}} \; p_i^{\alpha(1-\beta)} \end{aligned}</div>
+          <figcaption>The draw times the normalized weight. Only the last factor differs from one transition to the next.</figcaption>
+        </figure>
+        <p>The first factor is the same for every transition, so it scales every term of the expected update alike and can't move the point where the sum is zero. Where an estimate settles depends on α and β only through α(1 − β). <code>coin.py</code> solves for that point in four settings, with each play's priority equal to its current error, and runs each.</p>
+        <details>
+          <summary><code>coin.py</code>, complete</summary>
+          <p><code>coin.py</code> imports <code>cliffwalk.py</code>, whose <code>memory</code> builds the coin-flip memory when given <code>coin=4</code>. It took under a minute on four cores.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">coin.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.11"
+# dependencies = ["numpy==2.4.6"]
+# ///
+"""The coin-flip Cliffwalk: 4 states, every action sequence played 4 times,
+and the last right move pays 1 in only one of its 4 plays. Its true value is
+Q*(3, right) = 0.25, and Q*(0, right) = 0.25 * 0.75**3.
+
+Each run makes 400,000 updates with step size 0.05 and averages the two
+estimates over the last 200,000. The prediction is the Q(3, right) at which
+the expected update on it is zero (see predicted), times 0.75**3 for Q(0, right).
+"""
+from functools import partial
+from multiprocessing import Pool
+
+import numpy as np
+
+from cliffwalk import replay, true_q
+
+COIN, ETA, EPS = 4, 0.05, 1e-3  # plays per sequence, step size, epsilon
+UPDATES, SEEDS = 400_000, range(5)
+SETTINGS = [(0.0, 0.0), (1.0, 0.0), (1.0, 0.5), (1.0, 1.0)]  # (alpha, beta)
+
+def averaged(alpha_beta, seed):
+    """Run averages of Q(3, right) and Q(0, right) over the last half."""
+    alpha, beta = alpha_beta
+    total = np.zeros(2)
+    run = replay(4, seed, alpha, beta, EPS, coin=COIN, eta=ETA)
+    for u, (Q, _) in zip(range(UPDATES), run):
+        if u &gt;= UPDATES // 2:
+            total += Q[3, 1], Q[0, 1]
+    return total / (UPDATES // 2)
+
+def predicted(alpha, beta):
+    """Solve sum_i P(i) w_i (y_i - Q) = 0 over the four plays: one target 1 and
+    three targets 0. P(i) w_i is proportional to p_i**(alpha * (1 - beta))."""
+    lo, hi = 0.0, 1.0
+    for _ in range(50):  # bisection: the sum falls as Q rises
+        q = (lo + hi) / 2
+        pull = lambda y: (abs(y - q) + EPS) ** (alpha * (1 - beta)) * (y - q)
+        lo, hi = (q, hi) if pull(1.0) + 3 * pull(0.0) &gt; 0 else (lo, q)
+    return q
+
+def main():
+    discount = true_q(4)[0, 1]  # 0.75**3: Q(0, right) is this times Q(3, right)
+    print(f"Q*(3, right) = 0.25, Q*(0, right) = {0.25 * discount:.3f}."
+          f" Means over {len(SEEDS)} seeds; range in brackets.")
+    print(f"{'alpha':&gt;5} {'beta':&gt;5} {'predicted':&gt;10} {'Q(3, right)':&gt;22}"
+          f" {'predicted':&gt;10} {'Q(0, right)':&gt;22}")
+    with Pool() as pool:
+        for alpha, beta in SETTINGS:
+            runs = np.array(pool.map(partial(averaged, (alpha, beta)), SEEDS))
+            q = predicted(alpha, beta)
+            row = f"{alpha:5g} {beta:5g}"
+            for k, guess in enumerate((q, q * discount)):
+                x = runs[:, k]
+                row += f" {guess:10.3f} {x.mean():9.3f} [{x.min():.3f}, {x.max():.3f}]"
+            print(row, flush=True)
+
+if __name__ == "__main__":
+    main()</code></pre>
+        </figure>
+        </details>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run coin.py</span><span>text</span></div>
+          <pre><code data-language="text">Q*(3, right) = 0.25, Q*(0, right) = 0.105. Means over 5 seeds; range in brackets.
+alpha  beta  predicted            Q(3, right)  predicted            Q(0, right)
+    0     0      0.250     0.247 [0.236, 0.252]      0.105     0.104 [0.100, 0.106]
+    1     0      0.366     0.368 [0.367, 0.369]      0.154     0.155 [0.154, 0.155]
+    1   0.5      0.325     0.325 [0.324, 0.326]      0.137     0.137 [0.137, 0.137]
+    1     1      0.250     0.250 [0.250, 0.251]      0.105     0.106 [0.106, 0.106]</code></pre>
+        </figure>
+        <p>Uncorrected, Q(3, right) settled at 0.368 against the predicted 0.366. The bootstrapped targets carried the error back to the start state, whose estimate settled at 0.155 where Q* is 0.105. With α(1 − β) = 0.5, Q(3, right) settled at 0.325, and with full correction at 0.250. These runs use a step size of 0.05 because the prediction is for the expected update. With the paper's step of 1/4, the run average missed it.</p>
+      </section>
+
+      <section data-nb-section="weight-at-full-strength" id="weight-at-full-strength">
+        <h2>The weight at full strength</h2>
+        <p>At β = 1 the normalized weights make P(i)w<sub>i</sub> = min<sub>j</sub> P(j) for every transition, so full correction restores uniform replay's expected update at a smaller size.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\sum_{i} P(i) \, w_i \, \delta_i \nabla Q_i = \htmlClass{nb-mc1}{c} \cdot \frac{1}{N} \sum_{i} \delta_i \nabla Q_i</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">c = N \min_j P(j)</span><span>the smallest p<sub>j</sub><sup>α</sup> divided by the mean of all the p<sub>k</sub><sup>α</sup>, so at most 1</span></li>
+          </ul>
+          <figcaption>The expected update at β = 1, with ∇Q<sub>i</sub> short for ∇<sub>θ</sub>Q(s<sub>i</sub>, a<sub>i</sub>; θ).</figcaption>
+        </figure>
+        <p>Fully corrected prioritized replay therefore follows uniform replay's average path in steps scaled by c. The paper notes the same effect: as β approaches 1, the normalization "reduces the effective average update in a similar way to annealing the step-size".<sup class="nb-cite"><a href="#s1" data-nb-locator="Appendix B.2.1, p. 14" data-nb-url="https://arxiv.org/pdf/1511.05952v4#page=14">1</a></sup> New transitions enter at the largest priority, and a transition replayed with an error near zero drops to near ε, so c starts far below 1. <code>updates.py --beta 1</code> reruns α = 1 with full correction.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run updates.py --beta 1</span><span>text</span></div>
+          <pre><code data-language="text">beta = 1. Updates until the mean squared error to Q* is below 0.001,
+median [range] over 10 seeds, and the median number of them with |w delta| &gt; 0.1.
+
+alpha = 1
+  n  memory N                  updates  |w delta|&gt;0.1
+  4        30       9184 [8716, 11449]              0
+  6       126     18318 [16077, 20451]              0
+  8       510     31259 [29561, 33371]              0
+ 10      2046     65100 [61885, 70255]              0
+ 12      8190  176528 [165344, 186154]              1
+ 14     32766  601792 [589616, 642706]              0</code></pre>
+        </figure>
+        <p>Full correction needed more updates than uniform replay at every size, 601,792 against 417,429 at 14 states. In the median run, at most one update moved an estimate by more than 0.025, where the uncorrected runs made dozens.</p>
+        <p>Schaul and colleagues raise β linearly from a starting β<sub>0</sub> to 1 over training, because unbiased updates matter most near convergence.<sup class="nb-cite"><a href="#s1" data-nb-locator="§3.4, p. 5" data-nb-url="https://arxiv.org/pdf/1511.05952v4#page=5">1</a></sup> Their Atari runs of proportional prioritization used α = 0.6 and started β at 0.4,<sup class="nb-cite"><a href="#s1" data-nb-locator="§4, p. 6; Table 3, p. 14" data-nb-url="https://arxiv.org/pdf/1511.05952v4#page=6">1</a></sup> and Rainbow used α = 0.5 with β rising from 0.4 to 1.<sup class="nb-cite"><a href="#s2" data-nb-locator="Experimental methods, prioritization hyperparameters, p. 4" data-nb-url="https://arxiv.org/pdf/1710.02298v1#page=4">2</a></sup> By the α(1 − β) result, their schedule first aims the estimates at the fixed point of an uncorrected draw with α = 0.36, and by the end at uniform replay's.</p>
+        <p>On four Atari games, the paper's variant that draws by the rank of |δ<sub>i</sub>| ran with full correction from the start, at uniform replay's step size. It learned more slowly at first than without correction and was "on average better" than uniform replay.<sup class="nb-cite"><a href="#s1" data-nb-locator="§3.3, p. 4; Figure 12 and caption, p. 19" data-nb-url="https://arxiv.org/pdf/1511.05952v4#page=19">1</a></sup> The β = 1 identity fixes the update's mean and not its spread. Full correction draws a high-error transition more often than uniform replay does and moves it less each time, which the authors argue helps a network, where "large steps can be very disruptive".<sup class="nb-cite"><a href="#s1" data-nb-locator="§3.4, p. 5" data-nb-url="https://arxiv.org/pdf/1511.05952v4#page=5">1</a></sup> These tabular runs can't test that argument.</p>
+      </section>
+
+      <section data-nb-section="rainbow-ablation" id="rainbow-ablation">
+        <h2>Rainbow without prioritized replay</h2>
+        <p>Rainbow combined six extensions of DQN: <a href="../reinforcement-learning/double-q-learning.html#double-dqn">Double DQN</a>, <a href="../reinforcement-learning/multi-step-dqn-targets.html#n-step-target">multi-step targets</a>, prioritized replay, and three this course mentions only. <a href="https://arxiv.org/abs/1511.06581">Dueling networks</a> compute action values from a state value and per-action advantages. <a href="https://arxiv.org/abs/1707.06887">Distributional RL</a> learns the distribution of the return in place of its mean. <a href="https://arxiv.org/abs/1706.10295">Noisy nets</a> explore with learned noise in the network's parameters.</p>
+        <p>Hessel and colleagues "removed one component from the full Rainbow combination" at a time and scored each agent by its median human-normalized score over 57 Atari games, where 0% is a random agent and 100% a human expert.<sup class="nb-cite"><a href="#s2" data-nb-locator="Evaluation methodology, p. 4; Ablation studies, p. 6" data-nb-url="https://arxiv.org/pdf/1710.02298v1#page=6">2</a></sup> In their words, "prioritized replay and multi-step learning were the two most crucial components of Rainbow, in that removing either component caused a large drop in median performance".<sup class="nb-cite"><a href="#s2" data-nb-locator="Ablation studies, p. 6" data-nb-url="https://arxiv.org/pdf/1710.02298v1#page=6">2</a></sup> Removing the dueling network or double Q-learning made little difference to the median.<sup class="nb-cite"><a href="#s2" data-nb-locator="Ablation studies, dueling and double Q-learning, p. 6" data-nb-url="https://arxiv.org/pdf/1710.02298v1#page=6">2</a></sup></p>
+        <figure class="nb-figure">
+          <img src="prioritized-replay/asset-1.png" style="display: block; width: 100%; max-width: 30rem; margin: 0 auto; height: auto" alt="Line chart of median human-normalized score, 0% to over 200%, against millions of frames from 0 to 200, for DQN, Rainbow and six dashed ablations. Rainbow, no double and no dueling climb together to about 210%. No noisy ends near 165%. No priority (blue) and no multi-step (yellow) rise slowly at first, passing 100% only after about 50 million frames, and end near 135% and 140%, with no distribution just above them. DQN levels off below 50%." />
+          <figcaption>Fig.&nbsp;4 · Median human-normalized score over 57 Atari games during training, for Rainbow, DQN and six agents that each lack one of Rainbow's parts. Hessel et al., Figure 3.<sup class="nb-cite"><a href="#s2" data-nb-locator="Figure 3 and caption, p. 6" data-nb-url="https://arxiv.org/pdf/1710.02298v1#page=6">2</a></sup></figcaption>
+        </figure>
+        <p>Read from the plot, the two costliest removals stand apart most clearly early in training. At 25 million frames the agents without prioritized replay and without multi-step targets score about 63% and 45%, while Rainbow and the other four ablations all score between about 115% and 122%. At 200 million frames the agent without prioritized replay ends within about 13 points of the agents without multi-step targets and without distributional RL, all between 135% and 148%, while Rainbow is above 200%.<sup class="nb-cite"><a href="#s2" data-nb-locator="Figure 3, p. 6, read from the plot" data-nb-url="https://arxiv.org/pdf/1710.02298v1#page=6">2</a></sup></p>
+        <p>Hessel and colleagues measured each part's contribution "in the context of this specific combination".<sup class="nb-cite"><a href="#s2" data-nb-locator="Ablation studies, p. 6" data-nb-url="https://arxiv.org/pdf/1710.02298v1#page=6">2</a></sup> Rainbow drew by the KL loss its distributional agent minimizes in place of |δ<sub>i</sub>|, so its ablation removed prioritization of that loss.<sup class="nb-cite"><a href="#s2" data-nb-locator="Prioritized replay and The integrated agent, pp. 2–3" data-nb-url="https://arxiv.org/pdf/1710.02298v1#page=3">2</a></sup> Hessel and colleagues don't say how many runs they made per game. Agarwal and colleagues later wrote that Rainbow's results "were reported using a single run",<sup class="nb-cite"><a href="#s3" data-nb-locator="p. 8, footnote 9" data-nb-url="https://arxiv.org/pdf/2108.13264v4#page=8">3</a></sup> too few for the seeds lesson's <a href="../reinforcement-learning/reporting-results-across-seeds.html#interval-width">interval estimates</a>. Obando-Ceron and Castro repeated the ablation on four classic-control tasks with 100 runs each and on five games from MinAtar, a set of miniature Atari games, with 10. In none of the nine was prioritized replay among the two costliest removals.<sup class="nb-cite"><a href="#s4" data-nb-locator="§4.1 and Figures 1–2, pp. 3–4; Appendix F, Tables 4–6, p. 18" data-nb-url="https://arxiv.org/pdf/2011.14826v2#page=18">4</a></sup> Their prioritized replay differed from Rainbow's: it held β at 0.5 and drew by the square root of the loss.<sup class="nb-cite"><a href="#s5" data-nb-locator="rainbow_agent_new.py, lines 298–334, commit 7cd2bc6" data-nb-url="https://github.com/JohanSamir/revisiting_rainbow/blob/7cd2bc6/revisiting_rainbow/Agents/rainbow_agent_new.py#L298-L334">5</a></sup></p>
+
+        <aside class="nb-note">
+          <span class="nb-note-label">Problems</span>
+          <p>1. Suppose the last right move of the coin-flip Cliffwalk paid 1 in two of its four plays. Where would uncorrected prioritized replay with α = 1 put Q(3, right)?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>At 0.5, its true value. At Q = 0.5 every play's error is 0.5, so all four plays are drawn equally often and the weighted average of their targets is the plain one. Uneven draws move an estimate only when the larger errors lie mostly on one side of it.</p>
+          </details>
+          <p>2. Rainbow used α = 0.5. With no weights, where would Q(3, right) settle on the coin-flip Cliffwalk of <code>coin.py</code>?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>At 0.325, the value in the α = 1, β = 0.5 row of <code>coin.py</code>'s output, since both settings have α(1 − β) = 0.5. Directly, (1 − Q)<sup>1.5</sup> = 3Q<sup>1.5</sup> gives (1 − Q)/Q = 3<sup>2/3</sup> = 2.08, so Q = 0.325.</p>
+          </details>
+        </aside>
+      </section>
+
+      <section class="nb-bookend" data-nb-section="takeaway" id="takeaway">
+        <p class="nb-bookend-name">The takeaway</p>
+        <div class="nb-bookend-rule"></div>
+        <p>Uniform replay draws a transition whose target holds nothing new as often as one that carries a reward. Prioritized replay draws transition i with probability p<sub>i</sub><sup>α</sup>/Σ<sub>k</sub>p<sub>k</sub><sup>α</sup>, where p<sub>i</sub> = |δ<sub>i</sub>| + ε, and learned a 14-state Blind Cliffwalk with a tenth of uniform replay's updates. Uneven drawing reweights the expected update, so a pair whose stored targets disagree settles elsewhere, at 0.368 in place of 0.25 on the coin-flip Cliffwalk. The weight (N·P(i))<sup>−β</sup> undoes the reweighting, and α(1 − β) alone sets where an estimate settles. At β = 1 the expected update is uniform replay's, scaled down, so schedules keep part of the bias early and reach β = 1 only at the end of training.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Go deeper</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="https://arxiv.org/abs/1511.05952">Schaul et al., Prioritized Experience Replay</a>: read §3.3–3.4 and Algorithm 1 beside <code>per.py</code>, and Appendix B.1 for the Blind Cliffwalk's protocol.</dd>
+          <dt>02</dt>
+          <dd><a href="https://arxiv.org/abs/1710.02298">Hessel et al., Rainbow: Combining Improvements in Deep Reinforcement Learning</a>: the ablation paragraphs and Figure 4, which shows each removal game by game.</dd>
+          <dt>03</dt>
+          <dd><a href="https://arxiv.org/abs/2011.14826">Obando-Ceron and Castro, Revisiting Rainbow</a>: Appendix F's tables name the costliest removals on each small environment.</dd>
+        </dl>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1"><a data-nb-source data-nb-kind="primary" data-nb-note="arXiv 1511.05952v4, 25 February 2016, published at ICLR 2016. Read in the v4 PDF, whose page numbers match the printed ones." href="https://arxiv.org/abs/1511.05952">arXiv &middot; Tom Schaul, John Quan, Ioannis Antonoglou and David Silver, Prioritized Experience Replay, 2016</a></li>
+          <li id="s2"><a data-nb-source data-nb-kind="primary" data-nb-note="arXiv 1710.02298v1, 6 October 2017, the paper's only arXiv version, with appendix; also AAAI-18, pp. 3215–3222. Locators are arXiv PDF pages." href="https://arxiv.org/abs/1710.02298">arXiv &middot; Matteo Hessel et al., Rainbow: Combining Improvements in Deep Reinforcement Learning, 2018</a></li>
+          <li id="s3"><a data-nb-source data-nb-kind="secondary" data-nb-note="arXiv 2108.13264v4, NeurIPS 2021. Secondary on Rainbow's run count: the footnote reports it from outside and cites nothing for it." href="https://arxiv.org/abs/2108.13264">arXiv &middot; Rishabh Agarwal, Max Schwarzer, Pablo Samuel Castro, Aaron Courville and Marc G. Bellemare, Deep Reinforcement Learning at the Edge of the Statistical Precipice, 2021</a></li>
+          <li id="s4"><a data-nb-source data-nb-kind="primary" data-nb-note="arXiv 2011.14826v2, 21 May 2021; ICML 2021, PMLR 139, pp. 1373–1383. Read in the v2 PDF." href="https://arxiv.org/abs/2011.14826">arXiv &middot; Johan S. Obando-Ceron and Pablo Samuel Castro, Revisiting Rainbow: Promoting more Insightful and Inclusive Deep Reinforcement Learning Research, 2021</a></li>
+          <li id="s5"><a data-nb-source data-nb-kind="primary" data-nb-note="The released code for source 4, read at commit 7cd2bc6. The loss weights are 1/sqrt(P) divided by their minibatch maximum, and the priorities are sqrt(loss)." href="https://github.com/JohanSamir/revisiting_rainbow">GitHub &middot; Johan S. Obando-Ceron, revisiting_rainbow, Agents/rainbow_agent_new.py</a></li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
