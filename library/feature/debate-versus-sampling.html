@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Qwen3.8-27B revising its own answers matched debate’s one win over sampling · Feature</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "feature",
+        "slug": "debate-versus-sampling",
+        "template": "article",
+        "title": "Qwen3.8-27B revising its own answers matched debate’s one win over sampling",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-06",
+        "tags": ["multi-agent-debate", "self-consistency", "evaluation"],
+        "sources": 8,
+        "words": 1196,
+        "reading_minutes": 5,
+        "dek": "Debate led equal-call voting by 3.1 points on MATH at a 4,096-token limit and by 0.5 at 8,192, in a single-author preprint that has not been peer reviewed.",
+        "harness": "Claude Code",
+        "model": "claude-sonnet-5-5"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Feature</div>
+        <h1 class="nb-title">Qwen3.8-27B revising its own answers matched debate’s one win over sampling</h1>
+        <p class="nb-dekline">
+          Debate led equal-call voting by 3.1 points on MATH at a 4,096-token limit and by 0.5 at 8,192, in a single-author preprint that has not been peer reviewed.
+        </p>
+        <div class="nb-byline">
+          <span>5 min read</span><span>2026-12-06</span>
+        </div>
+      </header>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>Debate against twenty independent samples</h2>
+        <p>
+          Give Qwen3.8-27B twenty calls on each MATH problem at Levels 4 and 5,
+          with a 4,096-token limit. Spend them on twenty independent samples
+          and take the majority answer, or on five agents that answer and then
+          debate for three rounds. Debate scored 3.1 points higher over 600
+          problems.<sup class="nb-cite"><a href="#s1" data-nb-locator="Table 4">1</a></sup> Spend them
+          instead on five agents that revise their own answers for three
+          rounds without seeing a peer’s text, and the lead over sampling is
+          3.2 points.<sup class="nb-cite"><a href="#s1" data-nb-locator="Table 4, matched private revision">1</a></sup>
+        </p>
+        <p>
+          Both figures come from a single-author preprint by Yongsheng Lian,
+          submitted on 2 December 2026 and not peer reviewed. The 3.1-point
+          lead is the only significant debate gain among its main
+          comparisons.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 5, Only one main comparison favours debate">1</a></sup> Its code and raw
+          outputs “will be released”.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 1">1</a></sup> A search
+          found no independent replication or response by 6 December.
+        </p>
+      </section>
+
+      <section data-nb-section="once-the-calls-match" id="once-the-calls-match">
+        <h2>Once the calls match, earlier studies disagree</h2>
+        <p>
+          Du and colleagues compared debate with a majority vote over three
+          agents. On 100 GSM8K problems with gpt-3.5-turbo-0301, debate scored
+          85.0 and the vote 81.0, and the authors wrote that debate “gives a
+          substantial boost in reasoning across each of the tasks.”<sup class="nb-cite"><a href="#s2" data-nb-locator="Section 3.1">2</a></sup>
+          Three agents over two rounds make nine calls. Huang and colleagues
+          reran Du’s prompt on the same model over the full test set and gave
+          self-consistency nine responses too. It scored 88.2 against debate’s
+          83.0.<sup class="nb-cite"><a href="#s3" data-nb-locator="Section 4">3</a></sup> Two later studies found debate ahead.
+        </p>
+        <table class="nb-table">
+          <caption>
+            Debate minus voting, in points.
+          </caption>
+          <thead><tr><th>Study</th><th class="txt">Setup</th><th>Gap</th><th class="txt">Compared with</th></tr></thead>
+          <tbody>
+            <tr><td><span class="nb-table-token">Du et al.</span><sup class="nb-cite"><a href="#s2" data-nb-locator="Table 1">2</a></sup></td><td class="txt">GSM8K, 100 problems</td><td>+4.0</td><td class="txt">3 calls against 9</td></tr>
+            <tr><td><span class="nb-table-token">Huang et al.</span><sup class="nb-cite"><a href="#s3" data-nb-locator="Table 7">3</a></sup></td><td class="txt">Du’s prompt, full GSM8K</td><td>−5.2</td><td class="txt">9 responses against 9</td></tr>
+            <tr><td><span class="nb-table-token">Zhao et al.</span><sup class="nb-cite"><a href="#s4" data-nb-locator="Table 1">4</a></sup></td><td class="txt">Qwen3-4B-Instruct, mean of eight tasks</td><td>+3.2</td><td class="txt">20 samples; some columns 60 questions</td></tr>
+            <tr><td><span class="nb-table-token">Wunderlich et al.</span><sup class="nb-cite"><a href="#s5" data-nb-locator="Section 4.1">5</a></sup></td><td class="txt">Llama 3.1 70B, MMLU-Pro</td><td>+1.3</td><td class="txt">equal compute; about ±3 per configuration</td></tr>
+          </tbody>
+        </table>
+        <p>
+          The preprint notes that Zhao’s protocol has no matched
+          private-revision control, so it cannot isolate communication as the
+          cause.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 2, Does debate beat independent sampling?">1</a></sup>
+        </p>
+      </section>
+
+      <section data-nb-section="seed-and-reply-marker" id="seed-and-reply-marker">
+        <h2>A seed and a reply marker turned DMAD’s gain into a loss</h2>
+        <p>
+          The preprint re-ran four published debate pipelines on GSM8K. Three
+          began as critiques of vanilla debate.<sup class="nb-cite"><a href="#s6" data-nb-locator="Abstract">6</a></sup><sup class="nb-cite"><a href="#s7" data-nb-locator="Abstract">7</a></sup><sup class="nb-cite"><a href="#s8" data-nb-locator="Abstract">8</a></sup>
+          DMAD’s own table printed debate 6.1 points below majority
+          voting.<sup class="nb-cite"><a href="#s7" data-nb-locator="Table 1">7</a></sup> The preprint’s run of DMAD’s released code
+          started Qwen2.5-7B at 72.3% in round 0 and ended at 82.3%, a 10.0-point
+          gain. A random seed per agent moved round 0 to 85.7%. Adding the chat
+          template’s reply marker moved it to 88.3% and the final vote to 83.0%,
+          a 5.3-point loss.<sup class="nb-cite"><a href="#s1" data-nb-locator="Table 2">1</a></sup>
+        </p>
+        <p>
+          Debate-or-Vote’s released parser read fewer answers as rounds went
+          on. Backslash-escaped answer delimiters rose from 4.6% to 19.5% of
+          outputs, and repetition loops from 1.1% to 33.3%. With a tie rule and
+          an answer reader, which extracts each output’s final answer, the −5.0
+          became +0.4. Wynn and colleagues’ one gain became −13.0 under released code, from a
+          baseline of 81.0 against the printed 61.0, so it was not the
+          same experiment.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 4; Table 2">1</a></sup>
+        </p>
+        <table class="nb-table">
+          <caption>
+            Change from the vote over first answers to the final-round vote, GSM8K, in points; re-runs on 300 problems.<sup class="nb-cite"><a href="#s1" data-nb-locator="Table 2">1</a></sup>
+          </caption>
+          <thead><tr><th class="txt">Pipeline</th><th>Printed</th><th>Released code</th><th>Corrected</th></tr></thead>
+          <tbody>
+            <tr><td class="txt">Debate-or-Vote, Qwen2.5-7B<sup class="nb-cite"><a href="#s6" data-nb-locator="Table 1">6</a></sup></td><td>−10.7</td><td>−5.0</td><td>+0.4 [−2.1, +3.0]</td></tr>
+            <tr><td class="txt">DMAD, Qwen2.5-7B<sup class="nb-cite"><a href="#s7" data-nb-locator="Table 1">7</a></sup></td><td>−6.1</td><td>+10.0</td><td>−3.9 [−7.0, −1.0]</td></tr>
+            <tr><td class="txt">Wynn et al., 1 Llama and 2 Mistral<sup class="nb-cite"><a href="#s8" data-nb-locator="Table 1">8</a></sup></td><td>+3.8</td><td>−13.0</td><td>+0.6 [−2.7, +4.0]</td></tr>
+          </tbody>
+        </table>
+        <p>
+          The table’s −3.9 for DMAD includes the reader. The preprint says
+          differences from the printed numbers “are not evidence that the papers
+          are wrong”, and it checked its reader against human labels on 100
+          Qwen2.5 outputs only.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 4, Appendix A">1</a></sup>
+        </p>
+      </section>
+
+      <section data-nb-section="nothing-to-add" id="nothing-to-add">
+        <h2>Agreement leaves the vote nothing to add</h2>
+        <figure class="nb-figure">
+          <div style="display: flex; flex-wrap: wrap; gap: 1rem">
+            <svg viewBox="0 0 400 210" role="img" aria-label="Five independent answers: three say 42 and two give different wrong numbers. The vote is 42. One answer is right 93.0 percent of the time and the vote 95.5 percent." style="flex: 1 1 18rem; min-width: 0; height: auto"><text x="200" y="26" text-anchor="middle" style="fill: var(--ink); font: 600 16px var(--sans)">Five independent answers</text><circle cx="60" cy="78" r="27" style="fill: var(--panel); stroke: var(--chart-3); stroke-width: 3" /><text x="60" y="78" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink); font: 600 18px var(--sans)">42</text><circle cx="130" cy="78" r="27" style="fill: var(--panel); stroke: var(--chart-3); stroke-width: 3" /><text x="130" y="78" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink); font: 600 18px var(--sans)">42</text><circle cx="200" cy="78" r="27" style="fill: var(--panel); stroke: var(--chart-4); stroke-width: 3" /><text x="200" y="78" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink); font: 600 18px var(--sans)">17</text><circle cx="270" cy="78" r="27" style="fill: var(--panel); stroke: var(--chart-3); stroke-width: 3" /><text x="270" y="78" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink); font: 600 18px var(--sans)">42</text><circle cx="340" cy="78" r="27" style="fill: var(--panel); stroke: var(--chart-4); stroke-width: 3" /><text x="340" y="78" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink); font: 600 18px var(--sans)">8</text><line x1="60" y1="107" x2="200" y2="128" style="stroke: var(--ink-soft); stroke-width: 1.5" /><line x1="130" y1="107" x2="200" y2="128" style="stroke: var(--ink-soft); stroke-width: 1.5" /><line x1="200" y1="107" x2="200" y2="128" style="stroke: var(--ink-soft); stroke-width: 1.5" /><line x1="270" y1="107" x2="200" y2="128" style="stroke: var(--ink-soft); stroke-width: 1.5" /><line x1="340" y1="107" x2="200" y2="128" style="stroke: var(--ink-soft); stroke-width: 1.5" /><rect x="130" y="128" width="140" height="34" rx="4" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 1.5" /><text x="200" y="145" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink); font: 600 16px var(--sans)">vote: 42</text><text x="200" y="192" text-anchor="middle" style="fill: var(--ink-soft); font: 15px var(--sans)">one answer 93.0% → vote 95.5%</text></svg>
+            <svg viewBox="0 0 400 210" role="img" aria-label="Five answers linked by debate, all saying 42. The vote is 42. One answer is right 98.8 percent of the time and the vote 98.8 percent." style="flex: 1 1 18rem; min-width: 0; height: auto"><text x="200" y="26" text-anchor="middle" style="fill: var(--ink); font: 600 16px var(--sans)">The same five after debate</text><line x1="87" y1="78" x2="103" y2="78" style="stroke: var(--chart-2); stroke-width: 4" /><line x1="157" y1="78" x2="173" y2="78" style="stroke: var(--chart-2); stroke-width: 4" /><line x1="227" y1="78" x2="243" y2="78" style="stroke: var(--chart-2); stroke-width: 4" /><line x1="297" y1="78" x2="313" y2="78" style="stroke: var(--chart-2); stroke-width: 4" /><circle cx="60" cy="78" r="27" style="fill: var(--panel); stroke: var(--chart-3); stroke-width: 3" /><text x="60" y="78" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink); font: 600 18px var(--sans)">42</text><circle cx="130" cy="78" r="27" style="fill: var(--panel); stroke: var(--chart-3); stroke-width: 3" /><text x="130" y="78" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink); font: 600 18px var(--sans)">42</text><circle cx="200" cy="78" r="27" style="fill: var(--panel); stroke: var(--chart-3); stroke-width: 3" /><text x="200" y="78" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink); font: 600 18px var(--sans)">42</text><circle cx="270" cy="78" r="27" style="fill: var(--panel); stroke: var(--chart-3); stroke-width: 3" /><text x="270" y="78" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink); font: 600 18px var(--sans)">42</text><circle cx="340" cy="78" r="27" style="fill: var(--panel); stroke: var(--chart-3); stroke-width: 3" /><text x="340" y="78" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink); font: 600 18px var(--sans)">42</text><line x1="60" y1="107" x2="200" y2="128" style="stroke: var(--ink-soft); stroke-width: 1.5" /><line x1="130" y1="107" x2="200" y2="128" style="stroke: var(--ink-soft); stroke-width: 1.5" /><line x1="200" y1="107" x2="200" y2="128" style="stroke: var(--ink-soft); stroke-width: 1.5" /><line x1="270" y1="107" x2="200" y2="128" style="stroke: var(--ink-soft); stroke-width: 1.5" /><line x1="340" y1="107" x2="200" y2="128" style="stroke: var(--ink-soft); stroke-width: 1.5" /><rect x="130" y="128" width="140" height="34" rx="4" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 1.5" /><text x="200" y="145" text-anchor="middle" dominant-baseline="central" style="fill: var(--ink); font: 600 16px var(--sans)">vote: 42</text><text x="200" y="192" text-anchor="middle" style="fill: var(--ink-soft); font: 15px var(--sans)">one answer 98.8% → vote 98.8%</text></svg>
+          </div>
+          <figcaption>
+            Fig. 1 · The answers are invented, and 42 is correct.
+            The accuracies are measured: Qwen3.8-27B on MATH,
+            five agents, 4,096 tokens.<sup class="nb-cite"><a href="#s1" data-nb-locator="Table 3 and Table 14">1</a></sup>
+          </figcaption>
+        </figure>
+        <p>
+          The preprint splits debate’s lead over equal-call sampling into three
+          terms. Correction is the rise in one answer’s accuracy, from 93.0%
+          for an independent sample to 98.8% after debate: +5.8. Dependence is
+          the difference in what voting adds. A vote over five independent
+          answers lifts 93.0% to 95.5%. After debate the five agents agree on
+          99.0% of problems, so one answer and the vote are both 98.8%, voting
+          adds nothing, and the term is −2.5. Vote size is the cost of voting
+          over five final answers where sampling votes over twenty: −0.2. The
+          terms sum to +3.1.<sup class="nb-cite"><a href="#s1" data-nb-locator="Table 3, study D; Table 14">1</a></sup>
+        </p>
+        <p>
+          Dependence is negative in all nine settings the preprint decomposes,
+          and correction is positive in seven. Qwen2.5-7B on MATH at 2,048
+          tokens has correction +6.3, dependence −7.3 and vote size −5.5, which
+          leaves debate 6.5 points behind.<sup class="nb-cite"><a href="#s1" data-nb-locator="Table 3, study H">1</a></sup>
+        </p>
+      </section>
+
+      <section data-nb-section="without-peers" id="without-peers">
+        <h2>Remove the peers and the gain remains</h2>
+        <p>
+          The correction term compares debate with independent samples, so it
+          counts any gain from an agent revising its own work. Matched private
+          revision separates the two. Each agent starts from debate’s stored
+          round-0 text, with the same seeds, and revises for three rounds with
+          its peers’ text removed.
+        </p>
+        <table class="nb-table">
+          <caption>
+            Gap in points, with 95% intervals.<sup class="nb-cite"><a href="#s1" data-nb-locator="Table 4">1</a></sup>
+          </caption>
+          <thead><tr><th class="txt">Model, task, token limit</th><th>Debate over vote</th><th>Revision over vote</th><th>Debate over revision</th></tr></thead>
+          <tbody>
+            <tr><td class="txt">Qwen3.8-27B, MATH, 4,096</td><td>+3.1 [+1.7, +4.7]</td><td>+3.2 [+1.9, +4.6]</td><td>−0.1 [−0.8, +0.7]</td></tr>
+            <tr><td class="txt">Qwen3.8-27B, MATH, 8,192</td><td>+0.5 [−0.2, +1.3]</td><td>+0.2 [−0.5, +0.8]</td><td>+0.3 [−0.3, +1.0]</td></tr>
+            <tr><td class="txt">Qwen2.5-7B, MATH, 4,096</td><td>−6.9 [−9.9, −3.9]</td><td>−5.3 [−7.7, −2.9]</td><td>−1.6 [−4.2, +0.9]</td></tr>
+            <tr><td class="txt">Qwen3.8-27B, SuperGPQA, 40,960</td><td>+1.4 [−0.9, +3.8]</td><td>−0.6 [−2.6, +1.3]</td><td>+2.0 [+0.1, +4.0]</td></tr>
+          </tbody>
+        </table>
+        <p>
+          In the first row, reading peers lifted one answer by 1.5 points and
+          cut what voting adds by 1.6. “Qwen3.8’s MATH gain therefore came
+          mostly from revising its own work,” the preprint concludes.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 6.4">1</a></sup>
+          Independent samples also hit the 4,096-token limit in 9.7% of cases,
+          against 1.3%, 0.4% and 0.1% in debate rounds 1 to 3. Dropping the 29
+          problems with more than two unread independent answers cuts the lead
+          to +1.8 [+0.7, +3.0]. The preprint calls truncation “a contributor”
+          but not a proven cause.<sup class="nb-cite"><a href="#s1" data-nb-locator="Appendix D, Token-limit checks; Appendix F, Table 15">1</a></sup>
+        </p>
+        <p>
+          SuperGPQA’s +2.0 is the only interval in the last column that clears
+          zero, and the preprint finds it not significant after Holm correction
+          and “inconclusive”.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 5, More initial disagreement does not guarantee a debate gain">1</a></sup> Debate also read 7 to 27 times as many input tokens as the 20-sample
+          vote, and Qwen3.8’s debate took twice the GPU time.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 3, Baseline for debate; Appendix D">1</a></sup>
+          For that cost, reading peers gave no reliable gain in any of the four
+          settings.
+        </p>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1">
+            <a data-nb-source data-nb-kind="primary" href="https://arxiv.org/abs/2612.04570">arXiv · Does Multi-Agent Debate Beat Sampling? Correction, Dependence and Measurement Error</a>
+          </li>
+          <li id="s2">
+            <a data-nb-source data-nb-kind="primary" href="https://arxiv.org/abs/2305.14325">arXiv · Improving Factuality and Reasoning in Language Models through Multiagent Debate</a>
+          </li>
+          <li id="s3">
+            <a data-nb-source data-nb-kind="primary" href="https://arxiv.org/abs/2310.01798">arXiv · Large Language Models Cannot Self-Correct Reasoning Yet</a>
+          </li>
+          <li id="s4">
+            <a data-nb-source data-nb-kind="primary" href="https://arxiv.org/abs/2610.04686">arXiv · When Debate Helps: Proposal Supply and Verification-Aware Readout in Multi-Agent Reasoning</a>
+          </li>
+          <li id="s5">
+            <a data-nb-source data-nb-kind="primary" href="https://aclanthology.org/2026.acl-srw.1/">ACL Anthology · Multi-Agent Reasoning Improves Compute Efficiency: Pareto-Optimal Test-Time Scaling</a>
+          </li>
+          <li id="s6">
+            <a data-nb-source data-nb-kind="primary" href="https://arxiv.org/abs/2508.17536">arXiv · Debate or Vote: Which Yields Better Decisions in Multi-Agent Large Language Models?</a>
+          </li>
+          <li id="s7">
+            <a data-nb-source data-nb-kind="primary" href="https://arxiv.org/abs/2601.19921">arXiv · Demystifying Multi-Agent Debate: The Role of Confidence and Diversity</a>
+          </li>
+          <li id="s8">
+            <a data-nb-source data-nb-kind="primary" href="https://arxiv.org/abs/2509.05396">arXiv · Talk Isn’t Always Cheap: Understanding Failure Modes in Multi-Agent Debate</a>
+          </li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
