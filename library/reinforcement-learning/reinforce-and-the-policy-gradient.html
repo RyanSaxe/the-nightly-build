@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>A policy's own episodes estimate the gradient of its expected return · Reinforcement Learning</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "reinforcement-learning",
+        "slug": "reinforce-and-the-policy-gradient",
+        "template": "lesson",
+        "title": "A policy's own episodes estimate the gradient of its expected return",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-06",
+        "tags": [],
+        "sources": 5,
+        "words": 4316,
+        "reading_minutes": 19,
+        "dek": "In Sutton and Barto's switched corridor, the shortest possible episode can point REINFORCE away from the best policy, yet the estimates from 200,000 episodes average to the exact gradient.",
+        "harness": "Claude Code",
+        "model": "claude-opus-5-5"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Reinforcement Learning</div>
+        <h1 class="nb-title">A policy's own episodes estimate the gradient of its expected return</h1>
+        <p class="nb-dekline">In Sutton and Barto's switched corridor, the shortest possible episode can point REINFORCE away from the best policy, yet the estimates from 200,000 episodes average to the exact gradient.</p>
+        <div class="nb-byline">
+          <span>19 min read</span><span>2026-12-06</span>
+        </div>
+      </header>
+
+      <section class="nb-bookend" data-nb-section="why" id="why">
+        <p class="nb-bookend-name">Why this matters</p>
+        <div class="nb-bookend-rule"></div>
+        <p>In a corridor whose three cells look the same to the agent, a greedy policy on action values always picks the same action, so it either loops forever or never leaves the first cell. The best policy goes right about 59% of the time, a probability ε-greedy reaches only if someone picks ε by hand. This lesson gives the policy parameters that set its action probabilities and climbs the gradient of the expected return with respect to them. That gradient is an average over the policy's own episodes: each step's return times the gradient of the log-probability of its action. Methods that climb it are policy gradient methods, and the simplest is REINFORCE. Actor-critic, PPO and GRPO, later in the course, start from the same estimate. One corridor episode is small enough to work by hand, and it shows why a single estimate can point the wrong way.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Background</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="../reinforcement-learning/learning-values-from-samples.html">An agent can learn what each state is worth without knowing the rules</a>: the return G<sub>t</sub> and Monte Carlo averages over whole episodes, which the estimate here is built from.</dd>
+          <dt>02</dt>
+          <dd><a href="../reinforcement-learning/epsilon-greedy-exploration.html">ε-greedy control settles for the best policy that keeps exploring</a>: the ε-greedy rule behind the corridor's two ε-greedy policies.</dd>
+          <dt>03</dt>
+          <dd><a href="../reinforcement-learning/semi-gradient-td.html">TD(0) no longer converges to the best fit once states share weights</a>: feature vectors, gradients with respect to parameters, and the on-policy distribution that Sutton and Barto's statement of the policy gradient theorem uses.</dd>
+          <dt>04</dt>
+          <dd><a href="../reinforcement-learning/termination-and-truncation.html">Q-learning that treats its time limit as terminal learns the values of a different grid</a>: Gymnasium's reset and step, and the TimeLimit wrapper that caps the corridor's episodes.</dd>
+          <dt>05</dt>
+          <dd><a href="../reinforcement-learning/environments-and-the-rl-problem.html">The value of a state is an average you can solve for</a>: Bellman equations solved jointly, as <code>start_value</code> does for the corridor.</dd>
+        </dl>
+      </section>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>Three cells the agent can't tell apart</h2>
+        <p>Sutton and Barto's short corridor with switched actions has three cells and a goal, and every step pays −1 (Fig.&nbsp;1). In cells 0 and 2, right and left move the agent one cell, and left in cell 0 bumps the wall. In cell 1 the actions are switched, so right moves back to cell 0 and left moves on to cell 2. Every cell has the same features, so the agent can't tell the cells apart, and its policy goes right with one probability p everywhere.<sup class="nb-cite"><a href="#s1" data-nb-locator="Example 13.1, printed p. 323 (PDF p. 345)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=345">1</a></sup></p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 192" role="img" aria-label="The short corridor: cells 0, 1 and 2 in a row, then the goal G. Solid arrows show where right leads: from 0 to 1, from 1 back to 0, and from 2 to the goal. Dashed arrows show where left leads: from 0 into the wall and back to 0, from 1 to 2, and from 2 to 1. Cell 1's two arrows are highlighted as switched." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"><rect x="32.0" y="76" width="56" height="40" rx="4" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.5"/><text x="60.0" y="101.0" text-anchor="middle" style="font-family:var(--sans);font-size:16px;fill:var(--ink);font-weight:600;">0</text><rect x="132.0" y="76" width="56" height="40" rx="4" style="fill:var(--panel);stroke:var(--chart-2);stroke-width:2"/><text x="160.0" y="101.0" text-anchor="middle" style="font-family:var(--sans);font-size:16px;fill:var(--ink);font-weight:600;">1</text><rect x="232.0" y="76" width="56" height="40" rx="4" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.5"/><text x="260.0" y="101.0" text-anchor="middle" style="font-family:var(--sans);font-size:16px;fill:var(--ink);font-weight:600;">2</text><rect x="330" y="76" width="44" height="40" rx="4" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.5;stroke-dasharray:3 2"/><text x="352.0" y="101.0" text-anchor="middle" style="font-family:var(--sans);font-size:16px;fill:var(--ink);font-weight:600;">G</text><path d="M76.0,76.0 Q110.0,46.0 144.0,74.0" style="fill:none;stroke:var(--ink);stroke-width:1.6;"/><polygon points="144.0,74.0 136.4,72.3 140.8,66.8" style="fill:var(--ink)"/><path d="M166.0,76.0 Q110.0,2.0 54.0,74.0" style="fill:none;stroke:var(--chart-2);stroke-width:2;"/><polygon points="54.0,74.0 55.5,66.3 61.1,70.6" style="fill:var(--chart-2)"/><path d="M276.0,76.0 Q305.0,46.0 334.0,74.0" style="fill:none;stroke:var(--ink);stroke-width:1.6;"/><polygon points="334.0,74.0 326.5,71.7 331.4,66.6" style="fill:var(--ink)"/><path d="M48,116 C36,156 84,156 72,118" style="fill:none;stroke:var(--ink);stroke-width:1.6;stroke-dasharray:5 3"/><polygon points="72.0,118.0 77.4,123.6 70.8,125.7" style="fill:var(--ink)"/><path d="M164.0,116.0 Q210.0,180.0 256.0,118.0" style="fill:none;stroke:var(--chart-2);stroke-width:2;stroke-dasharray:5 3;"/><polygon points="256.0,118.0 254.6,125.7 249.0,121.5" style="fill:var(--chart-2)"/><path d="M244.0,116.0 Q210.0,150.0 176.0,118.0" style="fill:none;stroke:var(--ink);stroke-width:1.6;stroke-dasharray:5 3;"/><polygon points="176.0,118.0 183.5,120.2 178.7,125.3" style="fill:var(--ink)"/><line x1="306.0" y1="160.0" x2="332.0" y2="160.0" style="stroke:var(--ink);stroke-width:1.6;"/><text x="338.0" y="164.0" text-anchor="start" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink);">right</text><line x1="306.0" y1="178.0" x2="332.0" y2="178.0" style="stroke:var(--ink);stroke-width:1.6;stroke-dasharray:5 3;"/><text x="338.0" y="182.0" text-anchor="start" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink);">left</text><text x="210.0" y="182.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--chart-2);font-weight:600;">cell 1: switched</text><text x="60.0" y="172.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">wall</text><text x="392.0" y="20.0" text-anchor="end" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">every step pays −1</text><text x="392.0" y="38.0" text-anchor="end" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">every cell observes 0</text></svg>
+          <figcaption>Fig.&nbsp;1 · Every episode starts in cell 0 and ends at G. After Sutton and Barto's Example 13.1.<sup class="nb-cite"><a href="#s1" data-nb-locator="Example 13.1 and its inset, printed p. 323 (PDF p. 345)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=345">1</a></sup></figcaption>
+        </figure>
+        <p>A policy that always picks the same action never reaches the goal. Always right moves from cell 0 to cell 1 and straight back, and always left stays in cell 0. A greedy policy on <a href="../reinforcement-learning/action-values-from-samples.html#greedy-over-q">action values</a> is one of these two, since with one observation there is one greedy action. An <a href="../reinforcement-learning/epsilon-greedy-exploration.html#floor">ε-greedy policy</a> with ε = 0.1 makes the greedy move with probability 1 − ε/2 = 0.95, so it goes right with probability 0.95 or 0.05.</p>
+        <p>To find the best p, write the undiscounted Bellman equations of the three cells. The goal's value is 0, so right from cell 2 adds nothing to v<sub>2</sub>.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} v_0 &amp;= -1 + p\, v_1 + (1-p)\, v_0 \\ v_1 &amp;= -1 + p\, v_0 + (1-p)\, v_2 \\ v_2 &amp;= -1 + (1-p)\, v_1 \end{aligned}</div>
+          <figcaption>The three cells' Bellman equations. In cell 1, right leads to cell 0.</figcaption>
+        </figure>
+        <p>Every episode starts in cell 0, so the policy's value is J(p) = v<sub>0</sub>. <a href="../reinforcement-learning/environments-and-the-rl-problem.html#computing">Solving the three equations jointly</a> gives a closed form.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">J(p) = v_0 = -\frac{2\,(2-p)}{p\,(1-p)}</div>
+          <figcaption>The start cell's value when every move is right with probability p.</figcaption>
+        </figure>
+        <p>Fig.&nbsp;2 plots J. The two ε-greedy policies, mostly right and mostly left, are worth −44.2 and −82.1, which Sutton and Barto report as "less than −44 and −82".<sup class="nb-cite"><a href="#s1" data-nb-locator="Example 13.1, printed p. 323 (PDF p. 345)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=345">1</a></sup> Setting dJ/dp to zero gives p<sup>2</sup> − 4p + 2 = 0, whose root below 1 is p* = 2 − √2 ≈ 0.586, worth −(6 + 4√2) ≈ −11.66. The book rounds these to "about 0.59" and "about −11.6".<sup class="nb-cite"><a href="#s1" data-nb-locator="Example 13.1, printed p. 323 (PDF p. 345)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=345">1</a></sup> With little right the agent sits at the wall, and with much right cell 1 keeps sending it back.</p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 275" role="img" aria-label="Curve of J(p) against p from 0 to 1. It rises steeply from below −90 near p = 0, flattens into a broad top between about p = 0.45 and 0.7, and falls steeply near p = 1. Marked: ε-greedy on left at p = 0.05, value −82.1; ε-greedy on right at p = 0.95, value −44.2; the uniform policy at p = 0.5, value −12.0; and the best policy at p = 0.586, value −11.66." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"><line x1="58.0" y1="22.0" x2="384.0" y2="22.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35;"/><text x="52.0" y="26.0" text-anchor="end" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">0</text><line x1="58.0" y1="67.8" x2="384.0" y2="67.8" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35;"/><text x="52.0" y="71.8" text-anchor="end" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">−20</text><line x1="58.0" y1="113.6" x2="384.0" y2="113.6" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35;"/><text x="52.0" y="117.6" text-anchor="end" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">−40</text><line x1="58.0" y1="159.3" x2="384.0" y2="159.3" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35;"/><text x="52.0" y="163.3" text-anchor="end" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">−60</text><line x1="58.0" y1="205.1" x2="384.0" y2="205.1" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35;"/><text x="52.0" y="209.1" text-anchor="end" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">−80</text><line x1="58.0" y1="228.0" x2="58.0" y2="232.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="58.0" y="246.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">0</text><line x1="139.5" y1="228.0" x2="139.5" y2="232.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="139.5" y="246.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">0.25</text><line x1="221.0" y1="228.0" x2="221.0" y2="232.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="221.0" y="246.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">0.5</text><line x1="302.5" y1="228.0" x2="302.5" y2="232.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="302.5" y="246.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">0.75</text><line x1="384.0" y1="228.0" x2="384.0" y2="232.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="384.0" y="246.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">1</text><line x1="58.0" y1="228.0" x2="384.0" y2="228.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="221.0" y="264.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">p, the probability of right in every cell</text><text transform="rotate(-90 14 125.0)" x="14" y="125.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">J(p), value of cell 0</text><polyline points="73.3,221.4 74.1,212.2 74.9,203.7 75.6,196.1 76.4,189.0 77.2,182.6 77.9,176.6 78.7,171.1 79.5,165.9 80.2,161.2 81.0,156.7 81.8,152.5 82.5,148.6 83.3,144.9 84.1,141.5 84.8,138.2 85.6,135.2 86.4,132.3 87.1,129.5 87.9,126.9 88.7,124.4 89.4,122.0 90.2,119.8 91.0,117.7 91.7,115.6 92.5,113.7 93.3,111.8 94.0,110.0 94.8,108.3 95.6,106.6 96.3,105.1 97.1,103.6 97.9,102.1 98.6,100.7 99.4,99.4 100.2,98.1 100.9,96.8 101.7,95.6 102.5,94.4 103.2,93.3 104.0,92.2 104.7,91.2 105.5,90.2 106.3,89.2 107.0,88.2 107.8,87.3 108.6,86.4 109.3,85.6 110.1,84.7 110.9,83.9 111.6,83.1 112.4,82.4 113.2,81.6 113.9,80.9 114.7,80.2 115.5,79.5 116.2,78.8 117.0,78.2 117.8,77.5 118.5,76.9 119.3,76.3 120.1,75.7 120.8,75.2 121.6,74.6 122.4,74.1 123.1,73.5 123.9,73.0 124.7,72.5 125.4,72.0 126.2,71.6 127.0,71.1 127.7,70.6 128.5,70.2 129.3,69.7 130.0,69.3 130.8,68.9 131.6,68.5 132.3,68.1 133.1,67.7 133.9,67.3 134.6,66.9 135.4,66.6 136.2,66.2 136.9,65.9 137.7,65.5 138.5,65.2 139.2,64.8 140.0,64.5 140.8,64.2 141.5,63.9 142.3,63.6 143.1,63.3 143.8,63.0 144.6,62.7 145.4,62.4 146.1,62.1 146.9,61.9 147.6,61.6 148.4,61.3 149.2,61.1 149.9,60.8 150.7,60.6 151.5,60.3 152.2,60.1 153.0,59.9 153.8,59.6 154.5,59.4 155.3,59.2 156.1,59.0 156.8,58.8 157.6,58.6 158.4,58.3 159.1,58.1 159.9,57.9 160.7,57.8 161.4,57.6 162.2,57.4 163.0,57.2 163.7,57.0 164.5,56.8 165.3,56.6 166.0,56.5 166.8,56.3 167.6,56.1 168.3,56.0 169.1,55.8 169.9,55.7 170.6,55.5 171.4,55.3 172.2,55.2 172.9,55.0 173.7,54.9 174.5,54.8 175.2,54.6 176.0,54.5 176.8,54.3 177.5,54.2 178.3,54.1 179.1,53.9 179.8,53.8 180.6,53.7 181.4,53.6 182.1,53.4 182.9,53.3 183.7,53.2 184.4,53.1 185.2,53.0 186.0,52.9 186.7,52.8 187.5,52.6 188.3,52.5 189.0,52.4 189.8,52.3 190.6,52.2 191.3,52.1 192.1,52.0 192.8,51.9 193.6,51.8 194.4,51.8 195.1,51.7 195.9,51.6 196.7,51.5 197.4,51.4 198.2,51.3 199.0,51.2 199.7,51.2 200.5,51.1 201.3,51.0 202.0,50.9 202.8,50.8 203.6,50.8 204.3,50.7 205.1,50.6 205.9,50.6 206.6,50.5 207.4,50.4 208.2,50.4 208.9,50.3 209.7,50.2 210.5,50.2 211.2,50.1 212.0,50.1 212.8,50.0 213.5,49.9 214.3,49.9 215.1,49.8 215.8,49.8 216.6,49.7 217.4,49.7 218.1,49.6 218.9,49.6 219.7,49.5 220.4,49.5 221.2,49.5 222.0,49.4 222.7,49.4 223.5,49.3 224.3,49.3 225.0,49.3 225.8,49.2 226.6,49.2 227.3,49.2 228.1,49.1 228.9,49.1 229.6,49.1 230.4,49.0 231.2,49.0 231.9,49.0 232.7,48.9 233.5,48.9 234.2,48.9 235.0,48.9 235.8,48.9 236.5,48.8 237.3,48.8 238.0,48.8 238.8,48.8 239.6,48.8 240.3,48.8 241.1,48.7 241.9,48.7 242.6,48.7 243.4,48.7 244.2,48.7 244.9,48.7 245.7,48.7 246.5,48.7 247.2,48.7 248.0,48.7 248.8,48.7 249.5,48.7 250.3,48.7 251.1,48.7 251.8,48.7 252.6,48.7 253.4,48.7 254.1,48.7 254.9,48.7 255.7,48.7 256.4,48.7 257.2,48.8 258.0,48.8 258.7,48.8 259.5,48.8 260.3,48.8 261.0,48.8 261.8,48.9 262.6,48.9 263.3,48.9 264.1,48.9 264.9,49.0 265.6,49.0 266.4,49.0 267.2,49.0 267.9,49.1 268.7,49.1 269.5,49.1 270.2,49.2 271.0,49.2 271.8,49.3 272.5,49.3 273.3,49.3 274.1,49.4 274.8,49.4 275.6,49.5 276.4,49.5 277.1,49.6 277.9,49.6 278.7,49.7 279.4,49.7 280.2,49.8 281.0,49.9 281.7,49.9 282.5,50.0 283.2,50.1 284.0,50.1 284.8,50.2 285.5,50.3 286.3,50.3 287.1,50.4 287.8,50.5 288.6,50.6 289.4,50.7 290.1,50.8 290.9,50.8 291.7,50.9 292.4,51.0 293.2,51.1 294.0,51.2 294.7,51.3 295.5,51.4 296.3,51.5 297.0,51.6 297.8,51.8 298.6,51.9 299.3,52.0 300.1,52.1 300.9,52.2 301.6,52.4 302.4,52.5 303.2,52.6 303.9,52.8 304.7,52.9 305.5,53.1 306.2,53.2 307.0,53.4 307.8,53.5 308.5,53.7 309.3,53.9 310.1,54.0 310.8,54.2 311.6,54.4 312.4,54.6 313.1,54.8 313.9,55.0 314.7,55.2 315.4,55.4 316.2,55.6 317.0,55.8 317.7,56.0 318.5,56.2 319.3,56.5 320.0,56.7 320.8,57.0 321.6,57.2 322.3,57.5 323.1,57.8 323.9,58.0 324.6,58.3 325.4,58.6 326.2,58.9 326.9,59.2 327.7,59.6 328.4,59.9 329.2,60.2 330.0,60.6 330.7,61.0 331.5,61.3 332.3,61.7 333.0,62.1 333.8,62.6 334.6,63.0 335.3,63.4 336.1,63.9 336.9,64.4 337.6,64.9 338.4,65.4 339.2,65.9 339.9,66.5 340.7,67.0 341.5,67.6 342.2,68.2 343.0,68.9 343.8,69.5 344.5,70.2 345.3,71.0 346.1,71.7 346.8,72.5 347.6,73.3 348.4,74.2 349.1,75.1 349.9,76.0 350.7,77.0 351.4,78.0 352.2,79.1 353.0,80.2 353.7,81.4 354.5,82.6 355.3,84.0 356.0,85.4 356.8,86.8 357.6,88.4 358.3,90.1 359.1,91.8 359.9,93.7 360.6,95.7 361.4,97.8 362.2,100.1 362.9,102.6 363.7,105.2 364.5,108.1 365.2,111.2 366.0,114.5 366.8,118.2 367.5,122.2 368.3,126.6 369.1,131.4 369.8,136.8 370.6,142.8 371.4,149.5 372.1,157.1 372.9,165.7 373.6,175.6 374.4,187.1 375.2,200.6 375.9,216.7" style="fill:none;stroke:var(--chart-1);stroke-width:2"/><circle cx="74.3" cy="209.9" r="4" style="fill:var(--chart-4)"/><text x="83.3" y="213.9" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--chart-4);font-weight:600;">ε-greedy on left, ε = 0.1: −82.1</text><circle cx="367.7" cy="123.2" r="4" style="fill:var(--chart-4)"/><text x="358.7" y="127.2" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--chart-4);font-weight:600;">ε-greedy on right, ε = 0.1: −44.2</text><circle cx="221.0" cy="49.5" r="4" style="fill:var(--ink-soft)"/><text x="213.0" y="37.5" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink);font-weight:600;">uniform, θ = 0: −12.0</text><circle cx="249.0" cy="48.7" r="4" style="fill:var(--chart-2)"/><text x="257.0" y="36.7" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--chart-2);font-weight:600;">best, p = 0.586: −11.66</text></svg>
+          <figcaption>Fig.&nbsp;2 · J(p) from the closed form, with the policies the text compares. The curve falls below −90 near p = 0 and p = 1.</figcaption>
+        </figure>
+        <p>An agent that could tell the cells apart would go right, left, right and finish in 3 steps, worth −3, so −11.66 is the best for a policy that sees one observation. ε-greedy reaches it only with ε = 2(√2 − 1) ≈ 0.83, which sets right's probability to 2 − √2. Someone would have to set that ε by hand, and Sutton and Barto write that action-value methods "have no natural way of finding stochastic optimal policies".<sup class="nb-cite"><a href="#s1" data-nb-locator="§13.1, printed p. 323 (PDF p. 345)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=345">1</a></sup> A policy that holds p as a parameter could learn it from returns.</p>
+        <p><code>corridor.py</code> builds the corridor as a <a href="../reinforcement-learning/termination-and-truncation.html#gymnasium">Gymnasium environment</a>, and its only observation is 0. A policy with p near 0 or 1 can wander for a long time, so <code>make</code> caps episodes at 1,000 steps with a TimeLimit, as Sutton and Barto's own code does.<sup class="nb-cite"><a href="#s2" data-nb-locator="figure_13_1.py, argparse default --max_timesteps">2</a></sup> <code>start_value</code> solves the three Bellman equations as a linear system.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">corridor.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.5.5"]
+# ///
+"""Sutton and Barto's short corridor with switched actions, Example 13.1.
+
+Cells 0, 1 and 2 lie in a row, and right from cell 2 reaches the goal, which
+ends the episode. Every step pays -1. In cells 0 and 2 the actions do what
+they say, and left in cell 0 bumps the wall and stays. In cell 1 they are
+switched: right moves left and left moves right. The observation is always 0,
+so the agent cannot tell the cells apart.
+"""
+import gymnasium as gym
+import numpy as np
+from gymnasium.wrappers import TimeLimit
+
+RIGHT, LEFT = 0, 1  # the order of Sutton and Barto's features
+GOAL = 3
+
+def move(cell, action):
+    step = 1 if action == RIGHT else -1
+    if cell == 1:
+        step = -step  # the switched cell
+    return max(cell + step, 0)
+
+class ShortCorridor(gym.Env):
+    def __init__(self):
+        self.observation_space = gym.spaces.Discrete(1)
+        self.action_space = gym.spaces.Discrete(2)
+
+    def reset(self, *, seed=None, options=None):
+        super().reset(seed=seed)
+        self.cell = 0
+        return 0, {}
+
+    def step(self, action):
+        self.cell = move(self.cell, action)
+        return 0, -1.0, self.cell == GOAL, False, {}
+
+def make(cap=1000):
+    """The corridor with a time limit, which a policy that never reaches the
+    goal needs. Sutton and Barto's code also stops episodes at 1000 steps."""
+    return TimeLimit(ShortCorridor(), max_episode_steps=cap)
+
+def start_value(p):
+    """J(p): the start cell's value when every move is right with probability
+    p, from the three cells' Bellman equations v = -1 + P v, solved jointly."""
+    P = np.zeros((3, 3))
+    for cell in range(3):
+        for action, prob in ((RIGHT, p), (LEFT, 1 - p)):
+            if move(cell, action) != GOAL:
+                P[cell, move(cell, action)] += prob
+    return np.linalg.solve(np.eye(3) - P, -np.ones(3))[0]
+
+if __name__ == "__main__":
+    from gymnasium.utils.env_checker import check_env
+
+    check_env(ShortCorridor(), skip_render_check=True)  # raises if a check fails
+    print("check_env: passed")
+    print(f"{'p(right)':&gt;8} {'J(p)':&gt;8}")
+    for p in (0.05, 0.5, 2 - np.sqrt(2), 0.95):
+        print(f"{p:8.3f} {start_value(p):8.2f}")</code></pre>
+        </figure>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run corridor.py</span><span>text</span></div>
+          <pre><code data-language="text">check_env: passed
+p(right)     J(p)
+   0.050   -82.11
+   0.500   -12.00
+   0.586   -11.66
+   0.950   -44.21</code></pre>
+        </figure>
+        <p>The agent knows neither the rules nor which cell it is in. If it could estimate the slope of J from its episodes alone, it could climb Fig.&nbsp;2's curve.</p>
+      </section>
+
+      <section data-nb-section="softmax-preferences" id="softmax-preferences">
+        <h2>Softmax over two preferences</h2>
+        <p>To climb, the policy needs a parameter that sets p. Sutton and Barto give each action a preference, linear in the action's features, and turn preferences into probabilities with a softmax.<sup class="nb-cite"><a href="#s1" data-nb-locator="§13.1, equations 13.2 and 13.3, printed p. 322 (PDF p. 344)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=344">1</a></sup></p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{gathered} \pi(a \mid s, \theta) = \frac{e^{h(s, a, \theta)}}{\sum_b e^{h(s, b, \theta)}} \\ h(s, a, \theta) = \theta^{\top} \htmlClass{nb-mc1}{x(s, a)} \end{gathered}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">x(s, a)</span><span>the features of action a in state s, as in <a href="../reinforcement-learning/semi-gradient-td.html#orientation">linear value functions</a></span></li>
+          </ul>
+          <figcaption>Softmax in action preferences, Sutton and Barto's equations 13.2 and 13.3.<sup class="nb-cite"><a href="#s1" data-nb-locator="§13.1, equations 13.2 and 13.3, printed p. 322 (PDF p. 344)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=344">1</a></sup></figcaption>
+        </figure>
+        <p>The corridor's features are x(s, right) = [1, 0] and x(s, left) = [0, 1] in every cell. So θ = [θ<sub>R</sub>, θ<sub>L</sub>] holds one preference per action, and p = e<sup>θ<sub>R</sub></sup>/(e<sup>θ<sub>R</sub></sup> + e<sup>θ<sub>L</sub></sup>). The book's suggested start, θ = 0, gives p = 0.5, worth −12.0 and already within 0.35 of the best.<sup class="nb-cite"><a href="#s1" data-nb-locator="REINFORCE box, printed p. 328 (PDF p. 350)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=350">1</a></sup> We start instead from θ = [ln 0.05, ln 0.95], the ε-greedy policy on left with p = 0.05, as Sutton and Barto's code does.<sup class="nb-cite"><a href="#s2" data-nb-locator="figure_13_1.py, ReinforceAgent.__init__, theta = log([19, 1])">2</a></sup></p>
+        <p>The quantity to climb is J(θ), the start cell's value under π<sub>θ</sub>.<sup class="nb-cite"><a href="#s1" data-nb-locator="§13.2, equation 13.4, printed p. 324 (PDF p. 346)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=346">1</a></sup> The derivation below needs the gradient of ln π. The log of the softmax is θ<sup>⊤</sup>x(s, a) − ln Σ<sub>b</sub> e<sup>θ<sup>⊤</sup>x(s, b)</sup>, so its gradient is the action's features minus their average under the policy.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} \nabla \ln \pi(a \mid s, \theta) &= x(s, a) \\ &\quad - \sum_b \pi(b \mid s, \theta)\, x(s, b) \end{aligned}</div>
+          <figcaption>Sutton and Barto's equation 13.9.<sup class="nb-cite"><a href="#s1" data-nb-locator="§13.3, Exercise 13.3, equation 13.9, printed p. 329 (PDF p. 351)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=351">1</a></sup></figcaption>
+        </figure>
+        <p>In the corridor it is [1 − p, −(1 − p)] for right and [−p, p] for left. A small step along an action's vector raises that action's probability.</p>
+      </section>
+
+      <section data-nb-section="rules-drop-out" id="rules-drop-out">
+        <h2>Where the corridor's rules drop out</h2>
+        <p>An episode τ is the sequence S<sub>0</sub>, A<sub>0</sub>, R<sub>1</sub>, S<sub>1</sub>, …, S<sub>T</sub>. With no discount its return is G<sub>0</sub> = R<sub>1</sub> + ⋯ + R<sub>T</sub>, and J(θ) is the average of G<sub>0</sub> over episodes, a sum weighted by their probabilities Pr(τ | θ). Only those probabilities depend on θ.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} \nabla J(\theta) &amp;= \sum_\tau \nabla \Pr(\tau \mid \theta)\, G_0(\tau) \\ &amp;= \sum_\tau \Pr(\tau \mid \theta)\, \nabla \ln \Pr(\tau \mid \theta)\, G_0(\tau) \\ &amp;= \mathbb{E}_\pi \bigl[ G_0 \, \nabla \ln \Pr(\tau \mid \theta) \bigr] \end{aligned}</div>
+          <figcaption>The weights ∇Pr(τ | θ) in the first line are not probabilities, so sampling episodes can't estimate that sum. The second line uses the log-derivative identity, ∇ ln x = ∇x / x, to turn it back into an average.</figcaption>
+        </figure>
+        <p>The probability of an episode is a product of the policy's choices and the environment's responses.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} \Pr(\tau \mid \theta) = \prod_{t=0}^{T-1} \; &\htmlClass{nb-mc1}{\pi(A_t \mid S_t, \theta)} \\ &\times \htmlClass{nb-mc2}{p(S_{t+1}, R_{t+1} \mid S_t, A_t)} \end{aligned}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">\pi(A_t \mid S_t, \theta)</span><span>the agent's choices, the only factor that depends on θ</span></li>
+            <li><span class="nb-math-term nb-mc2">p(S_{t+1}, R_{t+1} \mid S_t, A_t)</span><span>the environment's dynamics, including cell 1's switch</span></li>
+          </ul>
+          <figcaption>The probability of one episode from the fixed start S<sub>0</sub> = 0.</figcaption>
+        </figure>
+        <p>The log turns the product into a sum, and the dynamics' terms contain no θ, so ∇ ln Pr(τ | θ) = Σ<sub>t</sub> ∇ ln π(A<sub>t</sub> | S<sub>t</sub>, θ). The switch in cell 1 has dropped out. What remains is the policy's own log-probabilities at the actions it took, which the agent can compute. Step t's term is ∇ ln π(A<sub>t</sub> | S<sub>t</sub>, θ) times the whole return G<sub>0</sub>. At step t that return splits in two. R<sub>1</sub> + ⋯ + R<sub>t</sub> came before the action A<sub>t</sub>, and G<sub>t</sub> follows it.</p>
+        <p>The rewards that came before the action only add noise. Given everything up to S<sub>t</sub> = s, the gradient of ln π(A<sub>t</sub> | s, θ) averages to zero over the action A<sub>t</sub>.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} &\sum_a \pi(a \mid s, \theta)\, \nabla \ln \pi(a \mid s, \theta) \\ &\qquad = \sum_a \nabla \pi(a \mid s, \theta) = \nabla 1 = 0 \end{aligned}</div>
+          <figcaption>The probabilities of the actions in s always sum to 1, so their gradients sum to 0.</figcaption>
+        </figure>
+        <p>A reward R<sub>k</sub> with k ≤ t is already fixed by then, so its product with that gradient also averages to zero. Dropping those rewards from step t's term leaves G<sub>t</sub>.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\nabla J(\theta) = \mathbb{E}_\pi \Bigl[ \sum_{t=0}^{T-1} \htmlClass{nb-mc1}{G_t} \, \htmlClass{nb-mc2}{\nabla \ln \pi(A_t \mid S_t, \theta)} \Bigr]</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">G_t</span><span>the return from step t to the end of the episode, R<sub>t+1</sub> + ⋯ + R<sub>T</sub></span></li>
+            <li><span class="nb-math-term nb-mc2">\nabla \ln \pi(A_t \mid S_t, \theta)</span><span>the gradient of the log-probability of the action taken at step t</span></li>
+          </ul>
+          <figcaption>The policy gradient of an undiscounted episodic task. One episode gives one sample of the sum in brackets.</figcaption>
+        </figure>
+        <p>The corridor's shortest episode is right, left, right. Under p = 0.05 its returns are −3, −2 and −1, and the θ<sub>R</sub> component of its estimate is the following.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">-3\,(0.95) \;-\; 2\,(-0.05) \;-\; 1\,(0.95) = -3.7</div>
+          <figcaption>The θ<sub>R</sub> component of one episode's estimate, term by term. The θ<sub>L</sub> component is +3.7.</figcaption>
+        </figure>
+        <p>On the best episode the corridor allows, the estimate lowers p, away from p*. Every return here is negative, so every term lowers the probability of its own action, and the rare right moves are lowered most. Long episodes, made mostly of lefts, push p up much harder. Only the average over many episodes approaches the gradient.</p>
+        <p><code>reinforce.py</code> holds the policy, one episode and this estimate. Each step's gradient of ln π is one row of <code>np.eye(2)[actions] - pi</code>. The flag <code>log=False</code>, for the check below, multiplies each row by π(A<sub>t</sub>), which leaves ∇π(A<sub>t</sub>). The demo prints the estimate above.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">reinforce.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.5.5"]
+# ///
+"""A softmax policy with one preference per action, and REINFORCE.
+
+Every cell has the features x(right) = [1, 0] and x(left) = [0, 1], so the
+preference of action a is theta[a], and the policy is the softmax
+pi(a) = exp(theta[a]) / sum_b exp(theta[b]), the same in every cell.
+"""
+import numpy as np
+
+from corridor import LEFT, RIGHT
+
+def policy(theta):
+    e = np.exp(theta - theta.max())
+    return e / e.sum()
+
+def episode(env, theta, rng):
+    """One episode under the policy, as arrays of actions and rewards."""
+    p_right = policy(theta)[RIGHT]
+    env.reset()
+    actions, rewards = [], []
+    done = False
+    while not done:
+        a = RIGHT if rng.random() &lt; p_right else LEFT
+        _, reward, terminated, truncated, _ = env.step(a)
+        actions.append(a)
+        rewards.append(reward)
+        done = terminated or truncated
+    return np.array(actions), np.array(rewards)
+
+def estimate(theta, actions, rewards, log=True):
+    """One episode's estimate of grad J: the sum over t of G_t times
+    grad ln pi(A_t) = x(A_t) - sum_b pi(b) x(b), with theta held fixed.
+    log=False drops the division by pi and uses grad pi(A_t) instead."""
+    G = np.cumsum(rewards[::-1])[::-1]  # G_t, the undiscounted return from t
+    pi = policy(theta)
+    score = np.eye(2)[actions] - pi  # one row of grad ln pi per step
+    if not log:
+        score *= pi[actions, None]  # grad pi = pi * grad ln pi
+    return G @ score
+
+def reinforce(env, theta, alpha, episodes, rng):
+    """After each episode, step theta up that episode's estimate.
+    Yields theta and the episode's return after every update."""
+    theta = theta.astype(float)
+    for _ in range(episodes):
+        actions, rewards = episode(env, theta, rng)
+        theta += alpha * estimate(theta, actions, rewards)
+        yield theta.copy(), rewards.sum()
+
+if __name__ == "__main__":
+    # The shortest episode, right, left, right, under p(right) = 0.05
+    theta = np.log([0.05, 0.95])  # [theta_right, theta_left]
+    actions = np.array([RIGHT, LEFT, RIGHT])
+    print("estimate of grad J:", estimate(theta, actions, -np.ones(3)))</code></pre>
+        </figure>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run reinforce.py</span><span>text</span></div>
+          <pre><code data-language="text">estimate of grad J: [-3.7  3.7]</code></pre>
+        </figure>
+        <p>Sutton and Barto state this result per state, as the policy gradient theorem, weighting each state by the <a href="../reinforcement-learning/semi-gradient-td.html#gradient-monte-carlo">on-policy distribution</a>. Their version normalizes the visit counts, so it reads ∝ where ours reads =, with a constant equal to "the average length of an episode", 82.1 at p = 0.05.<sup class="nb-cite"><a href="#s1" data-nb-locator="§13.2, equation 13.5, printed p. 326 (PDF p. 348)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=348">1</a></sup> Sutton, McAllester, Singh and Mansour proved the start-state theorem in 2000, after Marbach and Tsitsiklis had obtained it for continuing tasks scored by average reward per step.<sup class="nb-cite"><a href="#s3" data-nb-locator="§1, Theorem 1 and the paragraph after it, p. 1059" data-nb-url="https://proceedings.neurips.cc/paper_files/paper/1999/file/464d828b85b0bed98e80ade0a5c43b0f-Paper.pdf#page=3">3</a></sup><sup class="nb-cite"><a href="#s1" data-nb-locator="Bibliographical and historical remarks, §13.2, printed p. 338 (PDF p. 360)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=360">1</a></sup> With a discount γ &lt; 1, step t's term gains a factor γ<sup>t</sup>,<sup class="nb-cite"><a href="#s1" data-nb-locator="REINFORCE box, printed p. 328 (PDF p. 350)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=350">1</a></sup> and Nota and Thomas show that dropping it, a common practice, can leave an update that is not the gradient of any function.<sup class="nb-cite"><a href="#s4" data-nb-locator="§3, p. 2; Theorem 4.4, p. 3" data-nb-url="https://arxiv.org/pdf/1906.07073v3#page=3">4</a></sup></p>
+      </section>
+
+      <section data-nb-section="average-vs-exact" id="average-vs-exact">
+        <h2>Does the average match the exact gradient?</h2>
+        <p><code>check_gradient.py</code> holds θ fixed at three values of p, plays 200,000 episodes at each, and averages their estimates. The exact gradient comes from <code>start_value</code> by a central difference, using the rules the estimate never reads. Every estimate is [g, −g], so the output gives g.</p>
+        <details>
+          <summary><code>check_gradient.py</code>, complete</summary>
+          <p>It imports <code>corridor.py</code> and <code>reinforce.py</code> and takes under a minute. A seed on the command line replaces seed 0.</p>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">check_gradient.py · complete</span><span>python</span></div>
+            <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.5.5"]
+# ///
+"""Average many one-episode estimates of grad J at a fixed theta and compare
+the average with the exact gradient, which comes from the Bellman solve in
+corridor.py by a central difference. Also averages the estimate with the
+division by pi removed.
+"""
+import sys
+
+import numpy as np
+
+from corridor import make, start_value
+from reinforce import RIGHT, episode, estimate, policy
+
+EPISODES = 200_000
+
+def exact_gradient(theta, h=1e-5):
+    J = lambda th: start_value(policy(th)[RIGHT])
+    return np.array([(J(theta + h * e) - J(theta - h * e)) / (2 * h)
+                     for e in np.eye(2)])
+
+def main(seed=0):
+    env, rng = make(), np.random.default_rng(seed)
+    print(f"{EPISODES:,} episodes per row. Every column is the component for"
+          " theta_right.")
+    print(f"{'p(right)':&gt;8} {'exact':&gt;6} {'mean':&gt;6} {'s.e.':&gt;5} {'s.d.':&gt;6}"
+          f" {'wrong way':&gt;9} {'without 1/pi':&gt;12}")
+    cut = 0
+    for p in (0.05, 0.5, 2 - np.sqrt(2)):
+        theta = np.log([p, 1 - p])  # [theta_right, theta_left]
+        g, g_no_log = np.empty(EPISODES), np.empty(EPISODES)
+        for i in range(EPISODES):
+            actions, rewards = episode(env, theta, rng)
+            cut += len(rewards) == 1000
+            g[i] = estimate(theta, actions, rewards)[0]
+            g_no_log[i] = estimate(theta, actions, rewards, log=False)[0]
+        exact = exact_gradient(theta)[0]
+        wrong = np.mean(np.sign(g) != np.sign(exact))  # no sign at the optimum
+        wrong = f"{wrong:9.1%}" if abs(exact) &gt; 1e-6 else f"{'-':&gt;9}"
+        print(f"{p:8.3f} {exact:6.2f} {g.mean():6.2f}"
+              f" {g.std() / np.sqrt(EPISODES):5.2f} {g.std():6.1f}"
+              f" {wrong} {g_no_log.mean():12.2f}")
+    print(f"episodes cut by the time limit: {cut}")
+
+if __name__ == "__main__":
+    main(*map(int, sys.argv[1:]))</code></pre>
+          </figure>
+        </details>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run check_gradient.py</span><span>text</span></div>
+          <pre><code data-language="text">200,000 episodes per row. Every column is the component for theta_right.
+p(right)  exact   mean  s.e.   s.d. wrong way without 1/pi
+   0.050  75.89  75.52  0.52  233.0     35.7%       256.62
+   0.500   2.00   2.06  0.06   27.1     48.9%         1.03
+   0.586   0.00  -0.02  0.06   25.5         -        -4.87
+episodes cut by the time limit: 0</code></pre>
+        </figure>
+        <p>Each average lies within one standard error of the exact value, and reruns with other seeds agree to within a few standard errors. The time limit cut none of the 600,000 episodes.</p>
+        <p>The last column removes the log-derivative identity. With ∇π(A<sub>t</sub>) in place of ∇ ln π(A<sub>t</sub>), each action's terms also count in proportion to how often the policy picks it. That average is 256.62 at p = 0.05, where the gradient is 75.89, and at p* it is −4.87, a push away from the best policy.</p>
+        <p>The middle columns show the noise. At p = 0.5 the gradient is 2.00, one episode's estimate has a standard deviation of 27.1, and 48.9% of single estimates point the wrong way. Sutton and Barto warn that REINFORCE "may be of high variance and thus produce slow learning".<sup class="nb-cite"><a href="#s1" data-nb-locator="§13.3, printed p. 329 (PDF p. 351)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=351">1</a></sup> The course's next topic, subtracting a baseline from G<sub>t</sub>, reduces that variance.</p>
+      </section>
+
+      <section data-nb-section="reinforce-run" id="reinforce-run">
+        <h2>REINFORCE from p = 0.05</h2>
+        <p>REINFORCE climbs J by stochastic gradient ascent on these estimates.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\theta \leftarrow \theta + \alpha \sum_{t=0}^{T-1} G_t \, \nabla \ln \pi(A_t \mid S_t, \theta)</div>
+          <figcaption>REINFORCE, applied after each episode, with every term computed at the θ that played the episode.</figcaption>
+        </figure>
+        <p>Williams's 1992 paper defines REINFORCE as a class of updates that subtract a "reinforcement baseline" from the reward.<sup class="nb-cite"><a href="#s5" data-nb-locator="§4, pp. 233–234">5</a></sup> The update here subtracts nothing and weights each step by its own return, as Sutton and Barto present it.<sup class="nb-cite"><a href="#s1" data-nb-locator="§13.3, equation 13.8, printed p. 327 (PDF p. 349)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=349">1</a></sup> Their pseudocode moves θ after every step of the finished episode,<sup class="nb-cite"><a href="#s1" data-nb-locator="REINFORCE box, printed p. 328 (PDF p. 350)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=350">1</a></sup> while <code>reinforce</code> in <code>reinforce.py</code> sums the episode at one θ first, as the derivation does.</p>
+        <p><code>learn.py</code> runs it 100 times for 5,000 episodes each from p = 0.05, with α = 2<sup>−13</sup>, the middle of the three step sizes in Sutton and Barto's Figure 13.1.<sup class="nb-cite"><a href="#s1" data-nb-locator="Figure 13.1 and caption, printed p. 328 (PDF p. 350)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=350">1</a></sup></p>
+        <details>
+          <summary><code>learn.py</code>, complete</summary>
+          <p>It imports <code>corridor.py</code> and <code>reinforce.py</code> and takes about 15 seconds.</p>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">learn.py · complete</span><span>python</span></div>
+            <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.5.5"]
+# ///
+"""REINFORCE on the corridor from p(right) = 0.05, the start that Sutton and
+Barto's code uses for their Figure 13.1, with their step size 2**-13.
+100 runs of 5000 episodes. Prints p(right) across the runs after a few
+numbers of episodes, and the exact value J at the median p.
+"""
+import numpy as np
+
+from corridor import make, start_value
+from reinforce import RIGHT, policy, reinforce
+
+RUNS, EPISODES, ALPHA = 100, 5000, 2 ** -13
+SHOW = (0, 100, 200, 500, 1000, 2000, 3000, 4000, 5000)
+
+def main():
+    env = make()
+    p = np.empty((RUNS, EPISODES + 1))
+    for run in range(RUNS):
+        rng = np.random.default_rng(run)
+        theta = np.log([0.05, 0.95])  # [theta_right, theta_left]
+        p[run, 0] = policy(theta)[RIGHT]
+        for k, (theta, _) in enumerate(reinforce(env, theta, ALPHA, EPISODES, rng)):
+            p[run, k + 1] = policy(theta)[RIGHT]
+    print(f"p(right) across {RUNS} runs, after each number of episodes")
+    print(f"{'episodes':&gt;8} {'10%':&gt;6} {'median':&gt;6} {'90%':&gt;6} {'J(median)':&gt;9}")
+    for k in SHOW:
+        lo, med, hi = np.percentile(p[:, k], [10, 50, 90])
+        print(f"{k:8d} {lo:6.3f} {med:6.3f} {hi:6.3f} {start_value(med):9.2f}")
+    print(f"best: p = {2 - np.sqrt(2):.3f}, J = {start_value(2 - np.sqrt(2)):.2f}")
+
+if __name__ == "__main__":
+    main()</code></pre>
+          </figure>
+        </details>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run learn.py</span><span>text</span></div>
+          <pre><code data-language="text">p(right) across 100 runs, after each number of episodes
+episodes    10% median    90% J(median)
+       0  0.050  0.050  0.050    -82.11
+     100  0.104  0.131  0.166    -32.88
+     200  0.170  0.197  0.241    -22.75
+     500  0.305  0.345  0.404    -14.65
+    1000  0.433  0.473  0.521    -12.25
+    2000  0.518  0.559  0.597    -11.69
+    3000  0.541  0.577  0.613    -11.66
+    4000  0.555  0.591  0.627    -11.66
+    5000  0.554  0.588  0.630    -11.66
+best: p = 0.586, J = -11.66</code></pre>
+        </figure>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 262" role="img" aria-label="Line chart of the probability of right against episodes, 0 to 5,000, for 100 REINFORCE runs. The median rises from 0.05 to 0.131 after 100 episodes, 0.345 after 500, 0.473 after 1,000 and 0.559 after 2,000, then levels off at 0.588 by 5,000, beside a dashed line at the best p, 0.586. A shaded band from the 10th to the 90th percentile is about 0.08 wide from 1,000 episodes on." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"><line x1="58.0" y1="214.0" x2="384.0" y2="214.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35;"/><text x="52.0" y="218.0" text-anchor="end" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">0</text><line x1="58.0" y1="159.1" x2="384.0" y2="159.1" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35;"/><text x="52.0" y="163.1" text-anchor="end" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">0.2</text><line x1="58.0" y1="104.3" x2="384.0" y2="104.3" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35;"/><text x="52.0" y="108.3" text-anchor="end" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">0.4</text><line x1="58.0" y1="49.4" x2="384.0" y2="49.4" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35;"/><text x="52.0" y="53.4" text-anchor="end" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">0.6</text><line x1="58.0" y1="214.0" x2="58.0" y2="218.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="58.0" y="232.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">0</text><line x1="123.2" y1="214.0" x2="123.2" y2="218.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="123.2" y="232.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">1,000</text><line x1="188.4" y1="214.0" x2="188.4" y2="218.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="188.4" y="232.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">2,000</text><line x1="253.6" y1="214.0" x2="253.6" y2="218.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="253.6" y="232.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">3,000</text><line x1="318.8" y1="214.0" x2="318.8" y2="218.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="318.8" y="232.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">4,000</text><line x1="384.0" y1="214.0" x2="384.0" y2="218.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="384.0" y="232.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">5,000</text><line x1="58.0" y1="214.0" x2="384.0" y2="214.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="221.0" y="250.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">episodes</text><text transform="rotate(-90 14 118.0)" x="14" y="118.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">p, probability of right</text><polygon points="58.0,200.3 64.5,185.5 71.0,167.4 90.6,130.3 123.2,95.2 188.4,71.9 253.6,65.6 318.8,61.8 384.0,62.0 384.0,41.2 318.8,42.0 253.6,45.9 188.4,50.3 123.2,71.1 90.6,103.2 71.0,147.9 64.5,168.5 58.0,200.3" style="fill:var(--chart-1);fill-opacity:0.22;stroke:none"/><line x1="58.0" y1="53.3" x2="384.0" y2="53.3" style="stroke:var(--chart-2);stroke-width:1.5;stroke-dasharray:6 4;"/><text x="384.0" y="46.3" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--chart-2);font-weight:600;">best p = 0.586</text><polyline points="58.0,200.3 64.5,178.1 71.0,160.0 90.6,119.4 123.2,84.3 188.4,60.7 253.6,55.7 318.8,51.9 384.0,52.7" style="fill:none;stroke:var(--chart-1);stroke-width:2"/><circle cx="58.0" cy="200.3" r="3" style="fill:var(--chart-1)"/><circle cx="64.5" cy="178.1" r="3" style="fill:var(--chart-1)"/><circle cx="71.0" cy="160.0" r="3" style="fill:var(--chart-1)"/><circle cx="90.6" cy="119.4" r="3" style="fill:var(--chart-1)"/><circle cx="123.2" cy="84.3" r="3" style="fill:var(--chart-1)"/><circle cx="188.4" cy="60.7" r="3" style="fill:var(--chart-1)"/><circle cx="253.6" cy="55.7" r="3" style="fill:var(--chart-1)"/><circle cx="318.8" cy="51.9" r="3" style="fill:var(--chart-1)"/><circle cx="384.0" cy="52.7" r="3" style="fill:var(--chart-1)"/><line x1="221.0" y1="153.7" x2="245.0" y2="153.7" style="stroke:var(--chart-1);stroke-width:2;"/><text x="251.0" y="157.7" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink);">median of 100 runs</text><rect x="221.0" y="169.6" width="24" height="12" style="fill:var(--chart-1);fill-opacity:0.22"/><text x="251.0" y="179.6" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink);">10th to 90th percentile</text></svg>
+          <figcaption>Fig.&nbsp;3 · p across 100 REINFORCE runs, at the episode counts <code>learn.py</code> prints. The dashed line is p*.</figcaption>
+        </figure>
+        <p>REINFORCE raises p, the number an ε-greedy agent would have to be given. The median p reaches 0.473 by episode 1,000 and 0.588 by episode 5,000. Its value climbs faster: J at the median p is −12.25 by episode 1,000, within 0.6 of the best, because J is flat near its top. The gradient is small on that flat top too, so the last stretch of the climb takes most of the episodes. The runs never settle on one p, and at episode 5,000 the middle 80% lie between 0.554 and 0.630.</p>
+        <aside class="nb-note">
+          <span class="nb-note-label">Problems</span>
+          <p>1. For which p does the shortest episode, right, left, right, give an estimate that raises p?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>Its returns are −3, −2 and −1, so the θ<sub>R</sub> component is −3(1 − p) − 2(−p) − (1 − p) = 6p − 4. It raises p only when p &gt; 2/3, already past p*. Everywhere below p*, the best episode pushes p away from the best policy.</p>
+          </details>
+          <p>2. Suppose cell 1 were not switched, so right always moved toward the goal. Where would REINFORCE take p?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>Every right move then brings the agent closer to the goal, so J rises with p up to p = 1 and the gradient's θ<sub>R</sub> component is positive everywhere. REINFORCE pushes p toward 1, where a fixed-ε policy would keep going left ε/2 of the time.</p>
+          </details>
+        </aside>
+      </section>
+
+      <section class="nb-bookend" data-nb-section="takeaway" id="takeaway">
+        <p class="nb-bookend-name">The takeaway</p>
+        <div class="nb-bookend-rule"></div>
+        <p>The gradient of a policy's expected return is an average over the policy's own episodes of each step's return times the gradient of the log-probability of the action taken. The environment's dynamics drop out of the log of an episode's probability, so nothing about the environment is differentiated. On the switched corridor the average matched the exact gradient even though nearly half of single episodes pointed the wrong way at p = 0.5. Climbing it, REINFORCE learned to go right about 59% of the time, a probability no greedy policy holds. In any episodic task, the same estimate can train any policy whose log-probabilities you can differentiate, using only its returns.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Go deeper</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="http://incompleteideas.net/book/RLbook2020.pdf#page=347">Sutton and Barto, Reinforcement Learning: An Introduction, §13.2</a>: the proof box on printed p. 325 reaches the theorem by unrolling the Bellman equation, a second route to the derivation here.</dd>
+          <dt>02</dt>
+          <dd><a href="https://doi.org/10.1007/BF00992696">Williams, Simple Statistical Gradient-Following Algorithms for Connectionist Reinforcement Learning</a>: §4 and §5 define REINFORCE with its baseline, and an episodic version that multiplies one end-of-episode reward by the summed gradients of ln π.</dd>
+          <dt>03</dt>
+          <dd><a href="https://proceedings.neurips.cc/paper_files/paper/1999/hash/464d828b85b0bed98e80ade0a5c43b0f-Abstract.html">Sutton, McAllester, Singh and Mansour, Policy Gradient Methods for Reinforcement Learning with Function Approximation</a>: Theorem 1 and the appendix prove the theorem for a start state and for average reward per step alike.</dd>
+          <dt>04</dt>
+          <dd><a href="https://arxiv.org/abs/1906.07073">Nota and Thomas, Is the Policy Gradient a Gradient?</a>: §3 and §4 place γ<sup>t</sup> in the discounted gradient and show what dropping it does.</dd>
+        </dl>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1"><a data-nb-source data-nb-kind="primary" data-nb-note="Read in the authors' free copy of the 2020 printing, http://incompleteideas.net/book/RLbook2020.pdf, which the cited-passage links open; that host's https connection fails. Locators give printed pages; in chapter 13 the PDF page is the printed page plus 22." href="https://mitpress.mit.edu/9780262039246/reinforcement-learning/">MIT Press &middot; Richard S. Sutton and Andrew G. Barto, Reinforcement Learning: An Introduction, 2nd edition, 2018 (2020 printing)</a></li>
+          <li id="s2"><a data-nb-source data-nb-kind="primary" data-nb-note="The code for Example 13.1 and Figure 13.1 that the book's code page links for chapter 13, files example_13_1.py and figure_13_1.py." href="https://github.com/gravesec/chapter_13_figures">GitHub &middot; gravesec, chapter_13_figures, code for Sutton and Barto's Example 13.1 and Figure 13.1</a></li>
+          <li id="s3"><a data-nb-source data-nb-kind="primary" data-nb-note="Advances in Neural Information Processing Systems 12 (NIPS 1999), pp. 1057–1063. Locators are printed page numbers." href="https://proceedings.neurips.cc/paper_files/paper/1999/hash/464d828b85b0bed98e80ade0a5c43b0f-Abstract.html">NeurIPS &middot; Richard S. Sutton, David McAllester, Satinder Singh and Yishay Mansour, Policy Gradient Methods for Reinforcement Learning with Function Approximation, 2000</a></li>
+          <li id="s4"><a data-nb-source data-nb-kind="primary" data-nb-note="AAMAS 2020. Read in arXiv v3, whose revision note says the main result and the original counterexamples are retained." href="https://arxiv.org/abs/1906.07073">arXiv &middot; Chris Nota and Philip S. Thomas, Is the Policy Gradient a Gradient?, 2020</a></li>
+          <li id="s5"><a data-nb-source data-nb-kind="primary" data-nb-note="Machine Learning 8(3), 229–256, May 1992. Locators are journal pages." href="https://doi.org/10.1007/BF00992696">Machine Learning &middot; Ronald J. Williams, Simple Statistical Gradient-Following Algorithms for Connectionist Reinforcement Learning, 1992</a></li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
