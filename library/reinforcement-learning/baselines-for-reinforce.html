@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Any baseline fixed before the action leaves REINFORCE's estimate unbiased · Reinforcement Learning</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "reinforcement-learning",
+        "slug": "baselines-for-reinforce",
+        "template": "lesson",
+        "title": "Any baseline fixed before the action leaves REINFORCE's estimate unbiased",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-07",
+        "tags": [],
+        "sources": 5,
+        "words": 3846,
+        "reading_minutes": 17,
+        "dek": "Subtracting the uniform policy's average return, −12, from every step's return on the switched corridor cuts the standard deviation of one episode's gradient estimate from 27.1 to 16.7.",
+        "harness": "Claude Code",
+        "model": "claude-opus-5-5"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Reinforcement Learning</div>
+        <h1 class="nb-title">Any baseline fixed before the action leaves REINFORCE's estimate unbiased</h1>
+        <p class="nb-dekline">Subtracting the uniform policy's average return, −12, from every step's return on the switched corridor cuts the standard deviation of one episode's gradient estimate from 27.1 to 16.7.</p>
+        <div class="nb-byline">
+          <span>17 min read</span><span>2026-12-07</span>
+        </div>
+      </header>
+
+      <section class="nb-bookend" data-nb-section="why" id="why">
+        <p class="nb-bookend-name">Why this matters</p>
+        <div class="nb-bookend-rule"></div>
+        <p>REINFORCE's estimate from one episode averages to the exact gradient, but single estimates spread widely. On the switched corridor at p = 0.5, their standard deviation is 27.1 around a gradient of 2.00. This lesson subtracts a number b from every return G<sub>t</sub>. If b is fixed before the action is drawn, the subtracted term averages to zero over actions, by the identity that let REINFORCE drop earlier rewards. Such a b is called a baseline. It leaves the expected estimate unchanged and changes how widely single estimates spread. You'll be able to check a proposed baseline for bias by asking what it depends on, and to measure how much it narrows the estimates. Actor-critic methods and GRPO, later in the course, both subtract one.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Background</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="../reinforcement-learning/reinforce-and-the-policy-gradient.html">A policy's own episodes estimate the gradient of its expected return</a>: the corridor, the estimate Σ<sub>t</sub> G<sub>t</sub> ∇ ln π(A<sub>t</sub> | S<sub>t</sub>, θ), the identity that drops rewards before an action, and the files imported here.</dd>
+          <dt>02</dt>
+          <dd><a href="../reinforcement-learning/environments-and-the-rl-problem.html">The value of a state is an average you can solve for</a>: state values from Bellman equations solved jointly, which give the corridor's cell values in the first case.</dd>
+          <dt>03</dt>
+          <dd><a href="../reinforcement-learning/action-values-from-samples.html">Action values let an agent improve its policy from episodes alone</a>: q(s, a), the average return after an action, which the first case compares with b.</dd>
+          <dt>04</dt>
+          <dd><a href="../reinforcement-learning/semi-gradient-td.html">TD(0) no longer converges to the best fit once states share weights</a>: the Monte Carlo update of a value estimate's weights, which trains the learned baseline w.</dd>
+        </dl>
+      </section>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>What b changes in cell 0's first step</h2>
+        <p>We start on the <a href="../reinforcement-learning/reinforce-and-the-policy-gradient.html#orientation">switched corridor</a> with the uniform policy, p = 0.5, and look at the first step of an episode, which is always in cell 0. <a href="../reinforcement-learning/environments-and-the-rl-problem.html#computing">Solving the three cells' Bellman equations</a> at p = 0.5 gives v<sub>0</sub> = −12, v<sub>1</sub> = −10 and v<sub>2</sub> = −6. Right moves the agent to cell 1, so the return after right averages −1 + v<sub>1</sub> = −11. Left bumps the wall, so the return after left averages −1 + v<sub>0</sub> = −13. These two averages are cell 0's <a href="../reinforcement-learning/action-values-from-samples.html#orientation">action values</a>.</p>
+        <p>Step 0 adds G<sub>0</sub> ∇ ln π(A<sub>0</sub> | S<sub>0</sub>, θ) to the estimate. Its θ<sub>R</sub> component is (1 − p)G<sub>0</sub> after right and −pG<sub>0</sub> after left, which at p = 0.5 is +0.5 G<sub>0</sub> or −0.5 G<sub>0</sub>. To see what the action alone contributes, replace G<sub>0</sub> by its average after each action. The term is then 0.5 × (−11) = −5.5 after right and −0.5 × (−13) = +6.5 after left. Each action happens half the time, so step 0 adds +0.5 on average.</p>
+        <p>Now subtract a number b from G<sub>0</sub> before multiplying. With b = −12, the term is 0.5 × (−11 + 12) = +0.5 after right and −0.5 × (−13 + 12) = +0.5 after left. Whichever action the agent took, step 0's term raises p by the same amount. With b = −24 the two terms trade places, +6.5 after right and −5.5 after left (Fig.&nbsp;1).</p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 236" role="img" aria-label="Three rows, one per baseline b, each a number line for the theta-right component of step 0's term in cell 0 at p = 0.5, with each return replaced by its average. With b = 0, the term is −5.5 after right and +6.5 after left. With b = −12, it is +0.5 after either action. With b = −24, it is +6.5 after right and −5.5 after left. A dashed vertical line at +0.5 marks the average, which is the same in all three rows." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"><circle cx="18.0" cy="16.0" r="5.5" style="fill:var(--chart-1);"/><text x="29.0" y="20.5" text-anchor="start" style="font-family:var(--sans);font-size:12.5px;fill:var(--chart-1);font-weight:600;">after right</text><circle cx="124.0" cy="16.0" r="7.5" style="fill:none;stroke:var(--chart-2);stroke-width:2.2;"/><text x="137.0" y="20.5" text-anchor="start" style="font-family:var(--sans);font-size:12.5px;fill:var(--chart-2);font-weight:600;">after left</text><line x1="247.1" y1="40.0" x2="247.1" y2="196.0" style="stroke:var(--ink);stroke-width:1.2;stroke-dasharray:4 3;"/><text x="247.1" y="34.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink);font-weight:600;">average +0.5</text><line x1="92.0" y1="72.0" x2="384.0" y2="72.0" style="stroke:var(--ink-soft);stroke-width:0.8;stroke-opacity:0.6;"/><text x="8.0" y="76.5" text-anchor="start" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink);font-weight:600;">b = 0</text><circle cx="356.6" cy="72.0" r="8.5" style="fill:none;stroke:var(--chart-2);stroke-width:2.2;"/><circle cx="137.6" cy="72.0" r="5.5" style="fill:var(--chart-1);"/><text x="137.6" y="58.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--chart-1);font-weight:600;">−5.5</text><text x="356.6" y="58.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--chart-2);font-weight:600;">+6.5</text><line x1="92.0" y1="124.0" x2="384.0" y2="124.0" style="stroke:var(--ink-soft);stroke-width:0.8;stroke-opacity:0.6;"/><text x="8.0" y="128.5" text-anchor="start" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink);font-weight:600;">b = −12</text><circle cx="247.1" cy="124.0" r="8.5" style="fill:none;stroke:var(--chart-2);stroke-width:2.2;"/><circle cx="247.1" cy="124.0" r="5.5" style="fill:var(--chart-1);"/><text x="261.1" y="128.5" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink);">+0.5 after either action</text><line x1="92.0" y1="176.0" x2="384.0" y2="176.0" style="stroke:var(--ink-soft);stroke-width:0.8;stroke-opacity:0.6;"/><text x="8.0" y="180.5" text-anchor="start" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink);font-weight:600;">b = −24</text><circle cx="137.6" cy="176.0" r="8.5" style="fill:none;stroke:var(--chart-2);stroke-width:2.2;"/><circle cx="356.6" cy="176.0" r="5.5" style="fill:var(--chart-1);"/><text x="356.6" y="162.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--chart-1);font-weight:600;">+6.5</text><text x="137.6" y="162.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--chart-2);font-weight:600;">−5.5</text><line x1="92.0" y1="206.0" x2="384.0" y2="206.0" style="stroke:var(--ink-soft);stroke-width:1;"/><line x1="128.5" y1="206.0" x2="128.5" y2="210.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="128.5" y="223.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">−6</text><line x1="183.2" y1="206.0" x2="183.2" y2="210.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="183.2" y="223.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">−3</text><line x1="238.0" y1="206.0" x2="238.0" y2="210.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="238.0" y="223.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">0</text><line x1="292.8" y1="206.0" x2="292.8" y2="210.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="292.8" y="223.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">+3</text><line x1="347.5" y1="206.0" x2="347.5" y2="210.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="347.5" y="223.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">+6</text></svg>
+          <figcaption>Fig.&nbsp;1 · Step 0's θ<sub>R</sub> term in cell 0 at p = 0.5, with each return replaced by its average. The dashed line is the average over the two actions.</figcaption>
+        </figure>
+        <p>The average stays at +0.5 because b enters it twice and cancels: right contributes −p(1 − p)b and left contributes +(1 − p)pb. What b changes is the gap between the two terms, which is 12 with b = 0 or b = −24 and zero with b = −12. That value is v<sub>0</sub>, the average of the two action values, so G<sub>0</sub> − b averages +1 after the better action and −1 after the worse one. Sutton and Barto call a number subtracted from the return in this way a baseline.<sup class="nb-cite"><a href="#s1" data-nb-locator="§13.4, equations 13.10 and 13.11, printed p. 329 (PDF p. 351)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=351">1</a></sup> A real G<sub>0</sub> also varies with every later action, so even b = −12 leaves single estimates spread out.</p>
+      </section>
+
+      <section data-nb-section="averages-out" id="averages-out">
+        <h2>Anything fixed before the action averages out</h2>
+        <p>We'll show that cell 0's cancellation holds in every state: subtracting any baseline b<sub>t</sub> that is fixed before the action A<sub>t</sub> is drawn leaves the expected estimate equal to the gradient.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\nabla J(\theta) = \mathbb{E}_\pi \Bigl[ \sum_{t=0}^{T-1} \bigl( G_t - \htmlClass{nb-mc1}{b_t} \bigr) \nabla \ln \pi(A_t \mid S_t, \theta) \Bigr]</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">b_t</span><span>the baseline at step t, fixed before A<sub>t</sub> is drawn</span></li>
+          </ul>
+          <figcaption>REINFORCE's gradient with a baseline. Sutton and Barto write the baseline as b(s), a function of the state, in their equation 13.10.<sup class="nb-cite"><a href="#s1" data-nb-locator="§13.4, equation 13.10, printed p. 329 (PDF p. 351)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=351">1</a></sup></figcaption>
+        </figure>
+        <p>Write H<sub>t</sub> for the history up to step t: S<sub>0</sub>, A<sub>0</sub>, R<sub>1</sub>, …, S<sub>t</sub>. The previous lesson derived this expression <a href="../reinforcement-learning/reinforce-and-the-policy-gradient.html#rules-drop-out">with b<sub>t</sub> = 0</a>, so it's enough to show that each step's extra term, b<sub>t</sub> ∇ ln π(A<sub>t</sub> | S<sub>t</sub>, θ), averages to zero. Average it over A<sub>t</sub> first, with H<sub>t</sub> held fixed. Then b<sub>t</sub> is a constant, and A<sub>t</sub> is drawn from π(· | S<sub>t</sub>, θ).</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} &amp;\mathbb{E}\bigl[ b_t \nabla \ln \pi(A_t \mid S_t, \theta) \bigm| H_t \bigr] \\ &amp;\qquad = b_t \sum_a \pi(a \mid S_t, \theta)\, \nabla \ln \pi(a \mid S_t, \theta) \\ &amp;\qquad = b_t \sum_a \nabla \pi(a \mid S_t, \theta) = b_t \nabla 1 = 0 \end{aligned}</div>
+          <figcaption>The first equality takes b<sub>t</sub> out of the sum over actions, which is allowed only because b<sub>t</sub> doesn't change with a. The second uses ∇ ln x = ∇x / x, and the third holds because the probabilities sum to 1.</figcaption>
+        </figure>
+        <p>Averaging that zero over H<sub>t</sub> leaves zero. Whether step t happens at all depends only on whether the episode ended before it, which H<sub>t</sub> also settles, so episodes of random length are covered. The equalities after the first are the identity that let REINFORCE <a href="../reinforcement-learning/reinforce-and-the-policy-gradient.html#rules-drop-out">drop the rewards before A<sub>t</sub></a>, and those rewards, R<sub>1</sub> + ⋯ + R<sub>t</sub>, were a baseline of this kind.</p>
+        <p>So b<sub>t</sub> may depend on S<sub>t</sub>, on anything earlier in the episode, on t, on parameters held fixed through the episode, or on a random draw of its own.<sup class="nb-cite"><a href="#s1" data-nb-locator="§13.4, the line under equation 13.10, printed p. 329 (PDF p. 351)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=351">1</a></sup> It may not depend on A<sub>t</sub> or on anything after it, such as G<sub>t</sub>, the action value q(S<sub>t</sub>, A<sub>t</sub>) or the episode's whole return G<sub>0</sub>. Williams stated this condition for his reinforcement baseline in 1992,<sup class="nb-cite"><a href="#s2" data-nb-locator="§4, p. 234" data-nb-url="https://link.springer.com/content/pdf/10.1007/BF00992696.pdf#page=6">2</a></sup> and his Lemma 1 proves that its term vanishes.<sup class="nb-cite"><a href="#s2" data-nb-locator="Appendix A, Fact 2 and Lemma 1, pp. 249–250" data-nb-url="https://link.springer.com/content/pdf/10.1007/BF00992696.pdf#page=21">2</a></sup></p>
+      </section>
+
+      <section data-nb-section="four-baselines" id="four-baselines">
+        <h2>Replaying the gradient check with four baselines</h2>
+        <p>A baseline still shifts every single estimate, by −Σ<sub>t</sub> b<sub>t</sub> ∇ ln π(A<sub>t</sub> | S<sub>t</sub>, θ), an amount that averages to zero and differs between episodes. In code that is one subtraction in <code>baseline.py</code>'s <code>estimate</code>, where b can be one number or one per step. The same file's <code>reinforce_baseline</code> is for the next section.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">baseline.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.5.5"]
+# ///
+"""REINFORCE with a baseline b subtracted from every return.
+
+Every cell of the corridor observes 0, so a value estimate the agent can learn
+is one number w for all cells. reinforce_baseline uses w as the baseline,
+holds it fixed while an episode is scored, and updates it afterwards.
+"""
+import numpy as np
+
+from reinforce import episode, policy
+
+def estimate(theta, actions, rewards, b=0.0):
+    """One episode's estimate of grad J: the sum over t of (G_t - b) times
+    grad ln pi(A_t), with theta held fixed. b is one number for every step,
+    or an array with one number per step."""
+    G = np.cumsum(rewards[::-1])[::-1]  # G_t, the undiscounted return from t
+    score = np.eye(2)[actions] - policy(theta)  # one row of grad ln pi per step
+    return (G - b) @ score
+
+def reinforce_baseline(env, theta, alpha, alpha_w, episodes, rng, w=0.0):
+    """After each episode, step theta up that episode's estimate with b = w,
+    the w the episode started with. Then move w toward each return G_t in
+    turn, Sutton and Barto's Monte Carlo update for a one-weight value
+    estimate. Yields theta and w after every episode."""
+    theta = theta.astype(float)
+    for _ in range(episodes):
+        actions, rewards = episode(env, theta, rng)
+        theta += alpha * estimate(theta, actions, rewards, b=w)
+        for G_t in np.cumsum(rewards[::-1])[::-1]:
+            w += alpha_w * (G_t - w)
+        yield theta.copy(), w</code></pre>
+        </figure>
+        <p><code>check_baseline.py</code> holds θ fixed and replays the 200,000 episodes per p that <a href="../reinforcement-learning/reinforce-and-the-policy-gradient.html#average-vs-exact"><code>check_gradient.py</code></a> plays at p = 0.05 and p = 0.5, from the same seed. It scores every episode with four baselines: 0, J(p), 2J(p) and G<sub>0</sub>. J(p) is the start cell's value, the policy's average return. Every baseline sees the same episodes, so a difference between rows comes from b alone.</p>
+        <details>
+          <summary><code>check_baseline.py</code>, complete</summary>
+          <p>It imports <code>corridor.py</code>, <code>reinforce.py</code> and <code>check_gradient.py</code> from the previous lesson and <code>baseline.py</code> above, and takes under a minute. A seed on the command line replaces seed 0.</p>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">check_baseline.py · complete</span><span>python</span></div>
+            <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.5.5"]
+# ///
+"""Score the same episodes with several baselines at a fixed theta.
+
+At p = 0.05 and p = 0.5 the script plays the episodes check_gradient.py plays
+with the same seed, and scores each one four times: with b = 0, b = J(p),
+b = 2 J(p), and b = G_0, the episode's own return, which every action in the
+episode helped decide.
+"""
+import sys
+
+import numpy as np
+
+from baseline import estimate
+from check_gradient import EPISODES, exact_gradient
+from corridor import make, start_value
+from reinforce import episode
+
+def main(seed=0):
+    env, rng = make(), np.random.default_rng(seed)
+    print(f"{EPISODES:,} episodes per p, each scored with every baseline."
+          " Every column is the component for theta_right.")
+    print(f"{'p(right)':&gt;8} {'b':&gt;8} {'exact':&gt;6} {'mean':&gt;6} {'s.e.':&gt;5}"
+          f" {'s.d.':&gt;6} {'wrong way':&gt;9}")
+    for p in (0.05, 0.5):
+        theta = np.log([p, 1 - p])  # [theta_right, theta_left]
+        J = start_value(p)
+        baselines = (0.0, J, 2 * J, None)  # None stands for G_0
+        g = np.empty((len(baselines), EPISODES))
+        for i in range(EPISODES):
+            actions, rewards = episode(env, theta, rng)
+            for k, b in enumerate(baselines):
+                b = rewards.sum() if b is None else b
+                g[k, i] = estimate(theta, actions, rewards, b)[0]
+        exact = exact_gradient(theta)[0]
+        for b, gk in zip(baselines, g):
+            name = "G_0" if b is None else f"{b:.2f}"
+            wrong = np.mean(np.sign(gk) != np.sign(exact))
+            print(f"{p:8.3f} {name:&gt;8} {exact:6.2f} {gk.mean():6.2f}"
+                  f" {gk.std() / np.sqrt(EPISODES):5.2f} {gk.std():6.1f}"
+                  f" {wrong:9.1%}")
+
+if __name__ == "__main__":
+    main(*map(int, sys.argv[1:]))</code></pre>
+          </figure>
+        </details>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run check_baseline.py</span><span>text</span></div>
+          <pre><code data-language="text">200,000 episodes per p, each scored with every baseline. Every column is the component for theta_right.
+p(right)        b  exact   mean  s.e.   s.d. wrong way
+   0.050     0.00  75.89  75.52  0.52  233.0     35.7%
+   0.050   -82.11  75.89  75.73  0.33  148.9     22.4%
+   0.050  -164.21  75.89  75.93  0.46  206.1     34.4%
+   0.050      G_0  75.89   0.26  0.43  193.6     27.2%
+   0.500     0.00   2.00   2.06  0.06   27.1     48.9%
+   0.500   -12.00   2.00   2.03  0.04   16.7     39.3%
+   0.500   -24.00   2.00   1.99  0.06   26.2     41.6%
+   0.500      G_0   2.00  -0.02  0.05   23.3     36.5%</code></pre>
+        </figure>
+        <p>The b = 0 rows repeat the previous lesson's numbers. Every constant baseline leaves the mean within about one standard error of the exact gradient. With b = J(0.5) = −12, the standard deviation of a single estimate falls from 27.1 to 16.7 (Fig.&nbsp;2), and the share pointing the wrong way falls from 48.9% to 39.3%. At p = 0.05, J(p) cuts the standard deviation from 233.0 to 148.9.</p>
+        <figure class="nb-figure">
+          <div style="display: flex; flex-wrap: wrap; gap: 1rem">
+<svg viewBox="0 0 280 224" role="img" aria-label="Mean of the theta-right estimate over the same 200,000 episodes at p = 0.5, with bars of one standard error, for four baselines. b = 0: 2.06. b = −12: 2.03. b = −24: 1.99. All three sit on the dashed line at the exact gradient, 2.00. b = G0, the episode's own return: −0.02, far below it." style="flex: 1 1 18rem; min-width: 0; height: auto"><text x="8.0" y="18.0" text-anchor="start" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink);font-weight:600;">Mean of 200,000 estimates</text><line x1="46.0" y1="149.0" x2="270.0" y2="149.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35;"/><text x="40.0" y="153.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">0</text><line x1="46.0" y1="103.0" x2="270.0" y2="103.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35;"/><text x="40.0" y="107.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">1</text><line x1="46.0" y1="57.0" x2="270.0" y2="57.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35;"/><text x="40.0" y="61.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">2</text><line x1="46.0" y1="172.0" x2="270.0" y2="172.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="74.0" y="189.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink);">0</text><text x="130.0" y="189.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink);">−12</text><text x="186.0" y="189.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink);">−24</text><text x="242.0" y="189.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink);">G<tspan dy="3" style="font-size:9.5px">0</tspan></text><text x="158.0" y="212.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">baseline b</text><line x1="46.0" y1="57.0" x2="270.0" y2="57.0" style="stroke:var(--ink);stroke-width:1.2;stroke-dasharray:4 3;"/><text x="268.0" y="51.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink);">exact 2.00</text><line x1="74.0" y1="57.0" x2="74.0" y2="51.5" style="stroke:var(--chart-1);stroke-width:2;"/><line x1="69.0" y1="57.0" x2="79.0" y2="57.0" style="stroke:var(--chart-1);stroke-width:2;"/><line x1="69.0" y1="51.5" x2="79.0" y2="51.5" style="stroke:var(--chart-1);stroke-width:2;"/><circle cx="74.0" cy="54.2" r="4.5" style="fill:var(--chart-1);"/><text x="74.0" y="74.2" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--chart-1);font-weight:600;">2.06</text><line x1="130.0" y1="57.5" x2="130.0" y2="53.8" style="stroke:var(--chart-1);stroke-width:2;"/><line x1="125.0" y1="57.5" x2="135.0" y2="57.5" style="stroke:var(--chart-1);stroke-width:2;"/><line x1="125.0" y1="53.8" x2="135.0" y2="53.8" style="stroke:var(--chart-1);stroke-width:2;"/><circle cx="130.0" cy="55.6" r="4.5" style="fill:var(--chart-1);"/><text x="130.0" y="75.6" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--chart-1);font-weight:600;">2.03</text><line x1="186.0" y1="60.2" x2="186.0" y2="54.7" style="stroke:var(--chart-1);stroke-width:2;"/><line x1="181.0" y1="60.2" x2="191.0" y2="60.2" style="stroke:var(--chart-1);stroke-width:2;"/><line x1="181.0" y1="54.7" x2="191.0" y2="54.7" style="stroke:var(--chart-1);stroke-width:2;"/><circle cx="186.0" cy="57.5" r="4.5" style="fill:var(--chart-1);"/><text x="186.0" y="77.5" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--chart-1);font-weight:600;">1.99</text><line x1="242.0" y1="152.2" x2="242.0" y2="147.6" style="stroke:var(--chart-4);stroke-width:2;"/><line x1="237.0" y1="152.2" x2="247.0" y2="152.2" style="stroke:var(--chart-4);stroke-width:2;"/><line x1="237.0" y1="147.6" x2="247.0" y2="147.6" style="stroke:var(--chart-4);stroke-width:2;"/><circle cx="242.0" cy="149.9" r="4.5" style="fill:var(--chart-4);"/><text x="242.0" y="137.9" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--chart-4);font-weight:600;">−0.02</text></svg>
+<svg viewBox="0 0 280 224" role="img" aria-label="Standard deviation of one episode's theta-right estimate at p = 0.5 for the same four baselines: 27.1 with b = 0, 16.7 with b = −12, 26.2 with b = −24, and 23.3 with b = G0." style="flex: 1 1 18rem; min-width: 0; height: auto"><text x="8.0" y="18.0" text-anchor="start" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink);font-weight:600;">Standard deviation of one estimate</text><line x1="46.0" y1="172.0" x2="270.0" y2="172.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35;"/><text x="40.0" y="176.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">0</text><line x1="46.0" y1="126.0" x2="270.0" y2="126.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35;"/><text x="40.0" y="130.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">10</text><line x1="46.0" y1="80.0" x2="270.0" y2="80.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35;"/><text x="40.0" y="84.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">20</text><line x1="46.0" y1="34.0" x2="270.0" y2="34.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35;"/><text x="40.0" y="38.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">30</text><line x1="46.0" y1="172.0" x2="270.0" y2="172.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="74.0" y="189.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink);">0</text><text x="130.0" y="189.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink);">−12</text><text x="186.0" y="189.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink);">−24</text><text x="242.0" y="189.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink);">G<tspan dy="3" style="font-size:9.5px">0</tspan></text><text x="158.0" y="212.0" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--ink-soft);">baseline b</text><rect x="59.0" y="47.3" width="30" height="124.7" style="fill:var(--chart-1);fill-opacity:0.85"/><text x="74.0" y="41.3" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--chart-1);font-weight:600;">27.1</text><rect x="115.0" y="95.2" width="30" height="76.8" style="fill:var(--chart-1);fill-opacity:0.85"/><text x="130.0" y="89.2" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--chart-1);font-weight:600;">16.7</text><rect x="171.0" y="51.5" width="30" height="120.5" style="fill:var(--chart-1);fill-opacity:0.85"/><text x="186.0" y="45.5" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--chart-1);font-weight:600;">26.2</text><rect x="227.0" y="64.8" width="30" height="107.2" style="fill:var(--chart-4);fill-opacity:0.85"/><text x="242.0" y="58.8" text-anchor="middle" style="font-family:var(--sans);font-size:12px;fill:var(--chart-4);font-weight:600;">23.3</text></svg>
+          </div>
+          <figcaption>Fig.&nbsp;2 · The 200,000 episodes at p = 0.5 under four baselines: the mean, with one standard error on each side, and the standard deviation of one episode's estimate. Numbers from the output of <code>check_baseline.py</code>.</figcaption>
+        </figure>
+        <p>A constant b shifts each estimate by b times a random amount, so the variance is a quadratic in b with one lowest point. The constant b = 0 sits 12 above J(0.5) and b = −24 sits 12 below it, and their standard deviations are close, 27.1 and 26.2. The lowest point is near J(p), and at p = 0.05 it lies below J(p), since 2J(p) spreads less than 0 does. For a related estimator, Greensmith, Bartlett and Baxter find that the variance-minimizing baseline weights each action's return by the squared length of its ∇ ln π.<sup class="nb-cite"><a href="#s3" data-nb-locator="§5.3, Theorem 13, pp. 1489–1490, and Corollary 17, p. 1492" data-nb-url="https://www.jmlr.org/papers/volume5/greensmith04a/greensmith04a.pdf#page=19">3</a></sup></p>
+        <p>The G<sub>0</sub> rows break the condition, because every action in the episode helped decide G<sub>0</sub>. Subtracting G<sub>0</sub> at every step subtracts G<sub>0</sub> Σ<sub>t</sub> ∇ ln π(A<sub>t</sub> | S<sub>t</sub>, θ), and the <a href="../reinforcement-learning/reinforce-and-the-policy-gradient.html#rules-drop-out">first line of the previous lesson's derivation</a> says that this product averages to the gradient itself.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\mathbb{E}_\pi \Bigl[ G_0 \sum_{t=0}^{T-1} \nabla \ln \pi(A_t \mid S_t, \theta) \Bigr] = \nabla J(\theta)</div>
+          <figcaption>The previous lesson's first line, with ∇ ln Pr(τ | θ) written as its sum over steps.</figcaption>
+        </figure>
+        <p>So with b = G<sub>0</sub> the estimate should average to zero. It does: −0.02 at p = 0.5, and 0.26 at p = 0.05, where the gradient is 75.89.</p>
+      </section>
+
+      <section data-nb-section="learned-w" id="learned-w">
+        <h2>A learned w narrows the runs at the same step size</h2>
+        <p>An agent doesn't know J(p), which changes as the policy learns. Sutton and Barto learn the baseline as a state-value estimate v̂(S<sub>t</sub>, w), trained <a href="../reinforcement-learning/semi-gradient-td.html#gradient-monte-carlo">by Monte Carlo</a> alongside θ.<sup class="nb-cite"><a href="#s1" data-nb-locator="§13.4, printed pp. 329–330 (PDF pp. 351–352)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=351">1</a></sup> Every corridor cell observes 0, so v̂ can only be one number w, which is the baseline they use on this corridor.<sup class="nb-cite"><a href="#s1" data-nb-locator="§13.4, first paragraph of printed p. 331 (PDF p. 353)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=353">1</a></sup></p>
+        <p>After each episode, <code>reinforce_baseline</code> first updates θ with the episode's estimate, using b = w.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\theta \leftarrow \theta + \alpha \sum_{t=0}^{T-1} \bigl( G_t - w \bigr) \nabla \ln \pi(A_t \mid S_t, \theta)</div>
+          <figcaption>The policy update, with w at its value from the start of the episode.</figcaption>
+        </figure>
+        <p>Then it moves w toward each of the episode's returns in turn.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">w \leftarrow w + \alpha_w \bigl( G_t - w \bigr), \quad t = 0, 1, \ldots, T-1</div>
+          <figcaption>The Monte Carlo update for a value estimate with one weight, whose gradient with respect to w is 1.</figcaption>
+        </figure>
+        <p>The policy update uses the w the episode started with, which no action in the episode could affect, so the condition holds. Sutton and Barto's pseudocode updates w and θ together at every step.<sup class="nb-cite"><a href="#s1" data-nb-locator="§13.4, boxed algorithm REINFORCE with Baseline (episodic), printed p. 330 (PDF p. 352)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=352">1</a></sup> By step t their w has moved toward G<sub>0</sub>, …, G<sub>t−1</sub>, and each of those includes rewards that follow A<sub>t</sub>, so from the second step on their baseline depends on the action it scores.</p>
+        <p><code>learn_baseline.py</code> repeats <a href="../reinforcement-learning/reinforce-and-the-policy-gradient.html#reinforce-run"><code>learn.py</code>'s 100 runs</a> from p = 0.05 at α = 2<sup>−13</sup>, once with b = 0 and once with the learned w. The baseline starts at w = 0 and learns with α<sub>w</sub> = 2<sup>−6</sup>, as in Eric Graves's code for Sutton and Barto's Figure 13.2.<sup class="nb-cite"><a href="#s4" data-nb-locator="figure_13_2.py, ReinforceWithBaseline.__init__ and the argparse defaults" data-nb-url="https://github.com/gravesec/chapter_13_figures/blob/master/figure_13_2.py">4</a></sup> Run k uses seed k under both methods.</p>
+        <details>
+          <summary><code>learn_baseline.py</code>, complete</summary>
+          <p>It imports <code>corridor.py</code> and <code>reinforce.py</code> from the previous lesson and <code>baseline.py</code> above, and takes under a minute.</p>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">learn_baseline.py · complete</span><span>python</span></div>
+            <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.5.5"]
+# ///
+"""REINFORCE without and with the learned baseline w, from p(right) = 0.05,
+both at learn.py's step size 2**-13. w starts at 0 and learns with Sutton and
+Barto's baseline step size 2**-6. 100 runs of 5000 episodes per method, and
+run k uses seed k under both, so the left half repeats learn.py's output.
+Prints p(right) across the runs after a few numbers of episodes.
+"""
+import numpy as np
+
+from baseline import reinforce_baseline
+from corridor import make
+from reinforce import RIGHT, policy, reinforce
+
+RUNS, EPISODES, ALPHA, ALPHA_W = 100, 5000, 2 ** -13, 2 ** -6
+SHOW = (0, 100, 200, 500, 1000, 2000, 3000, 4000, 5000)
+
+def main():
+    p = np.empty((2, RUNS, EPISODES + 1))  # [method, run, episodes played]
+    for run in range(RUNS):
+        theta = np.log([0.05, 0.95])  # [theta_right, theta_left]
+        p[:, run, 0] = policy(theta)[RIGHT]
+        plain = reinforce(make(), theta, ALPHA, EPISODES, np.random.default_rng(run))
+        based = reinforce_baseline(make(), theta, ALPHA, ALPHA_W, EPISODES,
+                                   np.random.default_rng(run))
+        for k, ((th_plain, _), (th_based, _)) in enumerate(zip(plain, based)):
+            p[0, run, k + 1] = policy(th_plain)[RIGHT]
+            p[1, run, k + 1] = policy(th_based)[RIGHT]
+    print(f"p(right) across {RUNS} runs, after each number of episodes")
+    print(f"{'':8}  {'b = 0':^20}  {'b = w, learned':^20}".rstrip())
+    print(f"{'episodes':&gt;8}" + 2 * f"  {'10%':&gt;6} {'median':&gt;6} {'90%':&gt;6}")
+    for k in SHOW:
+        row = [np.percentile(p[m, :, k], [10, 50, 90]) for m in (0, 1)]
+        print(f"{k:8d}" + "".join(f"  {lo:6.3f} {med:6.3f} {hi:6.3f}"
+                                  for lo, med, hi in row))
+
+if __name__ == "__main__":
+    main()</code></pre>
+          </figure>
+        </details>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run learn_baseline.py</span><span>text</span></div>
+          <pre><code data-language="text">p(right) across 100 runs, after each number of episodes
+                 b = 0             b = w, learned
+episodes     10% median    90%     10% median    90%
+       0   0.050  0.050  0.050   0.050  0.050  0.050
+     100   0.104  0.131  0.166   0.108  0.130  0.155
+     200   0.170  0.197  0.241   0.169  0.193  0.235
+     500   0.305  0.345  0.404   0.304  0.339  0.374
+    1000   0.433  0.473  0.521   0.439  0.464  0.497
+    2000   0.518  0.559  0.597   0.531  0.560  0.587
+    3000   0.541  0.577  0.613   0.558  0.582  0.610
+    4000   0.555  0.591  0.627   0.564  0.585  0.605
+    5000   0.554  0.588  0.630   0.562  0.585  0.612</code></pre>
+        </figure>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 290" role="img" aria-label="Probability of right across 100 runs from p = 0.05 to 5,000 episodes, for REINFORCE with b = 0 and with the learned baseline w, both at step size 2 to the minus 13. The two medians rise together, reaching about 0.47 by episode 1,000 and about 0.59 by 5,000, near the dotted line at the best p, 0.586. The band between the 10th and 90th percentiles is narrower for the baseline runs: at 5,000 episodes it spans 0.562 to 0.612, against 0.554 to 0.630 without a baseline." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"><line x1="58.0" y1="218.0" x2="384.0" y2="218.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35;"/><text x="52.0" y="222.0" text-anchor="end" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">0</text><line x1="58.0" y1="162.0" x2="384.0" y2="162.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35;"/><text x="52.0" y="166.0" text-anchor="end" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">0.2</text><line x1="58.0" y1="106.0" x2="384.0" y2="106.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35;"/><text x="52.0" y="110.0" text-anchor="end" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">0.4</text><line x1="58.0" y1="50.0" x2="384.0" y2="50.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35;"/><text x="52.0" y="54.0" text-anchor="end" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">0.6</text><line x1="58.0" y1="218.0" x2="384.0" y2="218.0" style="stroke:var(--ink-soft);stroke-width:1;"/><line x1="58.0" y1="218.0" x2="58.0" y2="222.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="58.0" y="236.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">0</text><line x1="123.2" y1="218.0" x2="123.2" y2="222.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="123.2" y="236.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">1,000</text><line x1="188.4" y1="218.0" x2="188.4" y2="222.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="188.4" y="236.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">2,000</text><line x1="253.6" y1="218.0" x2="253.6" y2="222.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="253.6" y="236.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">3,000</text><line x1="318.8" y1="218.0" x2="318.8" y2="222.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="318.8" y="236.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">4,000</text><line x1="384.0" y1="218.0" x2="384.0" y2="222.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="384.0" y="236.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">5,000</text><text x="221.0" y="254.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">episodes</text><text x="14.0" y="120.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);" transform="rotate(-90 14 120.0)">p, probability of right</text><polygon points="58.0,204.0 64.5,171.5 71.0,150.5 90.6,104.9 123.2,72.1 188.4,50.8 253.6,46.4 318.8,42.4 384.0,41.6 384.0,62.9 318.8,62.6 253.6,66.5 188.4,73.0 123.2,96.8 90.6,132.6 71.0,170.4 64.5,188.9 58.0,204.0" style="fill:var(--chart-1);fill-opacity:0.22;stroke:none"/><polygon points="58.0,204.0 64.5,174.6 71.0,152.2 90.6,113.3 123.2,78.8 188.4,53.6 253.6,47.2 318.8,48.6 384.0,46.6 384.0,60.6 318.8,60.1 253.6,61.8 188.4,69.3 123.2,95.1 90.6,132.9 71.0,170.7 64.5,187.8 58.0,204.0" style="fill:var(--chart-2);fill-opacity:0.45;stroke:none"/><polyline points="58.0,204.0 64.5,181.3 71.0,162.8 90.6,121.4 123.2,85.6 188.4,61.5 253.6,56.4 318.8,52.5 384.0,53.4" style="fill:none;stroke:var(--chart-1);stroke-width:2;"/><polyline points="58.0,204.0 64.5,181.6 71.0,164.0 90.6,123.1 123.2,88.1 188.4,61.2 253.6,55.0 318.8,54.2 384.0,54.2" style="fill:none;stroke:var(--chart-2);stroke-width:2;stroke-dasharray:5 3;"/><line x1="58.0" y1="53.9" x2="384.0" y2="53.9" style="stroke:var(--ink);stroke-width:1;stroke-dasharray:2 3;"/><text x="162.3" y="45.9" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--ink);">best p = 0.586</text><rect x="250" y="150" width="22" height="12" style="fill:var(--chart-1);fill-opacity:0.35"/><line x1="250.0" y1="156.0" x2="272.0" y2="156.0" style="stroke:var(--chart-1);stroke-width:2;"/><text x="278.0" y="160.5" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--chart-1);font-weight:600;">b = 0</text><rect x="250" y="172" width="22" height="12" style="fill:var(--chart-2);fill-opacity:0.55"/><line x1="250.0" y1="178.0" x2="272.0" y2="178.0" style="stroke:var(--chart-2);stroke-width:2;stroke-dasharray:5 3;"/><text x="278.0" y="182.5" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--chart-2);font-weight:600;">b = w, learned</text></svg>
+<svg viewBox="0 0 400 200" role="img" aria-label="Width of the band between the 10th and 90th percentiles of p across the same 100 runs, at the episode counts learn_baseline.py prints. The learned baseline's band is narrower at every count after 0. The gap is small at episode 200, and from episode 1,000 on its band is about a third narrower." style="display: block; width: 100%; max-width: 34rem; margin: 1rem auto 0; height: auto"><text x="8.0" y="16.0" text-anchor="start" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink);font-weight:600;">Width of the 10th to 90th percentile band</text><line x1="58.0" y1="146.0" x2="384.0" y2="146.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35;"/><text x="52.0" y="150.0" text-anchor="end" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">0</text><line x1="58.0" y1="90.0" x2="384.0" y2="90.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35;"/><text x="52.0" y="94.0" text-anchor="end" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">0.05</text><line x1="58.0" y1="34.0" x2="384.0" y2="34.0" style="stroke:var(--ink-soft);stroke-width:0.5;stroke-opacity:0.35;"/><text x="52.0" y="38.0" text-anchor="end" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">0.10</text><line x1="58.0" y1="146.0" x2="384.0" y2="146.0" style="stroke:var(--ink-soft);stroke-width:1;"/><line x1="58.0" y1="146.0" x2="58.0" y2="150.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="58.0" y="164.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">0</text><line x1="123.2" y1="146.0" x2="123.2" y2="150.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="123.2" y="164.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">1,000</text><line x1="188.4" y1="146.0" x2="188.4" y2="150.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="188.4" y="164.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">2,000</text><line x1="253.6" y1="146.0" x2="253.6" y2="150.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="253.6" y="164.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">3,000</text><line x1="318.8" y1="146.0" x2="318.8" y2="150.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="318.8" y="164.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">4,000</text><line x1="384.0" y1="146.0" x2="384.0" y2="150.0" style="stroke:var(--ink-soft);stroke-width:1;"/><text x="384.0" y="164.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">5,000</text><text x="221.0" y="182.0" text-anchor="middle" style="font-family:var(--sans);font-size:12.5px;fill:var(--ink-soft);">episodes</text><polyline points="58.0,146.0 64.5,76.6 71.0,66.5 90.6,35.1 123.2,47.4 188.4,57.5 253.6,65.4 318.8,65.4 384.0,60.9" style="fill:none;stroke:var(--chart-1);stroke-width:2;"/><circle cx="58.0" cy="146.0" r="3" style="fill:var(--chart-1);"/><circle cx="64.5" cy="76.6" r="3" style="fill:var(--chart-1);"/><circle cx="71.0" cy="66.5" r="3" style="fill:var(--chart-1);"/><circle cx="90.6" cy="35.1" r="3" style="fill:var(--chart-1);"/><circle cx="123.2" cy="47.4" r="3" style="fill:var(--chart-1);"/><circle cx="188.4" cy="57.5" r="3" style="fill:var(--chart-1);"/><circle cx="253.6" cy="65.4" r="3" style="fill:var(--chart-1);"/><circle cx="318.8" cy="65.4" r="3" style="fill:var(--chart-1);"/><circle cx="384.0" cy="60.9" r="3" style="fill:var(--chart-1);"/><polyline points="58.0,146.0 64.5,93.4 71.0,72.1 90.6,67.6 123.2,81.0 188.4,83.3 253.6,87.8 318.8,100.1 384.0,90.0" style="fill:none;stroke:var(--chart-2);stroke-width:2;stroke-dasharray:5 3;"/><circle cx="58.0" cy="146.0" r="3" style="fill:var(--chart-2);"/><circle cx="64.5" cy="93.4" r="3" style="fill:var(--chart-2);"/><circle cx="71.0" cy="72.1" r="3" style="fill:var(--chart-2);"/><circle cx="90.6" cy="67.6" r="3" style="fill:var(--chart-2);"/><circle cx="123.2" cy="81.0" r="3" style="fill:var(--chart-2);"/><circle cx="188.4" cy="83.3" r="3" style="fill:var(--chart-2);"/><circle cx="253.6" cy="87.8" r="3" style="fill:var(--chart-2);"/><circle cx="318.8" cy="100.1" r="3" style="fill:var(--chart-2);"/><circle cx="384.0" cy="90.0" r="3" style="fill:var(--chart-2);"/><text x="384.0" y="50.9" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--chart-1);font-weight:600;">b = 0</text><text x="384.0" y="118.0" text-anchor="end" style="font-family:var(--sans);font-size:12px;fill:var(--chart-2);font-weight:600;">b = w, learned</text></svg>
+          <figcaption>Fig.&nbsp;3 · p across 100 runs of each method, at the episode counts <code>learn_baseline.py</code> prints. Bands span the 10th to 90th percentiles, lines are medians, and the dotted line is the best p. The lower panel plots each band's width.</figcaption>
+        </figure>
+        <p>Both methods make the same update on average at every θ, so their medians stay within 0.01 of each other at every printed count. The runs with the baseline sit closer together. From episode 1,000 on, the band between the 10th and 90th percentiles is about a third narrower (Fig.&nbsp;3, lower panel), and at episode 5,000 it spans 0.562 to 0.612, against 0.554 to 0.630 without a baseline.</p>
+        <p>Sutton and Barto's Figure 13.2 shows REINFORCE with this baseline learning much faster than without one, but at a policy step size 16 times larger, 2<sup>−9</sup> against 2<sup>−13</sup>.<sup class="nb-cite"><a href="#s1" data-nb-locator="Figure 13.2, legend and caption, printed p. 330 (PDF p. 352)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=352">1</a></sup> Here, at one step size, the baseline changed how far the runs spread and left the median's pace alone.</p>
+        <p>A baseline can still change where a run ends. Williams reports that with b = 0 and rewards that are always positive, a unit choosing between two outputs can converge to the worse one.<sup class="nb-cite"><a href="#s2" data-nb-locator="§8.3, p. 245" data-nb-url="https://link.springer.com/content/pdf/10.1007/BF00992696.pdf#page=17">2</a></sup> Chung, Thomas, Machado and Le Roux show two baselines with equal variance sending natural policy gradient, a variant the course hasn't taught, to different policies.<sup class="nb-cite"><a href="#s5" data-nb-locator="§2.1 and Fig. 1, p. 3 (arXiv v3)" data-nb-url="https://arxiv.org/pdf/2008.13773v3#page=3">5</a></sup> In these runs, the baseline's effect stayed in the spread.</p>
+        <aside class="nb-note">
+          <span class="nb-note-label">Problems</span>
+          <p>1. In cell 2 at p = 0.5, right reaches the goal and left moves back to cell 1. With each return replaced by its average, as in Fig.&nbsp;1, which constant b makes the θ<sub>R</sub> terms after right and after left equal? What are they with b = −12?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>The return averages −1 after right and −1 + v<sub>1</sub> = −11 after left, so the terms are 0.5(−1 − b) and −0.5(−11 − b). They are equal at b = −6, the cell's <a href="../reinforcement-learning/environments-and-the-rl-problem.html#value">state value</a> v<sub>2</sub>, and both are then +2.5. With b = −12 they are +5.5 and −0.5, still +2.5 on average. A constant can sit at only one cell's value. Sutton and Barto make the same point when they write that in an MDP the baseline should vary with the state.<sup class="nb-cite"><a href="#s1" data-nb-locator="§13.4, printed p. 329 (PDF p. 351)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=351">1</a></sup></p>
+          </details>
+          <p>2. An implementation plays N episodes at one θ and subtracts their average return, (G<sub>0</sub><sup>(1)</sup> + ⋯ + G<sub>0</sub><sup>(N)</sup>)/N, from every return in all of them. What does one episode's estimate average to, and how would you repair it?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>The average includes the episode's own G<sub>0</sub> with weight 1/N. The other N − 1 returns come from other episodes, which this episode's actions can't affect, so they act as a baseline. Subtracting an episode's own return removes the whole gradient on average, as the G<sub>0</sub> rows showed, so this part removes ∇J/N and the estimate averages to (1 − 1/N)∇J. Subtracting the average of the other N − 1 returns instead makes it unbiased.</p>
+          </details>
+        </aside>
+      </section>
+
+      <section class="nb-bookend" data-nb-section="takeaway" id="takeaway">
+        <p class="nb-bookend-name">The takeaway</p>
+        <div class="nb-bookend-rule"></div>
+        <p>A baseline is a number b subtracted from each return G<sub>t</sub> in REINFORCE's estimate. When b is fixed before the action is drawn, its term is b times the average of ∇ ln π over actions, which is zero, so the expected estimate is still the gradient. The baseline may depend on the state, on earlier steps or on parameters held through the episode, but not on the action or anything after it. On the corridor, subtracting each episode's own return erased the gradient. Subtracting the average return cut one episode's standard deviation from 27.1 to 16.7, and a learned w kept 100 runs about a third closer together along the same median path.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Go deeper</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="http://incompleteideas.net/book/RLbook2020.pdf#page=351">Sutton and Barto, Reinforcement Learning: An Introduction, §13.4</a>: equation 13.10, the line under it that removes the baseline term, and the boxed algorithm that Figure 13.2 runs on this corridor.</dd>
+          <dt>02</dt>
+          <dd><a href="https://doi.org/10.1007/BF00992696">Williams, Simple Statistical Gradient-Following Algorithms for Connectionist Reinforcement Learning</a>: Lemma 1 in Appendix A, his proof that the baseline term vanishes, and §8.3 on runs whose outcome changed with the baseline.</dd>
+          <dt>03</dt>
+          <dd><a href="https://www.jmlr.org/papers/v5/greensmith04a.html">Greensmith, Bartlett and Baxter, Variance Reduction Techniques for Gradient Estimates in Reinforcement Learning</a>: §3.5 on why any baseline adds a term with zero mean, and Theorem 13 in §5.3 on the variance-minimizing baseline.</dd>
+          <dt>04</dt>
+          <dd><a href="https://arxiv.org/abs/2008.13773">Chung, Thomas, Machado and Le Roux, Beyond Variance Reduction: Understanding the True Impact of Baselines on Policy Optimization</a>: §2.1 and Fig. 1, where two baselines with equal variance send natural policy gradient to different policies.</dd>
+        </dl>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1"><a data-nb-source data-nb-kind="primary" data-nb-note="Read in the authors' free copy of the 2020 printing, http://incompleteideas.net/book/RLbook2020.pdf, which the cited-passage links open; that host's https connection fails. Locators give printed pages; in chapter 13 the PDF page is the printed page plus 22." href="https://mitpress.mit.edu/9780262039246/reinforcement-learning/">MIT Press &middot; Richard S. Sutton and Andrew G. Barto, Reinforcement Learning: An Introduction, 2nd edition, 2018 (2020 printing)</a></li>
+          <li id="s2"><a data-nb-source data-nb-kind="primary" data-nb-note="Machine Learning 8(3), 229–256, May 1992. Locators are journal pages; in the Springer PDF the page is the journal page minus 228." href="https://doi.org/10.1007/BF00992696">Machine Learning &middot; Ronald J. Williams, Simple Statistical Gradient-Following Algorithms for Connectionist Reinforcement Learning, 1992</a></li>
+          <li id="s3"><a data-nb-source data-nb-kind="primary" data-nb-note="Journal of Machine Learning Research 5 (2004), 1471–1530. Locators are journal pages; in the PDF the page is the journal page minus 1470." href="https://www.jmlr.org/papers/v5/greensmith04a.html">JMLR &middot; Evan Greensmith, Peter L. Bartlett and Jonathan Baxter, Variance Reduction Techniques for Gradient Estimates in Reinforcement Learning, 2004</a></li>
+          <li id="s4"><a data-nb-source data-nb-kind="primary" data-nb-note="Eric Graves's code for the figures in chapter 13; Sutton and Barto (printed p. 338) say the chapter's corridor results were developed with him. The repository does not say this file produced the printed Figure 13.2, but its defaults match the figure's legend." href="https://github.com/gravesec/chapter_13_figures/blob/master/figure_13_2.py">GitHub &middot; gravesec, chapter_13_figures, figure_13_2.py, code for Sutton and Barto's Figure 13.2</a></li>
+          <li id="s5"><a data-nb-source data-nb-kind="primary" data-nb-note="ICML 2021, PMLR 139, pp. 1999–2009. Read in arXiv v3 (19 February 2021); locators are its pages." href="https://arxiv.org/abs/2008.13773">arXiv &middot; Wesley Chung, Valentin Thomas, Marlos C. Machado and Nicolas Le Roux, Beyond Variance Reduction: Understanding the True Impact of Baselines on Policy Optimization, 2021</a></li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
