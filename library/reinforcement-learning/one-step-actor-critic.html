@@ -1,0 +1,917 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>A critic that overrates every cell by 50 misleads its actor only beside the door · Reinforcement Learning</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "reinforcement-learning",
+        "slug": "one-step-actor-critic",
+        "template": "lesson",
+        "title": "A critic that overrates every cell by 50 misleads its actor only beside the door",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-08",
+        "tags": [],
+        "sources": 1,
+        "words": 6062,
+        "reading_minutes": 26,
+        "dek": "Judging each move by its TD error lets one-step actor-critic update before the episode ends, at the price of an average update that is off the gradient wherever the critic misjudges one move's destination against another's.",
+        "harness": "Claude Code",
+        "model": "claude-opus-5-5"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Reinforcement Learning</div>
+        <h1 class="nb-title">A critic that overrates every cell by 50 misleads its actor only beside the door</h1>
+        <p class="nb-dekline">Judging each move by its TD error lets one-step actor-critic update before the episode ends, at the price of an average update that is off the gradient wherever the critic misjudges one move's destination against another's.</p>
+        <div class="nb-byline">
+          <span>26 min read</span><span>2026-12-08</span>
+        </div>
+      </header>
+
+      <section class="nb-bookend" data-nb-section="why" id="why">
+        <p class="nb-bookend-name">Why this matters</p>
+        <div class="nb-bookend-rule"></div>
+        <p>REINFORCE with a baseline multiplies each action's ∇ ln π by G<sub>t</sub> − v̂(S<sub>t</sub>), and G<sub>t</sub> is known only when the episode ends. In this lesson's hallway the starting policy wanders for 110 moves per episode, so REINFORCE updates once in all that time, and each G<sub>t</sub> adds up the noise of every later move. The TD error δ<sub>t</sub> = R<sub>t+1</sub> + γv̂(S<sub>t+1</sub>) − v̂(S<sub>t</sub>) can take its place, and it is ready one move later. Using it that way is one-step actor-critic, in which the value estimate is called the critic and the policy the actor. You'll be able to say, for any critic, which of its errors move the actor's average update off the gradient, and to check that prediction against sampled episodes.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Background</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="../reinforcement-learning/reinforce-and-the-policy-gradient.html">A policy's own episodes estimate the gradient of its expected return</a>: softmax preferences, ∇ ln π, and REINFORCE's estimate, whose return the TD error replaces here.</dd>
+          <dt>02</dt>
+          <dd><a href="../reinforcement-learning/baselines-for-reinforce.html">Any baseline fixed before the action leaves REINFORCE's estimate unbiased</a>: the identity Σ<sub>a</sub> ∇π(a | s) = 0, and the learned baseline that REINFORCE uses here.</dd>
+          <dt>03</dt>
+          <dd><a href="../reinforcement-learning/learning-values-from-samples.html">An agent can learn what each state is worth without knowing the rules</a>: the TD error, TD(0), and the result that TD errors add up to Monte Carlo's correction.</dd>
+          <dt>04</dt>
+          <dd><a href="../reinforcement-learning/semi-gradient-td.html">TD(0) no longer converges to the best fit once states share weights</a>: the semi-gradient TD(0) update that trains the critic.</dd>
+          <dt>05</dt>
+          <dd><a href="../reinforcement-learning/action-values-from-samples.html">Action values let an agent improve its policy from episodes alone</a>: q<sub>π</sub>(s, a), whose difference from v<sub>π</sub>(s) is what the TD error averages to when the critic is exact.</dd>
+          <dt>06</dt>
+          <dd><a href="../reinforcement-learning/environments-and-the-rl-problem.html">The value of a state is an average you can solve for</a>: the Bellman equations that give the hallway's exact values.</dd>
+        </dl>
+      </section>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>Judging one move from cell 7 before the episode ends</h2>
+        <p>The hallway has ten cells in a row, with a wall at the left end and a door at the right (Fig.&nbsp;1). The agent starts in cell 0 and moves left or right, and one move in five slips the other way. A move into the wall leaves the agent where it is. A move right from cell 9 goes through the door and ends the episode. Every move pays −1 and there is no discount, so a cell's value is minus the average number of moves still to come.</p>
+        <p>The policy is a <a href="../reinforcement-learning/reinforce-and-the-policy-gradient.html">softmax</a> over two preferences per cell. Unlike the switched corridor's agent, this agent sees its cell, so it can choose differently in each one. It starts at θ = 0, the uniform policy, whose episodes last 110 moves on average. Solving the <a href="../reinforcement-learning/environments-and-the-rl-problem.html">Bellman equations</a> gives the uniform policy's values, from −110 at the wall to −20 beside the door. The best policy moves right everywhere and is worth −16.11 from cell 0.</p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 140" role="img" aria-label="A row of ten cells, a wall at the left end and a door at the right. Each cell shows its value under the uniform policy: cell 0 -110, cell 1 -108, cell 2 -104, cell 3 -98, cell 4 -90, cell 5 -80, cell 6 -68, cell 7 -54, cell 8 -38, cell 9 -20. From cell 7, an arrow right to cell 8 is labeled 0.8, TD error +15; a dashed arrow left to cell 6 is labeled 0.2 slip, TD error minus 15." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto">
+<defs><marker id="f1-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" style="fill: var(--ink)"/></marker></defs>
+<rect x="24" y="62" width="34" height="40" style="fill: var(--chart-1); fill-opacity: 0.50; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="41.0" y="85.5" text-anchor="middle" style="font-family: var(--sans); font-size: 10px; fill: var(--ink)">&#8722;110</text>
+<rect x="58" y="62" width="34" height="40" style="fill: var(--chart-1); fill-opacity: 0.49; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="75.0" y="85.5" text-anchor="middle" style="font-family: var(--sans); font-size: 10px; fill: var(--ink)">&#8722;108</text>
+<rect x="92" y="62" width="34" height="40" style="fill: var(--chart-1); fill-opacity: 0.48; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="109.0" y="85.5" text-anchor="middle" style="font-family: var(--sans); font-size: 10px; fill: var(--ink)">&#8722;104</text>
+<rect x="126" y="62" width="34" height="40" style="fill: var(--chart-1); fill-opacity: 0.45; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="143.0" y="85.5" text-anchor="middle" style="font-family: var(--sans); font-size: 10px; fill: var(--ink)">&#8722;98</text>
+<rect x="160" y="62" width="34" height="40" style="fill: var(--chart-1); fill-opacity: 0.42; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="177.0" y="85.5" text-anchor="middle" style="font-family: var(--sans); font-size: 10px; fill: var(--ink)">&#8722;90</text>
+<rect x="194" y="62" width="34" height="40" style="fill: var(--chart-1); fill-opacity: 0.39; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="211.0" y="85.5" text-anchor="middle" style="font-family: var(--sans); font-size: 10px; fill: var(--ink)">&#8722;80</text>
+<rect x="228" y="62" width="34" height="40" style="fill: var(--chart-1); fill-opacity: 0.34; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="245.0" y="85.5" text-anchor="middle" style="font-family: var(--sans); font-size: 10px; fill: var(--ink)">&#8722;68</text>
+<rect x="262" y="62" width="34" height="40" style="fill: var(--chart-1); fill-opacity: 0.29; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="279.0" y="85.5" text-anchor="middle" style="font-family: var(--sans); font-size: 10px; fill: var(--ink)">&#8722;54</text>
+<rect x="296" y="62" width="34" height="40" style="fill: var(--chart-1); fill-opacity: 0.23; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="313.0" y="85.5" text-anchor="middle" style="font-family: var(--sans); font-size: 10px; fill: var(--ink)">&#8722;38</text>
+<rect x="330" y="62" width="34" height="40" style="fill: var(--chart-1); fill-opacity: 0.16; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="347.0" y="85.5" text-anchor="middle" style="font-family: var(--sans); font-size: 10px; fill: var(--ink)">&#8722;20</text>
+<rect x="18" y="56" width="6" height="52" style="fill: var(--ink-soft)"/>
+<text x="21.0" y="120.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">wall</text>
+<line x1="365" y1="56" x2="365" y2="66" style="stroke: var(--ink-soft); stroke-width: 2"/>
+<line x1="365" y1="98" x2="365" y2="108" style="stroke: var(--ink-soft); stroke-width: 2"/>
+<text x="376.0" y="120.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">door</text>
+<text x="41.0" y="116.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">0</text>
+<text x="75.0" y="116.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">1</text>
+<text x="109.0" y="116.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">2</text>
+<text x="143.0" y="116.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">3</text>
+<text x="177.0" y="116.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">4</text>
+<text x="211.0" y="116.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">5</text>
+<text x="245.0" y="116.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">6</text>
+<text x="279.0" y="116.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">7</text>
+<text x="313.0" y="116.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">8</text>
+<text x="347.0" y="116.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">9</text>
+<text x="41.0" y="54.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">start</text>
+<path d="M 282.0 60 Q 296.0 32 310.0 59" marker-end="url(#f1-head)" style="fill: none; stroke: var(--ink); stroke-width: 1.4"/>
+<path d="M 276.0 60 Q 262.0 32 248.0 59" marker-end="url(#f1-head)" style="fill: none; stroke: var(--ink); stroke-width: 1.4; stroke-dasharray: 3 2"/>
+<text x="305.0" y="26.0" text-anchor="start" style="font-family: var(--sans); font-size: 9.5px; fill: var(--ink)">0.8: δ = +15</text>
+<text x="253.0" y="26.0" text-anchor="end" style="font-family: var(--sans); font-size: 9.5px; fill: var(--ink)">0.2 slip: δ = &#8722;15</text>
+</svg>
+          <figcaption>Fig.&nbsp;1 · The hallway, with each cell's value under the uniform policy from <code>hallway.py</code>'s output, and the two outcomes of a move right from cell 7 with their TD errors.</figcaption>
+        </figure>
+        <details>
+          <summary><code>hallway.py</code>, complete</summary>
+          <p>It defines the environment, the softmax policy, and <code>solve</code>. From the Bellman equations, <code>solve</code> finds v<sub>π</sub>, q<sub>π</sub>, each cell's expected visits per episode and the exact gradient of J = v<sub>π</sub>(0). It runs in about a second.</p>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">hallway.py · complete</span><span>python</span></div>
+            <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.5.5"]
+# ///
+"""A slippery hallway of ten cells, with a wall at the left end and a door at
+the right end.
+
+The agent starts in cell 0, against the wall, and moves left or right. One
+move in five slips and goes the opposite way. A move into the wall leaves the
+agent where it is. A move right from cell 9 leaves through the door and ends
+the episode. Every move pays -1. The observation is the cell.
+"""
+import gymnasium as gym
+import numpy as np
+from gymnasium.wrappers import TimeLimit
+
+N, START, SLIP = 10, 0, 0.2
+LEFT, RIGHT = 0, 1
+OUT = -1  # past the door: the episode has ended
+
+
+def outcomes(cell, action):
+    """(probability, next cell, reward) for the move as aimed and as slipped."""
+    step = 1 if action == RIGHT else -1
+    result = []
+    for prob, move in ((1 - SLIP, step), (SLIP, -step)):
+        nxt = max(cell + move, 0)  # the wall stops a move left from cell 0
+        result.append((prob, nxt if nxt &lt; N else OUT, -1.0))
+    return result
+
+
+class Hallway(gym.Env):
+    def __init__(self):
+        self.observation_space = gym.spaces.Discrete(N)
+        self.action_space = gym.spaces.Discrete(2)
+
+    def reset(self, *, seed=None, options=None):
+        super().reset(seed=seed)
+        self.cell = START
+        return self.cell, {}
+
+    def step(self, action):
+        aimed, slipped = outcomes(self.cell, action)
+        _, nxt, reward = slipped if self.np_random.random() &lt; SLIP else aimed
+        self.cell = nxt
+        return max(nxt, 0), reward, nxt == OUT, False, {}  # after the door, nothing reads the cell
+
+
+def make(cap=1000):
+    """The hallway with a time limit, for a policy that rarely moves right."""
+    return TimeLimit(Hallway(), max_episode_steps=cap)
+
+
+def policy(theta):
+    """Softmax over the last axis of the preferences theta[cell, action]."""
+    e = np.exp(theta - theta.max(axis=-1, keepdims=True))
+    return e / e.sum(axis=-1, keepdims=True)
+
+
+def lookahead(values):
+    """q[cell, action]: the average of R + values[S'] after the action,
+    counting 0 past the door."""
+    return np.array([[sum(p * (r + (values[nxt] if nxt != OUT else 0.0))
+                          for p, nxt, r in outcomes(cell, a))
+                      for a in (LEFT, RIGHT)] for cell in range(N)])
+
+
+def solve(theta):
+    """Exact v_pi and q_pi, the expected visits eta to each cell in an
+    episode, and the gradient of J = v_pi(START) with respect to theta."""
+    pi = policy(theta)
+    P, r = np.zeros((N, N)), np.zeros(N)  # the move under pi from each cell
+    for cell in range(N):
+        for a in (LEFT, RIGHT):
+            for p, nxt, reward in outcomes(cell, a):
+                r[cell] += pi[cell, a] * p * reward
+                if nxt != OUT:
+                    P[cell, nxt] += pi[cell, a] * p
+    v = np.linalg.solve(np.eye(N) - P, r)
+    q = lookahead(v)
+    eta = np.linalg.solve((np.eye(N) - P).T, np.eye(N)[START])
+    grad = eta[:, None] * pi * (q - v[:, None])  # eta(s) pi(a|s) (q(s,a) - v(s))
+    return v, q, eta, grad
+
+
+def best_values():
+    """v_* by value iteration."""
+    v = np.zeros(N)
+    for _ in range(1000):
+        v = lookahead(v).max(axis=1)
+    return v
+
+
+if __name__ == "__main__":
+    from gymnasium.utils.env_checker import check_env
+    check_env(Hallway(), skip_render_check=True)  # raises if a check fails
+    print("check_env: passed")
+    v, _, eta, _ = solve(np.zeros((N, 2)))
+    best = best_values()
+    arrows = "".join("LR"[a] for a in lookahead(best).argmax(axis=1))
+    print("under the uniform policy")
+    print(f"{'cell':&gt;8}" + "".join(f"{c:7d}" for c in range(N)))
+    print(f"{'v_pi':&gt;8}" + "".join(f"{x:7.1f}" for x in v))
+    print(f"{'visits':&gt;8}" + "".join(f"{x:7.1f}" for x in eta))
+    print(f"uniform policy: J = {v[START]:.2f}, {eta.sum():.1f} moves per episode")
+    print(f"best policy: {arrows} in cells 0-9, J = {best[START]:.2f}")</code></pre>
+          </figure>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">output of uv run hallway.py</span><span>text</span></div>
+            <pre><code data-language="text">check_env: passed
+under the uniform policy
+    cell      0      1      2      3      4      5      6      7      8      9
+    v_pi -110.0 -108.0 -104.0  -98.0  -90.0  -80.0  -68.0  -54.0  -38.0  -20.0
+  visits   20.0   18.0   16.0   14.0   12.0   10.0    8.0    6.0    4.0    2.0
+uniform policy: J = -110.00, 110.0 moves per episode
+best policy: RRRRRRRRRR in cells 0-9, J = -16.11</code></pre>
+          </figure>
+        </details>
+        <p>Suppose the agent is in cell 7 at step t, its value estimate v̂ already holds these values, and it moves right. REINFORCE with a baseline judges the move by G<sub>t</sub> − v̂(7). G<sub>t</sub> sums every reward until the door, so REINFORCE waits 54 moves on average to judge the move, and G<sub>t</sub> carries every slip and choice along the way.</p>
+        <p>One move is enough for a rougher judgment. With probability 0.8 the agent lands in cell 8, where v̂(8) = −38 already estimates the rest of the return. The reward plus that estimate, −39, stands in for G<sub>t</sub>, and it beats v̂(7) = −54 by 15.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} \delta_t &amp;= R_{t+1} + \hat v(S_{t+1}) - \hat v(S_t) \\ &amp;= -1 + (-38) - (-54) = +15 \end{aligned}</div>
+          <figcaption>The TD error of the move from cell 7 to cell 8, with no discount.</figcaption>
+        </figure>
+        <p>If the move slips into cell 6, the TD error is −1 − 68 + 54 = −15. This is the TD error that <a href="../reinforcement-learning/learning-values-from-samples.html">TD(0)</a> learns from, used here to judge an action. It is known one move after the action, so the agent can change its policy in cell 7 before it moves again.</p>
+        <p>Averaged over the slip, the TD error is 0.8 × 15 + 0.2 × (−15) = +9 after right and −9 after left. These are q<sub>π</sub>(7, a) − v<sub>π</sub>(7), cell 7's <a href="../reinforcement-learning/action-values-from-samples.html">action values</a> minus its value, which is also what G<sub>t</sub> − v<sub>π</sub>(7) averages to. So with exact values the TD error has the same average as REINFORCE's judgment. Its noise comes from one move: from cell 7 it is always +15 or −15.</p>
+      </section>
+
+      <section data-nb-section="actor-critic" id="actor-critic">
+        <h2>One-step actor-critic updates the policy after every move</h2>
+        <p>Sutton and Barto's one-step actor-critic makes this judgment the rule.<sup class="nb-cite"><a href="#s1" data-nb-locator="§13.5, printed p. 331 (PDF p. 353)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=353">1</a></sup> It learns a value estimate v̂(s, w) alongside the policy, and after every move it computes the TD error and uses it twice.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} \delta &amp;\leftarrow R + \gamma\, \hat v(S', w) - \hat v(S, w) \\ w &amp;\leftarrow w + \htmlClass{nb-mc1}{\alpha^w\, \delta\, \nabla \hat v(S, w)} \\ \theta &amp;\leftarrow \theta + \htmlClass{nb-mc2}{\alpha^\theta\, I\, \delta\, \nabla \ln \pi(A \mid S, \theta)} \\ I &amp;\leftarrow \gamma I \end{aligned}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">\alpha^w \delta \nabla \hat v(S, w)</span><span>the critic's update, semi-gradient TD(0)</span></li>
+            <li><span class="nb-math-term nb-mc2">\alpha^\theta I \delta \nabla \ln \pi(A \mid S, \theta)</span><span>the actor's update, REINFORCE's with δ in place of G<sub>t</sub> − v̂(S<sub>t</sub>)</span></li>
+          </ul>
+          <figcaption>One-step actor-critic's updates after each move, in the order of Sutton and Barto's boxed algorithm. v̂(S′, w) counts as 0 past the door, and I resets to 1 when an episode starts.<sup class="nb-cite"><a href="#s1" data-nb-locator="§13.5, boxed algorithm, printed p. 332 (PDF p. 354)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=354">1</a></sup></figcaption>
+        </figure>
+        <p>A value estimate used this way is called a critic,<sup class="nb-cite"><a href="#s1" data-nb-locator="§13.5, printed p. 331 (PDF p. 353)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=353">1</a></sup> and the policy it judges is the actor. The critic updates first, by <a href="../reinforcement-learning/semi-gradient-td.html">semi-gradient TD(0)</a>, which with a table is plain TD(0). The actor then uses the same δ. The factor I is γ<sup>t</sup> at step t, the discount weight in <a href="../reinforcement-learning/reinforce-and-the-policy-gradient.html">REINFORCE's discounted estimate</a>, and with the hallway's γ = 1 it stays 1.</p>
+        <p><code>actor_critic.py</code> follows the box with one table for θ and one for w. The same file holds REINFORCE with a learned baseline from <a href="../reinforcement-learning/baselines-for-reinforce.html">the baselines lesson</a>, with one w per cell, which updates only when an episode ends. The flag <code>wait=True</code> makes actor-critic hold its actor's updates until the episode ends too, for a test in the last section.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">actor_critic.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.5.5"]
+# ///
+"""One-step actor-critic, and REINFORCE with a learned baseline, for the
+hallway. Both keep a table of preferences theta[cell, action] and a table of
+values w[cell], start both at 0, and yield theta and w after every move.
+"""
+import numpy as np
+
+from hallway import N, RIGHT, policy
+
+
+def actor_critic(env, alpha_theta, alpha_w, seed, gamma=1.0, wait=False):
+    """Sutton and Barto's one-step actor-critic, in their box's order.
+    wait=True holds the actor's updates until the episode ends."""
+    theta, w = np.zeros((N, 2)), np.zeros(N)
+    rng = np.random.default_rng(seed)
+    cell, _ = env.reset(seed=int(rng.integers(2**31)))  # slips get their own stream
+    while True:
+        I, held, done = 1.0, np.zeros((N, 2)), False
+        while not done:
+            pi = policy(theta[cell])
+            a = int(rng.random() &lt; pi[RIGHT])
+            nxt, reward, terminated, truncated, _ = env.step(a)
+            delta = reward + (0.0 if terminated else gamma * w[nxt]) - w[cell]
+            w[cell] += alpha_w * delta  # the critic first
+            update = alpha_theta * I * delta * (np.eye(2)[a] - pi)  # grad ln pi
+            if wait:
+                held[cell] += update
+            else:
+                theta[cell] += update
+            I *= gamma
+            cell, done = nxt, terminated or truncated
+            if done:
+                theta += held
+                cell, _ = env.reset()
+            yield theta, w
+
+
+def reinforce_baseline(env, alpha_theta, alpha_w, seed):
+    """REINFORCE with a learned baseline, as in the baselines lesson, with one
+    w per cell. After each episode, theta moves along the episode's estimate,
+    the sum of (G_t - w[S_t]) grad ln pi(A_t | S_t), all at the theta and w
+    the episode started with. Then each w[S_t] moves toward its G_t."""
+    theta, w = np.zeros((N, 2)), np.zeros(N)
+    rng = np.random.default_rng(seed)
+    cell, _ = env.reset(seed=int(rng.integers(2**31)))  # slips get their own stream
+    while True:
+        cells, grads, rewards, done = [], [], [], False
+        while not done:
+            pi = policy(theta[cell])
+            a = int(rng.random() &lt; pi[RIGHT])
+            nxt, reward, terminated, truncated, _ = env.step(a)
+            cells.append(cell)
+            grads.append(np.eye(2)[a] - pi)  # grad ln pi(A_t | S_t)
+            rewards.append(reward)
+            cell, done = nxt, terminated or truncated
+            if done:
+                G = np.cumsum(rewards[::-1])[::-1]  # undiscounted returns
+                for c, grad, G_t in zip(cells, grads, G):
+                    theta[c] += alpha_theta * (G_t - w[c]) * grad
+                for c, G_t in zip(cells, G):
+                    w[c] += alpha_w * (G_t - w[c])
+                cell, _ = env.reset()
+            yield theta, w</code></pre>
+        </figure>
+      </section>
+
+      <section data-nb-section="bias" id="bias">
+        <h2>The actor follows the critic's values of the next cells</h2>
+        <p>With exact values, the TD error in cell 7 averaged to q<sub>π</sub> − v<sub>π</sub>. To see what a wrong critic does, write its error as e(s) = v̂(s) − v<sub>π</sub>(s), which is 0 past the door. Then average δ<sub>t</sub> over the next cell, holding the cell S<sub>t</sub> = s and the action A<sub>t</sub> = a fixed.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} &amp;\mathbb{E}[\delta_t \mid S_t = s, A_t = a] \\ &amp;\quad = \mathbb{E}\bigl[R_{t+1} + \gamma \hat v(S_{t+1}) \bigm| s, a\bigr] - \hat v(s) \\ &amp;\quad = q_\pi(s, a) - v_\pi(s) + \gamma\, \htmlClass{nb-mc1}{\bar e(s, a)} - e(s) \end{aligned}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">\bar e(s, a)</span><span>Σ<sub>s′</sub> p(s′ | s, a) e(s′), the critic's average error in the cell that action a leads to</span></li>
+          </ul>
+          <figcaption>The last line writes v̂ as v<sub>π</sub> + e and uses q<sub>π</sub>(s, a) = 𝔼[R<sub>t+1</sub> + γv<sub>π</sub>(S<sub>t+1</sub>) | s, a].</figcaption>
+        </figure>
+        <p>The actor multiplies δ<sub>t</sub> by ∇ ln π(A<sub>t</sub> | S<sub>t</sub>). Averaging over the action turns π(a | s)∇ ln π(a | s) into ∇π(a | s).</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} &amp;\sum_a \pi(a \mid s)\, \nabla \ln \pi(a \mid s)\, \mathbb{E}[\delta_t \mid s, a] \\ &amp;\quad = \sum_a \nabla \pi(a \mid s)\, q_\pi(s, a) \\ &amp;\qquad + \gamma \sum_a \nabla \pi(a \mid s)\, \bar e(s, a) \end{aligned}</div>
+          <figcaption>v<sub>π</sub>(s) and e(s) don't depend on a, so they drop out by the identity Σ<sub>a</sub> ∇π(a | s) = 0.</figcaption>
+        </figure>
+        <p>So the critic's error in the current cell acts as a <a href="../reinforcement-learning/baselines-for-reinforce.html">baseline</a>, whatever its size. An episode adds this up over its steps, with step t weighted by γ<sup>t</sup> through I. Cell s then counts η(s) = Σ<sub>t</sub> γ<sup>t</sup> Pr(S<sub>t</sub> = s) times, its expected number of visits when γ = 1. REINFORCE's estimate shows what the first sum is. Given S<sub>t</sub> = s and A<sub>t</sub> = a, its G<sub>t</sub> − v̂(S<sub>t</sub>) averages to q<sub>π</sub>(s, a) − v̂(s), so the same steps turn it into the first sum and nothing else. That estimate <a href="../reinforcement-learning/reinforce-and-the-policy-gradient.html">averages to ∇J</a>, the gradient of J(θ) = v<sub>π</sub>(0), so the first sum is ∇J.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} &amp;\mathbb{E}\Bigl[\sum_t \gamma^t \delta_t \nabla \ln \pi(A_t \mid S_t)\Bigr] \\ &amp;\quad = \nabla J(\theta) \\ &amp;\qquad + \htmlClass{nb-mc1}{\gamma \sum_s \eta(s) \sum_a \nabla \pi(a \mid s)\, \bar e(s, a)} \end{aligned}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">\gamma \sum_s \eta(s) \sum_a \nabla \pi(a \mid s)\, \bar e(s, a)</span><span>the bias, built from the critic's errors in the cells the moves lead to</span></li>
+          </ul>
+          <figcaption>The average of one episode's actor updates, before the step size, with θ and w held fixed.</figcaption>
+        </figure>
+        <p>The second term is the bias. In G<sub>t</sub> − v̂(S<sub>t</sub>) the value estimate entered only at the current cell, where it drops out. In δ<sub>t</sub> it also enters at the next cell. The bias vanishes when the critic is exact. It also vanishes in any cell where ē(s, a) is the same for every action, since a constant times Σ<sub>a</sub> ∇π(a | s) is 0. A critic wrong by the same c in every cell therefore misleads the actor only where a move can end the episode, because e is 0 past the door. In the hallway that is cell 9.</p>
+        <p>Cell by cell, the gradient and the bias add up to η(s) Σ<sub>a</sub> ∇π(a | s) q̂(s, a), with q̂ = q<sub>π</sub> + γē. With a table of preferences, only cell s's two preferences move. The derivative of π(R | s) with respect to the right one is π(R | s)π(L | s), and that of π(L | s) is its negative, which leaves the component below.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\eta(s)\, \pi(R \mid s)\, \pi(L \mid s)\, \bigl[\htmlClass{nb-mc1}{\hat q(s, R)} - \htmlClass{nb-mc1}{\hat q(s, L)}\bigr]</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">\hat q(s, a)</span><span>𝔼[R<sub>t+1</sub> + γv̂(S<sub>t+1</sub>) | s, a], the action value read through the critic</span></li>
+          </ul>
+          <figcaption>Actor-critic's average update for cell s's right preference. With q<sub>π</sub> in place of q̂ it is the gradient's component.</figcaption>
+        </figure>
+        <p>The actor compares the two moves by the critic's values of where each leads. In the hallway every move pays −1, and a slip sends the agent where the other move aims, so with γ = 1 the comparison reduces to the critic's values of neighboring cells.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} s = 0:&amp;\quad 0.6\,[\hat v(1) - \hat v(0)] \\ s = 1, \dots, 8:&amp;\quad 0.6\,[\hat v(s + 1) - \hat v(s - 1)] \\ s = 9:&amp;\quad {-0.6}\, \hat v(8) \end{aligned}</div>
+          <figcaption>q̂(s, R) − q̂(s, L) in each cell of the hallway. In cell 0 the wall puts cell 0 itself on the left. In cell 9, right leaves through the door with probability 0.8 and left with 0.2, and v̂ counts as 0 past the door.</figcaption>
+        </figure>
+        <p>The actor moves right wherever this difference is positive, however wrong the values in it are. The derivation used the critic's error and never how the critic was learned, which is Sutton and Barto's point too.</p>
+        <figure class="nb-quote-card">
+          <span class="nb-quote-mark" aria-hidden="true">“</span>
+          <blockquote>
+            <p>Note that the bias in the gradient estimate is not due to bootstrapping as such; the actor would be biased even if the critic was learned by a Monte Carlo method.</p>
+          </blockquote>
+          <figcaption>Sutton and Barto · <a href="http://incompleteideas.net/book/RLbook2020.pdf#page=353">Reinforcement Learning: An Introduction</a>, §13.5, 2020 printing<sup class="nb-cite"><a href="#s1" data-nb-locator="§13.5, printed p. 331 (PDF p. 353)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=353">1</a></sup></figcaption>
+        </figure>
+        <p>Between δ<sub>t</sub> and G<sub>t</sub> − v̂(S<sub>t</sub>) sit the <a href="../reinforcement-learning/n-step-returns.html">n-step returns</a>, which read the critic n moves later. With n = 1 the return gives δ<sub>t</sub> and its bias. When the n moves reach the door, the critic enters only at S<sub>t</sub>, as in REINFORCE, and the bias is gone. Sutton and Barto note that n-step returns let a method choose how much of this bias to take on.<sup class="nb-cite"><a href="#s1" data-nb-locator="§13.5, printed p. 331 (PDF p. 353)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=353">1</a></sup></p>
+      </section>
+
+      <section data-nb-section="three-critics" id="three-critics">
+        <h2>Three critics judged on the same 100,000 episodes</h2>
+        <p><code>check_bias.py</code> checks the derivation at the uniform policy. It plays 100,000 episodes with θ and w held fixed. For each of three value estimates it sums every episode's updates twice, once with the estimate as REINFORCE's baseline and once as actor-critic's critic. The estimates are v<sub>π</sub>, v<sub>π</sub> + 50 in every cell, and 0 in every cell, which is where Sutton and Barto's box suggests the critic start.<sup class="nb-cite"><a href="#s1" data-nb-locator="§13.5, boxed algorithm, printed p. 332 (PDF p. 354)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=354">1</a></sup> Its printed output also gives each average's standard error and, for each cell, the prediction from the component formula with the exact η and π.</p>
+        <details>
+          <summary><code>check_bias.py</code>, complete</summary>
+          <p>It imports <code>hallway.py</code> and takes under half a minute. A seed on the command line replaces seed 0.</p>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">check_bias.py · complete</span><span>python</span></div>
+            <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.5.5"]
+# ///
+"""Hold the uniform policy fixed and score the same episodes two ways with
+each of three value estimates v: as REINFORCE's baseline, the sum of
+(G_t - v(S_t)) grad ln pi(A_t | S_t), and as actor-critic's critic, the sum
+of delta_t grad ln pi(A_t | S_t). Nothing is updated, and with gamma = 1,
+I stays 1. Every column is a cell's component for theta[cell, right]. The
+spread is the root of the ten components' summed variances: how far one
+episode's estimate typically lands from the average.
+"""
+import sys
+
+import numpy as np
+
+from hallway import N, RIGHT, START, lookahead, make, solve
+
+EPISODES = 100_000
+
+
+def predicted(v_hat, eta, pi_right):
+    """The derivation's average for actor-critic: the gradient's formula
+    with q_pi replaced by lookahead(v_hat)."""
+    q_hat = lookahead(v_hat)
+    return eta * pi_right * (1 - pi_right) * (q_hat[:, 1] - q_hat[:, 0])
+
+
+def main(seed=0):
+    env, rng = make(), np.random.default_rng(seed)
+    theta = np.zeros((N, 2))  # the uniform policy
+    v, _, eta, grad = solve(theta)
+    estimates = {"v_pi, exact": v, "v_pi + 50": v + 50, "zero": np.zeros(N)}
+    rf = {name: np.zeros((EPISODES, N)) for name in estimates}
+    ac = {name: np.zeros((EPISODES, N)) for name in estimates}
+    env.reset(seed=int(rng.integers(2**31)))  # slips get their own stream
+    for i in range(EPISODES):
+        cell, _ = env.reset()
+        cells, nexts, ends, rewards, grads = [], [], [], [], []
+        done = False
+        while not done:
+            a = int(rng.random() &lt; 0.5)
+            nxt, reward, terminated, truncated, _ = env.step(a)
+            cells.append(cell)
+            nexts.append(nxt)
+            ends.append(terminated)
+            rewards.append(reward)
+            grads.append(0.5 if a == RIGHT else -0.5)  # right's part of grad ln pi
+            cell, done = nxt, terminated or truncated
+        G = np.cumsum(rewards[::-1])[::-1]
+        for name, v_hat in estimates.items():
+            after = np.where(ends, 0.0, v_hat[nexts])  # v_hat(S'), 0 past the door
+            delta = np.array(rewards) + after - v_hat[cells]
+            np.add.at(rf[name][i], cells, (G - v_hat[cells]) * grads)
+            np.add.at(ac[name][i], cells, delta * grads)
+    print(f"{EPISODES:,} episodes of the uniform policy from cell {START}.")
+    for name, v_hat in estimates.items():
+        pred = predicted(v_hat, eta, 0.5)
+        print(f"\nvalue estimate: {name}")
+        print(f"{'cell':&gt;4} {'gradient':&gt;8} {'predicted':&gt;9} {'REINFORCE':&gt;9}"
+              f" {'s.e.':&gt;5} {'actor-critic':&gt;12} {'s.e.':&gt;5}")
+        for c in range(N):
+            print(f"{c:4d} {grad[c, 1]:8.2f} {pred[c]:9.2f}" + "".join(
+                f" {est[:, c].mean():{width}.2f} {est[:, c].std() / EPISODES**0.5:5.2f}"
+                for est, width in ((rf[name], 9), (ac[name], 12))))
+        print(f"spread of one episode's estimate: REINFORCE"
+              f" {np.sqrt(rf[name].var(axis=0).sum()):.0f},"
+              f" actor-critic {np.sqrt(ac[name].var(axis=0).sum()):.0f}")
+
+
+if __name__ == "__main__":
+    main(*map(int, sys.argv[1:]))</code></pre>
+          </figure>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">output of uv run check_bias.py</span><span>text</span></div>
+            <pre><code data-language="text">100,000 episodes of the uniform policy from cell 0.
+
+value estimate: v_pi, exact
+cell gradient predicted REINFORCE  s.e. actor-critic  s.e.
+   0     6.00      6.00      4.81  0.63         6.01  0.02
+   1    16.20     16.20     15.61  0.58        16.23  0.05
+   2    24.00     24.00     24.05  0.57        24.01  0.08
+   3    29.40     29.40     29.83  0.54        29.43  0.10
+   4    32.40     32.40     32.32  0.49        32.45  0.11
+   5    33.00     33.00     31.93  0.44        33.16  0.11
+   6    31.20     31.20     30.85  0.39        31.33  0.10
+   7    27.00     27.00     26.70  0.32        27.02  0.09
+   8    20.40     20.40     20.56  0.24        20.42  0.07
+   9    11.40     11.40     11.13  0.15        11.35  0.04
+spread of one episode's estimate: REINFORCE 461, actor-critic 82
+
+value estimate: v_pi + 50
+cell gradient predicted REINFORCE  s.e. actor-critic  s.e.
+   0     6.00      6.00      4.51  0.73         6.01  0.02
+   1    16.20     16.20     15.83  0.67        16.23  0.05
+   2    24.00     24.00     23.47  0.65        24.01  0.08
+   3    29.40     29.40     30.02  0.63        29.43  0.10
+   4    32.40     32.40     32.34  0.58        32.45  0.11
+   5    33.00     33.00     32.09  0.53        33.16  0.11
+   6    31.20     31.20     31.03  0.47        31.33  0.10
+   7    27.00     27.00     26.89  0.39        27.02  0.09
+   8    20.40     20.40     20.73  0.31        20.42  0.07
+   9    11.40     -3.60     11.12  0.20        -3.59  0.05
+spread of one episode's estimate: REINFORCE 542, actor-critic 82
+
+value estimate: zero
+cell gradient predicted REINFORCE  s.e. actor-critic  s.e.
+   0     6.00      0.00      4.16  1.01        -0.01  0.01
+   1    16.20      0.00     16.08  0.93         0.00  0.01
+   2    24.00      0.00     22.85  0.87        -0.01  0.01
+   3    29.40      0.00     30.21  0.81         0.00  0.01
+   4    32.40      0.00     32.36  0.73         0.00  0.01
+   5    33.00      0.00     32.19  0.62         0.00  0.00
+   6    31.20      0.00     31.10  0.52         0.00  0.00
+   7    27.00      0.00     26.90  0.40         0.00  0.00
+   8    20.40      0.00     20.69  0.28         0.00  0.00
+   9    11.40      0.00     11.12  0.16        -0.00  0.00
+spread of one episode's estimate: REINFORCE 690, actor-critic 5</code></pre>
+          </figure>
+        </details>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 386" role="img" aria-label="Three panels, one per value estimate, each with ten cells. Bars give the exact gradient for moving right: 6.0, 16.2, 24.0, 29.4, 32.4, 33.0, 31.2, 27.0, 20.4, 11.4. With the exact v_pi, the actor-critic and REINFORCE averages sit on every bar. With v_pi plus 50, REINFORCE still sits on every bar and actor-critic sits on bars 0 to 8, but in cell 9 actor-critic averages minus 3.59. With 0 in every cell, REINFORCE sits on every bar and actor-critic averages 0 in every cell." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto">
+<rect x="52" y="8" width="12" height="9" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<text x="68.0" y="16.0" text-anchor="start" style="font-family: var(--sans); font-size: 9px; fill: var(--ink)">gradient</text>
+<circle cx="142" cy="12.5" r="3.2" style="fill: var(--chart-1)"/>
+<text x="149.0" y="16.0" text-anchor="start" style="font-family: var(--sans); font-size: 9px; fill: var(--ink)">actor-critic average</text>
+<circle cx="262" cy="12.5" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<text x="271.0" y="16.0" text-anchor="start" style="font-family: var(--sans); font-size: 9px; fill: var(--ink)">REINFORCE average</text>
+<text x="52.0" y="38.0" text-anchor="start" style="font-family: var(--sans); font-size: 10px; fill: var(--ink); font-weight: 600">value estimate v<tspan style="baseline-shift: sub; font-size: 7px">π</tspan>, exact</text>
+<line x1="52" x2="392" y1="109.7" y2="109.7" style="stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="47.0" y="112.7" text-anchor="end" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">0</text>
+<line x1="52" x2="392" y1="82.3" y2="82.3" style="stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="47.0" y="85.3" text-anchor="end" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">15</text>
+<line x1="52" x2="392" y1="55.0" y2="55.0" style="stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="47.0" y="58.0" text-anchor="end" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">30</text>
+<rect x="61.0" y="98.8" width="16" height="11.0" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="69.0" cy="101.0" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="69.0" cy="98.8" r="3.2" style="fill: var(--chart-1)"/>
+<rect x="95.0" y="80.2" width="16" height="29.6" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="103.0" cy="81.2" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="103.0" cy="80.1" r="3.2" style="fill: var(--chart-1)"/>
+<rect x="129.0" y="65.9" width="16" height="43.8" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="137.0" cy="65.8" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="137.0" cy="65.9" r="3.2" style="fill: var(--chart-1)"/>
+<rect x="163.0" y="56.1" width="16" height="53.7" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="171.0" cy="55.3" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="171.0" cy="56.0" r="3.2" style="fill: var(--chart-1)"/>
+<rect x="197.0" y="50.6" width="16" height="59.2" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="205.0" cy="50.7" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="205.0" cy="50.5" r="3.2" style="fill: var(--chart-1)"/>
+<rect x="231.0" y="49.5" width="16" height="60.3" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="239.0" cy="51.4" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="239.0" cy="49.2" r="3.2" style="fill: var(--chart-1)"/>
+<rect x="265.0" y="52.8" width="16" height="57.0" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="273.0" cy="53.4" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="273.0" cy="52.5" r="3.2" style="fill: var(--chart-1)"/>
+<rect x="299.0" y="60.4" width="16" height="49.3" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="307.0" cy="61.0" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="307.0" cy="60.4" r="3.2" style="fill: var(--chart-1)"/>
+<rect x="333.0" y="72.5" width="16" height="37.3" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="341.0" cy="72.2" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="341.0" cy="72.5" r="3.2" style="fill: var(--chart-1)"/>
+<rect x="367.0" y="88.9" width="16" height="20.8" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="375.0" cy="89.4" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="375.0" cy="89.0" r="3.2" style="fill: var(--chart-1)"/>
+<text x="52.0" y="150.0" text-anchor="start" style="font-family: var(--sans); font-size: 10px; fill: var(--ink); font-weight: 600">v<tspan style="baseline-shift: sub; font-size: 7px">π</tspan> + 50 in every cell</text>
+<line x1="52" x2="392" y1="221.7" y2="221.7" style="stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="47.0" y="224.7" text-anchor="end" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">0</text>
+<line x1="52" x2="392" y1="194.3" y2="194.3" style="stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="47.0" y="197.3" text-anchor="end" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">15</text>
+<line x1="52" x2="392" y1="167.0" y2="167.0" style="stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="47.0" y="170.0" text-anchor="end" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">30</text>
+<rect x="61.0" y="210.8" width="16" height="11.0" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="69.0" cy="213.5" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="69.0" cy="210.8" r="3.2" style="fill: var(--chart-1)"/>
+<rect x="95.0" y="192.2" width="16" height="29.6" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="103.0" cy="192.8" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="103.0" cy="192.1" r="3.2" style="fill: var(--chart-1)"/>
+<rect x="129.0" y="177.9" width="16" height="43.8" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="137.0" cy="178.9" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="137.0" cy="177.9" r="3.2" style="fill: var(--chart-1)"/>
+<rect x="163.0" y="168.1" width="16" height="53.7" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="171.0" cy="166.9" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="171.0" cy="168.0" r="3.2" style="fill: var(--chart-1)"/>
+<rect x="197.0" y="162.6" width="16" height="59.2" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="205.0" cy="162.7" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="205.0" cy="162.5" r="3.2" style="fill: var(--chart-1)"/>
+<rect x="231.0" y="161.5" width="16" height="60.3" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="239.0" cy="163.1" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="239.0" cy="161.2" r="3.2" style="fill: var(--chart-1)"/>
+<rect x="265.0" y="164.8" width="16" height="57.0" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="273.0" cy="165.1" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="273.0" cy="164.5" r="3.2" style="fill: var(--chart-1)"/>
+<rect x="299.0" y="172.4" width="16" height="49.3" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="307.0" cy="172.6" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="307.0" cy="172.4" r="3.2" style="fill: var(--chart-1)"/>
+<rect x="333.0" y="184.5" width="16" height="37.3" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="341.0" cy="183.9" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="341.0" cy="184.5" r="3.2" style="fill: var(--chart-1)"/>
+<rect x="367.0" y="200.9" width="16" height="20.8" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="375.0" cy="201.4" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="375.0" cy="228.3" r="3.2" style="fill: var(--chart-1)"/>
+<text x="368.0" y="231.8" text-anchor="end" style="font-family: var(--sans); font-size: 8.5px; fill: var(--chart-1); font-weight: 600">&#8722;3.59</text>
+<text x="52.0" y="262.0" text-anchor="start" style="font-family: var(--sans); font-size: 10px; fill: var(--ink); font-weight: 600">0 in every cell</text>
+<line x1="52" x2="392" y1="333.7" y2="333.7" style="stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="47.0" y="336.7" text-anchor="end" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">0</text>
+<line x1="52" x2="392" y1="306.3" y2="306.3" style="stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="47.0" y="309.3" text-anchor="end" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">15</text>
+<line x1="52" x2="392" y1="279.0" y2="279.0" style="stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="47.0" y="282.0" text-anchor="end" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">30</text>
+<rect x="61.0" y="322.8" width="16" height="11.0" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="69.0" cy="326.1" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="69.0" cy="333.8" r="3.2" style="fill: var(--chart-1)"/>
+<rect x="95.0" y="304.2" width="16" height="29.6" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="103.0" cy="304.4" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="103.0" cy="333.7" r="3.2" style="fill: var(--chart-1)"/>
+<rect x="129.0" y="289.9" width="16" height="43.8" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="137.0" cy="292.0" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="137.0" cy="333.8" r="3.2" style="fill: var(--chart-1)"/>
+<rect x="163.0" y="280.1" width="16" height="53.7" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="171.0" cy="278.6" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="171.0" cy="333.7" r="3.2" style="fill: var(--chart-1)"/>
+<rect x="197.0" y="274.6" width="16" height="59.2" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="205.0" cy="274.6" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="205.0" cy="333.7" r="3.2" style="fill: var(--chart-1)"/>
+<rect x="231.0" y="273.5" width="16" height="60.3" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="239.0" cy="275.0" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="239.0" cy="333.7" r="3.2" style="fill: var(--chart-1)"/>
+<rect x="265.0" y="276.8" width="16" height="57.0" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="273.0" cy="276.9" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="273.0" cy="333.7" r="3.2" style="fill: var(--chart-1)"/>
+<rect x="299.0" y="284.4" width="16" height="49.3" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="307.0" cy="284.6" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="307.0" cy="333.7" r="3.2" style="fill: var(--chart-1)"/>
+<rect x="333.0" y="296.5" width="16" height="37.3" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="341.0" cy="296.0" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="341.0" cy="333.7" r="3.2" style="fill: var(--chart-1)"/>
+<rect x="367.0" y="312.9" width="16" height="20.8" style="fill: var(--ink-soft); fill-opacity: 0.28"/>
+<circle cx="375.0" cy="313.4" r="5" style="fill: none; stroke: var(--chart-2); stroke-width: 1.5"/>
+<circle cx="375.0" cy="333.7" r="3.2" style="fill: var(--chart-1)"/>
+<text x="69.0" y="364.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">0</text>
+<text x="103.0" y="364.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">1</text>
+<text x="137.0" y="364.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">2</text>
+<text x="171.0" y="364.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">3</text>
+<text x="205.0" y="364.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">4</text>
+<text x="239.0" y="364.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">5</text>
+<text x="273.0" y="364.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">6</text>
+<text x="307.0" y="364.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">7</text>
+<text x="341.0" y="364.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">8</text>
+<text x="375.0" y="364.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">9</text>
+<text x="222.0" y="378.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">cell</text>
+</svg>
+          <figcaption>Fig.&nbsp;2 · Each cell's component for its right preference, averaged over 100,000 episodes of the uniform policy, with each value estimate used as REINFORCE's baseline and as actor-critic's critic. Bars are the exact gradient. Numbers from the output of <code>check_bias.py</code>.</figcaption>
+        </figure>
+        <p>With v<sub>π</sub>, all twenty averages land within two and a half standard errors of the gradient. Gaps that size are sampling noise, and on other seeds they change size and direction. The methods differ in spread. Measured as the square root of the ten components' summed variances, one episode's actor-critic estimate lands about 82 from its average and REINFORCE's about 461, more than five times as far. Each δ<sub>t</sub> depends on one move, and each G<sub>t</sub> on every move until the door.</p>
+        <p>Overrating every cell by 50 leaves actor-critic's averages in cells 0 to 8 unchanged to the last digit. In those cells the hallway's difference subtracts one overrated value from another, so the two 50s cancel. Cell 9's difference, −0.6 v̂(8), has nothing to cancel against, because the critic reads 0 past the door. The uniform policy visits cell 9 η(9) = 2 times per episode, and π(R | 9)π(L | 9) = 0.25. With v<sub>π</sub>(8) = −38 the difference is +22.8, and the component is 2 × 0.25 × 22.8 = 11.40, the gradient. With v̂(8) = −38 + 50 = 12 the difference is −7.2, and the predicted component is −3.60. The measured average is −3.59, so the actor beside the door is pushed away from it. REINFORCE's averages stay on the gradient, since it uses the estimate only at the current cell.</p>
+        <p>The zero critic gives the actor nothing to follow. Every TD error is −1 + 0 − 0 = −1, including the move through the door. Every difference in the hallway's equation is then 0, and actor-critic's average is 0 in every cell. REINFORCE with a zero baseline still averages to the gradient.</p>
+      </section>
+
+      <section data-nb-section="learning" id="learning">
+        <h2>Learning from the wall without waiting for the door</h2>
+        <p><code>learn.py</code> runs actor-critic, actor-critic with <code>wait=True</code>, and REINFORCE with a learned baseline from θ = 0 and w = 0 for 4,000 moves, 100 runs each, with run k on seed k under every method. At a few move counts the script solves for the exact J of each run's policy. Each method's actor step size is the power of 2 that gave the highest J, averaged over runs and move counts, on 100 separate tuning seeds: 2<sup>−2</sup> for actor-critic and 2<sup>−10</sup> for REINFORCE. The held version keeps actor-critic's, so waiting is its only difference. Every critic and baseline learns with α<sup>w</sup> = 0.5.</p>
+        <details>
+          <summary><code>learn.py</code>, complete</summary>
+          <p>It imports <code>hallway.py</code> and <code>actor_critic.py</code> and takes about 15 seconds.</p>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">learn.py · complete</span><span>python</span></div>
+            <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.5.5"]
+# ///
+"""Learning on the hallway from the uniform policy, 100 runs of 4000 moves
+for each of three methods: one-step actor-critic, the same with its actor's
+updates held until each episode ends, and REINFORCE with a learned baseline.
+Run k uses seed k under every method. Prints the median and the 10th
+percentile across the runs of the exact value J of the policy after a few
+numbers of moves, then what the actor-critic runs ended with in each cell.
+"""
+import numpy as np
+
+from actor_critic import actor_critic, reinforce_baseline
+from hallway import N, RIGHT, START, best_values, make, policy, solve
+
+RUNS, ALPHA_W = 100, 0.5
+SHOW = (50, 100, 150, 200, 300, 400, 600, 1000, 2000, 4000)
+METHODS = {
+    "actor-critic": lambda env, k: actor_critic(env, 2**-2, ALPHA_W, k),
+    "held to the end": lambda env, k: actor_critic(env, 2**-2, ALPHA_W, k, wait=True),
+    "REINFORCE": lambda env, k: reinforce_baseline(env, 2**-10, ALPHA_W, k),
+}
+
+
+def main():
+    J = np.empty((len(METHODS), RUNS, len(SHOW)))
+    p_right, critic = np.empty((RUNS, N)), np.empty((RUNS, N))
+    for m, learner in enumerate(METHODS.values()):
+        for k in range(RUNS):
+            for moves, (theta, w) in enumerate(learner(make(), k), start=1):
+                if moves in SHOW:
+                    J[m, k, SHOW.index(moves)] = solve(theta)[0][START]
+                if moves == SHOW[-1]:
+                    break
+            if m == 0:  # actor-critic
+                p_right[k], critic[k] = policy(theta)[:, RIGHT], w
+    start = solve(np.zeros((N, 2)))[0][START]
+    for q, label in ((50, "median"), (10, "10th percentile")):
+        print(f"{label} of J across {RUNS} runs, starting from {start:.1f}")
+        print(f"{'moves':&gt;5}" + "".join(f" {name:&gt;15}" for name in METHODS))
+        for i, moves in enumerate(SHOW):
+            print(f"{moves:5d}" + "".join(f" {np.percentile(J[m, :, i], q):15.1f}"
+                                          for m in range(len(METHODS))))
+        print()
+    print(f"actor-critic after {SHOW[-1]} moves, median over runs, and v_*")
+    print(f"{'cell':&gt;4} {'p(right)':&gt;8} {'critic w':&gt;8} {'v_*':&gt;6}")
+    for c, (p, v, best) in enumerate(zip(np.median(p_right, axis=0),
+                                         np.median(critic, axis=0), best_values())):
+        print(f"{c:4d} {p:8.2f} {v:8.1f} {best:6.1f}")
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+          </figure>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">output of uv run learn.py</span><span>text</span></div>
+            <pre><code data-language="text">median of J across 100 runs, starting from -110.0
+moves    actor-critic held to the end       REINFORCE
+   50           -80.1          -110.0          -110.0
+  100           -55.0          -110.0          -110.0
+  150           -40.2           -95.5          -110.0
+  200           -32.1           -57.1          -107.8
+  300           -21.9           -26.6          -102.8
+  400           -18.4           -18.8           -96.9
+  600           -17.1           -16.9           -85.2
+ 1000           -16.6           -16.5           -68.2
+ 2000           -16.3           -16.3           -48.2
+ 4000           -16.2           -16.2           -35.1
+
+10th percentile of J across 100 runs, starting from -110.0
+moves    actor-critic held to the end       REINFORCE
+   50          -146.6          -121.9          -111.3
+  100          -108.9          -163.3          -116.2
+  150           -85.1          -167.8          -117.4
+  200           -57.9          -175.2          -120.1
+  300           -33.8          -144.2          -122.1
+  400           -20.1           -73.8          -121.1
+  600           -17.4           -32.9          -118.4
+ 1000           -16.8           -27.7          -103.1
+ 2000           -16.4           -16.5           -70.8
+ 4000           -16.2           -16.3           -47.1
+
+actor-critic after 4000 moves, median over runs, and v_*
+cell p(right) critic w    v_*
+   0     0.99    -16.0  -16.1
+   1     1.00    -14.7  -14.9
+   2     1.00    -13.3  -13.3
+   3     1.00    -11.3  -11.7
+   4     1.00     -9.7  -10.0
+   5     1.00     -8.0   -8.3
+   6     1.00     -6.3   -6.7
+   7     1.00     -4.5   -5.0
+   8     1.00     -2.9   -3.3
+   9     1.00     -1.2   -1.7</code></pre>
+          </figure>
+        </details>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 276" role="img" aria-label="Line chart of J against moves played on a log scale from 50 to 4,000, for three methods, median and 10th percentile of 100 runs. Actor-critic's median: -80.1 at 50, -55.0 at 100, -40.2 at 150, -32.1 at 200, -21.9 at 300, -18.4 at 400, -17.1 at 600, -16.6 at 1000, -16.3 at 2000, -16.2 at 4000. Held to the end: -110.0 at 50, -110.0 at 100, -95.5 at 150, -57.1 at 200, -26.6 at 300, -18.8 at 400, -16.9 at 600, -16.5 at 1000, -16.3 at 2000, -16.2 at 4000. REINFORCE: -110.0 at 50, -110.0 at 100, -110.0 at 150, -107.8 at 200, -102.8 at 300, -96.9 at 400, -85.2 at 600, -68.2 at 1000, -48.2 at 2000, -35.1 at 4000. The best policy is worth minus 16.1." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto">
+<rect x="50" y="5" width="12" height="7" style="fill: var(--chart-1)"/>
+<text x="66.0" y="12.0" text-anchor="start" style="font-family: var(--sans); font-size: 9px; fill: var(--ink)">actor-critic</text>
+<rect x="142" y="5" width="12" height="7" style="fill: var(--chart-3)"/>
+<text x="158.0" y="12.0" text-anchor="start" style="font-family: var(--sans); font-size: 9px; fill: var(--ink)">held to the end</text>
+<rect x="252" y="5" width="12" height="7" style="fill: var(--chart-2)"/>
+<text x="268.0" y="12.0" text-anchor="start" style="font-family: var(--sans); font-size: 9px; fill: var(--ink)">REINFORCE</text>
+<line x1="50" x2="68" y1="24" y2="24" style="stroke: var(--ink); stroke-width: 2"/>
+<text x="72.0" y="27.0" text-anchor="start" style="font-family: var(--sans); font-size: 9px; fill: var(--ink)">median of 100 runs</text>
+<line x1="180" x2="198" y1="24" y2="24" style="stroke: var(--ink); stroke-width: 1.2; stroke-dasharray: 4 3"/>
+<text x="202.0" y="27.0" text-anchor="start" style="font-family: var(--sans); font-size: 9px; fill: var(--ink)">10th percentile</text>
+<line x1="50" x2="388" y1="38.0" y2="38.0" style="stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="45.0" y="41.0" text-anchor="end" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">0</text>
+<line x1="50" x2="388" y1="82.9" y2="82.9" style="stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="45.0" y="85.9" text-anchor="end" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">&#8722;40</text>
+<line x1="50" x2="388" y1="127.8" y2="127.8" style="stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="45.0" y="130.8" text-anchor="end" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">&#8722;80</text>
+<line x1="50" x2="388" y1="172.7" y2="172.7" style="stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="45.0" y="175.7" text-anchor="end" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">&#8722;120</text>
+<line x1="50" x2="388" y1="217.6" y2="217.6" style="stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="45.0" y="220.6" text-anchor="end" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">&#8722;160</text>
+<line x1="50.0" x2="50.0" y1="240" y2="244" style="stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="50.0" y="254.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">50</text>
+<line x1="103.5" x2="103.5" y1="240" y2="244" style="stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="103.5" y="254.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">100</text>
+<line x1="156.9" x2="156.9" y1="240" y2="244" style="stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="156.9" y="254.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">200</text>
+<line x1="227.6" x2="227.6" y1="240" y2="244" style="stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="227.6" y="254.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">500</text>
+<line x1="281.1" x2="281.1" y1="240" y2="244" style="stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="281.1" y="254.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">1,000</text>
+<line x1="334.5" x2="334.5" y1="240" y2="244" style="stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="334.5" y="254.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">2,000</text>
+<line x1="388.0" x2="388.0" y1="240" y2="244" style="stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="388.0" y="254.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">4,000</text>
+<line x1="50" x2="388" y1="240" y2="240" style="stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="219.0" y="270.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">moves played (log scale)</text>
+<text x="12.0" y="139.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)" transform="rotate(-90 12 139.0)">J, value of the policy</text>
+<line x1="50" x2="388" y1="56.1" y2="56.1" style="stroke: var(--ink); stroke-width: 0.8; stroke-dasharray: 1 2"/>
+<text x="54.0" y="52.1" text-anchor="start" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink)">best policy, &#8722;16.1</text>
+<polyline points="50.0,202.5 103.5,160.2 134.7,133.5 156.9,103.0 188.2,75.9 210.4,60.6 241.7,57.5 281.1,56.9 334.5,56.4 388.0,56.2" style="fill: none; stroke: var(--chart-1); stroke-width: 1.2; stroke-dasharray: 4 3"/>
+<polyline points="50.0,127.9 103.5,99.7 134.7,83.1 156.9,74.0 188.2,62.6 210.4,58.6 241.7,57.2 281.1,56.6 334.5,56.3 388.0,56.2" style="fill: none; stroke: var(--chart-1); stroke-width: 2; stroke-dasharray: none"/>
+<polyline points="50.0,174.8 103.5,221.3 134.7,226.3 156.9,234.6 188.2,199.8 210.4,120.8 241.7,74.9 281.1,69.1 334.5,56.5 388.0,56.3" style="fill: none; stroke: var(--chart-3); stroke-width: 1.2; stroke-dasharray: 4 3"/>
+<polyline points="50.0,161.4 103.5,161.4 134.7,145.2 156.9,102.1 188.2,67.9 210.4,59.1 241.7,57.0 281.1,56.5 334.5,56.3 388.0,56.2" style="fill: none; stroke: var(--chart-3); stroke-width: 2; stroke-dasharray: none"/>
+<polyline points="50.0,162.9 103.5,168.4 134.7,169.7 156.9,172.8 188.2,175.0 210.4,173.9 241.7,170.9 281.1,153.7 334.5,117.5 388.0,90.9" style="fill: none; stroke: var(--chart-2); stroke-width: 1.2; stroke-dasharray: 4 3"/>
+<polyline points="50.0,161.4 103.5,161.4 134.7,161.4 156.9,159.0 188.2,153.4 210.4,146.7 241.7,133.6 281.1,114.5 334.5,92.1 388.0,77.4" style="fill: none; stroke: var(--chart-2); stroke-width: 2; stroke-dasharray: none"/>
+</svg>
+          <figcaption>Fig.&nbsp;3 · J of each method's policy across 100 runs, by moves played. Every run starts at the uniform policy's −110, and the held and REINFORCE medians stay there through 100 moves. The dotted line is the best policy's value. Numbers from the output of <code>learn.py</code>.</figcaption>
+        </figure>
+        <p>Actor-critic's median run reaches −17.1 by 600 moves, near the best policy's −16.1. REINFORCE's median run is at −35.1 after 4,000 moves and still rising, a value actor-critic's median passed between 150 and 200 moves (Fig.&nbsp;3).</p>
+        <p>Actor-critic gains from its first moves although its critic starts at zero, the estimate that gave the actor no direction in <code>check_bias.py</code>. There the critic was held fixed, and here it updates before the actor on every move. After the first move, w(0) = −0.5 while every other cell is still 0. The hallway's difference in cell 0 is then 0.6 [v̂(1) − v̂(0)] = 0.3, so the actor's average update there already favors right.</p>
+        <p>Waiting cost actor-critic its early lead. The held actor keeps the uniform policy until its first episode ends, 110 moves on average. Its median run is still at −110 after 100 moves, when actor-critic's is at −55.0. By 400 moves the two medians agree. In both versions the lowest tenth of runs first falls below the uniform policy's −110 (Fig.&nbsp;3), and <code>learn.py</code>'s runs don't show why.</p>
+        <p>REINFORCE waits too, and its estimate is the noisier one, as <code>check_bias.py</code> measured. On the tuning seeds, larger steps raised REINFORCE's median run but sank some runs far below where they started, so its best step size came out 256 times smaller than actor-critic's. Sutton and Barto give the critic's lower variance as the reason it is often worth its bias.<sup class="nb-cite"><a href="#s1" data-nb-locator="§13.8, printed p. 337 (PDF p. 359)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=359">1</a></sup></p>
+        <p>After 4,000 moves, the actor-critic runs' median policy moves right with probability 0.99 or more in every cell (Fig.&nbsp;4). Their median critic sits above the best policy's values by up to 0.5, which no policy's true values can do, and the runs here don't explain the gap.</p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 118" role="img" aria-label="The hallway after 4,000 moves of actor-critic, median over 100 runs. Each cell has a right arrow, for a probability of moving right of 0.99 in cell 0 and 1.00 elsewhere. Critic values: cell 0 -16.0, cell 1 -14.7, cell 2 -13.3, cell 3 -11.3, cell 4 -9.7, cell 5 -8.0, cell 6 -6.3, cell 7 -4.5, cell 8 -2.9, cell 9 -1.2. Values of the best policy: -16.1, -14.9, -13.3, -11.7, -10.0, -8.3, -6.7, -5.0, -3.3, -1.7." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto">
+<defs><marker id="f4-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M 0 0 L 10 5 L 0 10 z" style="fill: var(--chart-1)"/></marker></defs>
+<rect x="66" y="40" width="31" height="40" style="fill: var(--chart-1); fill-opacity: 0.42; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="81.5" y="63.5" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink)">&#8722;16.0</text>
+<rect x="97" y="40" width="31" height="40" style="fill: var(--chart-1); fill-opacity: 0.39; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="112.5" y="63.5" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink)">&#8722;14.7</text>
+<rect x="128" y="40" width="31" height="40" style="fill: var(--chart-1); fill-opacity: 0.36; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="143.5" y="63.5" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink)">&#8722;13.3</text>
+<rect x="159" y="40" width="31" height="40" style="fill: var(--chart-1); fill-opacity: 0.32; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="174.5" y="63.5" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink)">&#8722;11.3</text>
+<rect x="190" y="40" width="31" height="40" style="fill: var(--chart-1); fill-opacity: 0.28; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="205.5" y="63.5" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink)">&#8722;9.7</text>
+<rect x="221" y="40" width="31" height="40" style="fill: var(--chart-1); fill-opacity: 0.25; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="236.5" y="63.5" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink)">&#8722;8.0</text>
+<rect x="252" y="40" width="31" height="40" style="fill: var(--chart-1); fill-opacity: 0.21; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="267.5" y="63.5" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink)">&#8722;6.3</text>
+<rect x="283" y="40" width="31" height="40" style="fill: var(--chart-1); fill-opacity: 0.17; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="298.5" y="63.5" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink)">&#8722;4.5</text>
+<rect x="314" y="40" width="31" height="40" style="fill: var(--chart-1); fill-opacity: 0.14; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="329.5" y="63.5" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink)">&#8722;2.9</text>
+<rect x="345" y="40" width="31" height="40" style="fill: var(--chart-1); fill-opacity: 0.11; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="360.5" y="63.5" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink)">&#8722;1.2</text>
+<rect x="60" y="34" width="6" height="52" style="fill: var(--ink-soft)"/>
+<line x1="377" y1="34" x2="377" y2="44" style="stroke: var(--ink-soft); stroke-width: 2"/>
+<line x1="377" y1="76" x2="377" y2="86" style="stroke: var(--ink-soft); stroke-width: 2"/>
+<text x="56.0" y="63.5" text-anchor="end" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">critic</text>
+<text x="56.0" y="93.0" text-anchor="end" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">best</text>
+<text x="56.0" y="106.0" text-anchor="end" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">cell</text>
+<line x1="74.5" x2="88.5" y1="30" y2="30" marker-end="url(#f4-head)" style="stroke: var(--chart-1); stroke-width: 1.6"/>
+<text x="81.5" y="93.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">&#8722;16.1</text>
+<text x="81.5" y="106.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">0</text>
+<line x1="105.5" x2="119.5" y1="30" y2="30" marker-end="url(#f4-head)" style="stroke: var(--chart-1); stroke-width: 1.6"/>
+<text x="112.5" y="93.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">&#8722;14.9</text>
+<text x="112.5" y="106.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">1</text>
+<line x1="136.5" x2="150.5" y1="30" y2="30" marker-end="url(#f4-head)" style="stroke: var(--chart-1); stroke-width: 1.6"/>
+<text x="143.5" y="93.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">&#8722;13.3</text>
+<text x="143.5" y="106.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">2</text>
+<line x1="167.5" x2="181.5" y1="30" y2="30" marker-end="url(#f4-head)" style="stroke: var(--chart-1); stroke-width: 1.6"/>
+<text x="174.5" y="93.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">&#8722;11.7</text>
+<text x="174.5" y="106.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">3</text>
+<line x1="198.5" x2="212.5" y1="30" y2="30" marker-end="url(#f4-head)" style="stroke: var(--chart-1); stroke-width: 1.6"/>
+<text x="205.5" y="93.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">&#8722;10.0</text>
+<text x="205.5" y="106.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">4</text>
+<line x1="229.5" x2="243.5" y1="30" y2="30" marker-end="url(#f4-head)" style="stroke: var(--chart-1); stroke-width: 1.6"/>
+<text x="236.5" y="93.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">&#8722;8.3</text>
+<text x="236.5" y="106.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">5</text>
+<line x1="260.5" x2="274.5" y1="30" y2="30" marker-end="url(#f4-head)" style="stroke: var(--chart-1); stroke-width: 1.6"/>
+<text x="267.5" y="93.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">&#8722;6.7</text>
+<text x="267.5" y="106.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">6</text>
+<line x1="291.5" x2="305.5" y1="30" y2="30" marker-end="url(#f4-head)" style="stroke: var(--chart-1); stroke-width: 1.6"/>
+<text x="298.5" y="93.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">&#8722;5.0</text>
+<text x="298.5" y="106.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">7</text>
+<line x1="322.5" x2="336.5" y1="30" y2="30" marker-end="url(#f4-head)" style="stroke: var(--chart-1); stroke-width: 1.6"/>
+<text x="329.5" y="93.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">&#8722;3.3</text>
+<text x="329.5" y="106.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">8</text>
+<line x1="353.5" x2="367.5" y1="30" y2="30" marker-end="url(#f4-head)" style="stroke: var(--chart-1); stroke-width: 1.6"/>
+<text x="360.5" y="93.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">&#8722;1.7</text>
+<text x="360.5" y="106.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8px; fill: var(--ink-soft)">9</text>
+</svg>
+          <figcaption>Fig.&nbsp;4 · Actor-critic after 4,000 moves, as medians over 100 runs. Each cell shows the critic's value, with the best policy's value beneath it, and every arrow is a probability of moving right of 0.99 or more. Numbers from the output of <code>learn.py</code>.</figcaption>
+        </figure>
+        <aside class="nb-note">
+          <span class="nb-note-label">Problems</span>
+          <p>1. At the uniform policy, suppose the critic is exact except in cell 8, where it is 10 too low. Which cells' average actor-critic updates change, and to what? <code>hallway.py</code> prints each cell's expected visits, and Fig.&nbsp;2 gives the gradient.</p>
+          <details>
+            <summary>Answer</summary>
+            <p>Cell 8's value appears only in the differences for cells 7 and 9. In cell 7, 0.6 [v̂(8) − v̂(6)] falls by 6, so the right component changes by η(7) × 0.25 × (−6) = 6 × 0.25 × (−6) = −9, from 27.0 to 18.0. In cell 9, −0.6 v̂(8) rises by 6, so the component rises by 2 × 0.25 × 6 = 3, to 14.4. Cell 8's own difference, 0.6 [v̂(9) − v̂(7)], doesn't use v̂(8), so there its error acts only as a baseline. Every other cell keeps its gradient, and the actor is pushed away from cell 8 on both sides.</p>
+          </details>
+          <p>2. Hold v̂ fixed through an episode, with γ = 1. Show that the TD errors from step t to the end of the episode add up to G<sub>t</sub> − v̂(S<sub>t</sub>), as in <a href="../reinforcement-learning/learning-values-from-samples.html">the lesson on learning values from samples</a>. Then use the sum to explain why a critic's error leaves REINFORCE unbiased but not δ<sub>t</sub> alone.</p>
+          <details>
+            <summary>Answer</summary>
+            <p>Each δ<sub>k</sub> is R<sub>k+1</sub> + v̂(S<sub>k+1</sub>) − v̂(S<sub>k</sub>). Summed from k = t to T − 1, each +v̂(S<sub>k+1</sub>) cancels the −v̂ of the next term. What is left is R<sub>t+1</sub> + ⋯ + R<sub>T</sub> + v̂(S<sub>T</sub>) − v̂(S<sub>t</sub>). Past the door v̂ is 0, so the sum is G<sub>t</sub> − v̂(S<sub>t</sub>). Writing v̂ = v<sub>π</sub> + e, the errors cancel the same way down to −e(S<sub>t</sub>), which is fixed before A<sub>t</sub> and averages out as a baseline. δ<sub>t</sub> alone stops after the first term and keeps +e(S<sub>t+1</sub>), which depends on the action.</p>
+          </details>
+        </aside>
+      </section>
+
+      <section class="nb-bookend" data-nb-section="takeaway" id="takeaway">
+        <p class="nb-bookend-name">The takeaway</p>
+        <div class="nb-bookend-rule"></div>
+        <p>One-step actor-critic replaces REINFORCE's G<sub>t</sub> − v̂(S<sub>t</sub>) with the TD error δ<sub>t</sub> = R<sub>t+1</sub> + γv̂(S<sub>t+1</sub>) − v̂(S<sub>t</sub>), so the actor can update after every move. On average it then follows the gradient computed from the critic's values of the cells each move leads to. The critic's error in the current cell cancels as a baseline does, and its error in the next cell matters only where it differs between moves. In the hallway, a critic 50 too high in every cell changed only cell 9's update and reversed it. Actor-critic's median run reached −17.1 in 600 moves, while REINFORCE with a learned baseline was at −35.1 after 4,000.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Go deeper</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="http://incompleteideas.net/book/RLbook2020.pdf#page=353">Sutton and Barto, Reinforcement Learning: An Introduction</a>: §13.5 has the boxed one-step actor-critic and the paragraph on where its bias comes from. Read the 2020 printing, since the 2018 printing's version of that paragraph says only bootstrapping introduces bias.</dd>
+          <dt>02</dt>
+          <dd><a href="http://incompleteideas.net/papers/barto-sutton-anderson-83.pdf">Barto, Sutton and Anderson, Neuronlike Adaptive Elements That Can Solve Difficult Learning Control Problems</a>: the 1983 pole balancer whose design is now called actor-critic. §VIII builds its adaptive critic element, whose output is a TD error.</dd>
+          <dt>03</dt>
+          <dd><a href="https://mohammadghavamzadeh.github.io/PUBLICATIONS/NAC-JR09.pdf">Bhatnagar, Sutton, Ghavamzadeh and Lee, Natural Actor–Critic Algorithms</a>: for average reward, Lemma 3 shows that the TD error averages to q − v when the values are exact, and Lemma 4 gives the bias term of an approximate critic.</dd>
+          <dt>04</dt>
+          <dd><a href="https://proceedings.neurips.cc/paper/1999/hash/464d828b85b0bed98e80ade0a5c43b0f-Abstract.html">Sutton, McAllester, Singh and Mansour, Policy Gradient Methods for Reinforcement Learning with Function Approximation</a>: Theorem 2 and §3 give the condition under which a learned critic leaves the gradient exact. The critic has to estimate action values, be linear in ∇ ln π, and be fitted by least squares.</dd>
+        </dl>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1"><a data-nb-source data-nb-kind="primary" data-nb-note="Read in the authors' free copy of the 2020 printing, http://incompleteideas.net/book/RLbook2020.pdf, which the cited-passage links open. Locators give printed pages; in chapter 13 the PDF page is the printed page plus 22." href="https://mitpress.mit.edu/9780262039246/reinforcement-learning/">MIT Press &middot; Richard S. Sutton and Andrew G. Barto, Reinforcement Learning: An Introduction, 2nd edition, 2018 (2020 printing)</a></li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
