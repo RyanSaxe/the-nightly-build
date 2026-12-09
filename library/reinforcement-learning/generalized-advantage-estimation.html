@@ -1,0 +1,887 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Generalized advantage estimation's λ sets how far back each TD error reaches · Reinforcement Learning</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "reinforcement-learning",
+        "slug": "generalized-advantage-estimation",
+        "template": "lesson",
+        "title": "Generalized advantage estimation's λ sets how far back each TD error reaches",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-09",
+        "tags": [],
+        "sources": 6,
+        "words": 5305,
+        "reading_minutes": 23,
+        "dek": "A critic 50 too high in every cell gets only the door's TD error wrong, and at λ = 0.95 that one TD error biases the hallway actor's update in every cell.",
+        "harness": "Claude Code",
+        "model": "claude-opus-5-5"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Reinforcement Learning</div>
+        <h1 class="nb-title">Generalized advantage estimation's λ sets how far back each TD error reaches</h1>
+        <p class="nb-dekline">A critic 50 too high in every cell gets only the door's TD error wrong, and at λ = 0.95 that one TD error biases the hallway actor's update in every cell.</p>
+        <div class="nb-byline">
+          <span>23 min read</span><span>2026-12-09</span>
+        </div>
+      </header>
+
+      <section class="nb-bookend" data-nb-section="why" id="why">
+        <p class="nb-bookend-name">Why this matters</p>
+        <div class="nb-bookend-rule"></div>
+        <p>One-step actor-critic judges a move by its TD error δ<sub>t</sub>, ready one move later but read through the critic's value of the next cell. REINFORCE with a baseline uses G<sub>t</sub> − v̂(S<sub>t</sub>), which a wrong critic cannot bias but which waits for the episode to end and carries the noise of every later move. Averaging the n-step returns between them, with weights that shrink by a factor λ per extra move, gives the λ-return. Minus v̂(S<sub>t</sub>), it estimates the advantage q<sub>π</sub>(S<sub>t</sub>, A<sub>t</sub>) − v<sub>π</sub>(S<sub>t</sub>), and this estimate is called generalized advantage estimation, GAE(γ, λ). It is a discounted sum of TD errors, computed in one backward pass. You will compute it by hand for five hallway moves, write the pass so it stops correctly at a termination and at a time limit, and predict which cells a wrong critic misleads at each λ. PPO, a later lesson, computes its advantages this way.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Background</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="../reinforcement-learning/one-step-actor-critic.html">A critic that overrates every cell by 50 misleads its actor only beside the door</a>: the hallway, <code>hallway.py</code>, and the formula for each cell's bias that this lesson extends from λ = 0 to every λ.</dd>
+          <dt>02</dt>
+          <dd><a href="../reinforcement-learning/n-step-returns.html">Four-step TD learns a 19-state random walk faster than TD(0) or Monte Carlo</a>: the n-step return, and the identity that its error is the sum of the first n TD errors.</dd>
+          <dt>03</dt>
+          <dd><a href="../reinforcement-learning/baselines-for-reinforce.html">Any baseline fixed before the action leaves REINFORCE's estimate unbiased</a>: why a term such as −v̂(S<sub>t</sub>) leaves the average update unchanged.</dd>
+          <dt>04</dt>
+          <dd><a href="../reinforcement-learning/termination-and-truncation.html">Q-learning that treats its time limit as terminal learns the values of a different grid</a>: Gymnasium's two flags, and why a move cut by a time limit still bootstraps.</dd>
+          <dt>05</dt>
+          <dd><a href="../reinforcement-learning/learning-values-from-samples.html">An agent can learn what each state is worth without knowing the rules</a>: the TD error, and the result that TD errors add up to Monte Carlo's correction.</dd>
+        </dl>
+      </section>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>The last five moves of an episode give five n-step estimates</h2>
+        <p>We start from the hallway of the lesson on <a href="../reinforcement-learning/one-step-actor-critic.html">one-step actor-critic</a>: ten cells, a door right of cell 9, −1 per move, γ = 1 and the uniform policy. In the last five moves of one episode, the agent goes from cell 7 to 8, back to 7, to 8 again, to 9 and through the door (Fig.&nbsp;1). The critic is exact, so each move's <a href="../reinforcement-learning/learning-values-from-samples.html">TD error</a> uses the uniform policy's values, with 0 past the door.</p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 236" role="img" aria-label="Five rows, one per move, time running down. Columns are cells 6 to 9 and the door, with exact values -68, -54, -38, -20 and 0 past the door. Moves: cell 7 to 8, TD error +15; 8 to 7, -17; 7 to 8, +15; 8 to 9, +17; 9 through the door, +19." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto">
+<defs><marker id="f1-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" style="fill: context-stroke"/></marker></defs>
+<text x="22.0" y="20.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">time</text>
+<text x="62.0" y="20.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">cell 6</text>
+<text x="62.0" y="33.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">&#8722;68</text>
+<text x="104.0" y="20.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">cell 7</text>
+<text x="104.0" y="33.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">&#8722;54</text>
+<text x="146.0" y="20.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">cell 8</text>
+<text x="146.0" y="33.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">&#8722;38</text>
+<text x="188.0" y="20.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">cell 9</text>
+<text x="188.0" y="33.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">&#8722;20</text>
+<text x="228.0" y="20.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">door</text>
+<text x="228.0" y="33.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">0</text>
+<text x="22.0" y="33.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">v&#770;</text>
+<text x="300.0" y="20.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">TD error</text>
+<line x1="8" x2="392" y1="40" y2="40" style="stroke: var(--ink-soft); stroke-width: 0.6"/>
+<text x="22.0" y="65.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">t</text>
+<circle cx="62" cy="62" r="3" style="fill: none; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<circle cx="104" cy="62" r="3" style="fill: none; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<circle cx="146" cy="62" r="3" style="fill: none; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<circle cx="188" cy="62" r="3" style="fill: none; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<line x1="228" x2="228" y1="54" y2="70" style="stroke: var(--ink-soft); stroke-width: 2"/>
+<circle cx="104" cy="62" r="4" style="fill: var(--chart-2)"/>
+<line x1="110" y1="62" x2="140" y2="62" marker-end="url(#f1-head)" style="stroke: var(--chart-2); stroke-width: 1.6"/>
+<text x="300.0" y="65.5" text-anchor="middle" style="font-family: var(--sans); font-size: 10px; fill: var(--ink)">+15</text>
+<text x="22.0" y="99.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">t+1</text>
+<circle cx="62" cy="96" r="3" style="fill: none; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<circle cx="104" cy="96" r="3" style="fill: none; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<circle cx="146" cy="96" r="3" style="fill: none; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<circle cx="188" cy="96" r="3" style="fill: none; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<line x1="228" x2="228" y1="88" y2="104" style="stroke: var(--ink-soft); stroke-width: 2"/>
+<circle cx="146" cy="96" r="4" style="fill: var(--chart-2)"/>
+<line x1="140" y1="96" x2="110" y2="96" marker-end="url(#f1-head)" style="stroke: var(--chart-2); stroke-width: 1.6"/>
+<text x="300.0" y="99.5" text-anchor="middle" style="font-family: var(--sans); font-size: 10px; fill: var(--ink)">&#8722;17</text>
+<text x="22.0" y="133.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">t+2</text>
+<circle cx="62" cy="130" r="3" style="fill: none; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<circle cx="104" cy="130" r="3" style="fill: none; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<circle cx="146" cy="130" r="3" style="fill: none; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<circle cx="188" cy="130" r="3" style="fill: none; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<line x1="228" x2="228" y1="122" y2="138" style="stroke: var(--ink-soft); stroke-width: 2"/>
+<circle cx="104" cy="130" r="4" style="fill: var(--chart-2)"/>
+<line x1="110" y1="130" x2="140" y2="130" marker-end="url(#f1-head)" style="stroke: var(--chart-2); stroke-width: 1.6"/>
+<text x="300.0" y="133.5" text-anchor="middle" style="font-family: var(--sans); font-size: 10px; fill: var(--ink)">+15</text>
+<text x="22.0" y="167.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">t+3</text>
+<circle cx="62" cy="164" r="3" style="fill: none; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<circle cx="104" cy="164" r="3" style="fill: none; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<circle cx="146" cy="164" r="3" style="fill: none; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<circle cx="188" cy="164" r="3" style="fill: none; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<line x1="228" x2="228" y1="156" y2="172" style="stroke: var(--ink-soft); stroke-width: 2"/>
+<circle cx="146" cy="164" r="4" style="fill: var(--chart-2)"/>
+<line x1="152" y1="164" x2="182" y2="164" marker-end="url(#f1-head)" style="stroke: var(--chart-2); stroke-width: 1.6"/>
+<text x="300.0" y="167.5" text-anchor="middle" style="font-family: var(--sans); font-size: 10px; fill: var(--ink)">+17</text>
+<text x="22.0" y="201.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">t+4</text>
+<circle cx="62" cy="198" r="3" style="fill: none; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<circle cx="104" cy="198" r="3" style="fill: none; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<circle cx="146" cy="198" r="3" style="fill: none; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<circle cx="188" cy="198" r="3" style="fill: none; stroke: var(--ink-soft); stroke-width: 0.8"/>
+<line x1="228" x2="228" y1="190" y2="206" style="stroke: var(--ink-soft); stroke-width: 2"/>
+<circle cx="188" cy="198" r="4" style="fill: var(--chart-2)"/>
+<line x1="194" y1="198" x2="222" y2="198" marker-end="url(#f1-head)" style="stroke: var(--chart-2); stroke-width: 1.6"/>
+<text x="300.0" y="201.5" text-anchor="middle" style="font-family: var(--sans); font-size: 10px; fill: var(--ink)">+19</text>
+</svg>
+          <figcaption>Fig.&nbsp;1 · The last five moves of one episode, time running down, with each move's TD error under the exact critic. TD errors from the output of <code>gae.py</code>.</figcaption>
+        </figure>
+        <p>To judge the first move, made at time t from cell 7, one-step actor-critic uses its TD error, +15. REINFORCE with v̂ as the <a href="../reinforcement-learning/baselines-for-reinforce.html">baseline</a> uses G<sub>t</sub> − v̂(7) = −5 + 54 = 49. Both estimate the move's advantage, q<sub>π</sub>(S<sub>t</sub>, A<sub>t</sub>) − v<sub>π</sub>(S<sub>t</sub>), which says how much better the move is than the policy's average move from cell 7. Between them sit the <a href="../reinforcement-learning/n-step-returns.html">n-step</a> estimates Â<sup>(n)</sup><sub>t</sub> = G<sub>t:t+n</sub> − v̂(S<sub>t</sub>), which add n rewards and then read the critic. The hat on Â marks an estimate of the advantage, and A<sub>t</sub> without it is still the action. Each n-step estimate is the sum of the first n TD errors, so each row of Table&nbsp;1 adds a TD error to the row before.</p>
+        <table class="nb-table">
+          <caption>Table&nbsp;1 · The first move's n-step estimates Â<sup>(n)</sup><sub>t</sub> and the TD error each adds, weighted at λ = 0.5: (1 − λ)λ<sup>n−1</sup> on an estimate, λ<sup>n−1</sup> on a TD error.</caption>
+          <thead>
+            <tr><th>n</th><th>estimate</th><th>weight</th><th>TD error</th><th>weight</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>1</td><td>15</td><td>1/2</td><td>+15</td><td>1</td></tr>
+            <tr><td>2</td><td>−2</td><td>1/4</td><td>−17</td><td>1/2</td></tr>
+            <tr><td>3</td><td>13</td><td>1/8</td><td>+15</td><td>1/4</td></tr>
+            <tr><td>4</td><td>30</td><td>1/16</td><td>+17</td><td>1/8</td></tr>
+            <tr><td>≥ 5</td><td>49</td><td>1/16</td><td>+19</td><td>1/16</td></tr>
+            <tr><td>sum</td><td>13.56</td><td></td><td>13.56</td><td></td></tr>
+          </tbody>
+        </table>
+        <p>Averaging the estimates with weights that halve with each extra move gives 13.56. Every estimate with n of 5 or more reaches the door and equals 49, so 49 takes the leftover weight, 1/16. The TD errors give the same 13.56 when each is weighted by 0.5 once for every move it lies ahead of t, and the algebra shows that this holds for every λ.</p>
+      </section>
+
+      <section data-nb-section="lambda-return" id="lambda-return">
+        <h2>Averaging the n-step estimates leaves a discounted sum of TD errors</h2>
+        <p>Sutton and Barto define the λ-return G<sup>λ</sup><sub>t</sub> as the same average taken over the n-step returns, with weights (1 − λ)λ<sup>n−1</sup> that add up to 1. After the episode ends at time T, every longer n-step return equals G<sub>t</sub>, which therefore collects the leftover weight λ<sup>T−t−1</sup>.<sup class="nb-cite"><a href="#s1" data-nb-locator="§12.1, eqs 12.2–12.3, printed pp. 289–290 (PDF pp. 311–312)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=311">1</a></sup> Schulman and colleagues averaged the n-step advantage estimates the same way and named the result generalized advantage estimation, crediting earlier work with the formula.<sup class="nb-cite"><a href="#s2" data-nb-locator="§1 contributions, p. 2; §3, eq 16, p. 5" data-nb-url="https://arxiv.org/pdf/1506.02438v6#page=5">2</a></sup></p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} \hat A_t &amp;= G^\lambda_t - \hat v(S_t) \\ &amp;= (1-\lambda) \sum_{n=1}^{\infty} \lambda^{n-1}\, \htmlClass{nb-mc1}{\hat A^{(n)}_t} \\ \htmlClass{nb-mc1}{\hat A^{(n)}_t} &amp;= \sum_{k=0}^{n-1} \gamma^k\, \delta_{t+k} \end{aligned}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">\hat A^{(n)}_t</span><span>the n-step estimate, written as its first n TD errors with v̂ held fixed</span></li>
+          </ul>
+          <figcaption>GAE(γ, λ), Schulman and colleagues' equation 16. Past the end of the episode every δ counts as 0.<sup class="nb-cite"><a href="#s2" data-nb-locator="§3, eq 16, p. 5" data-nb-url="https://arxiv.org/pdf/1506.02438v6#page=5">2</a></sup></figcaption>
+        </figure>
+        <p>Because the weights add up to 1, subtracting v̂(S<sub>t</sub>) from the average subtracts it from every n-step return. To find a TD error's weight, collect its terms. δ<sub>t+k</sub> appears, multiplied by γ<sup>k</sup>, in every Â<sup>(n)</sup><sub>t</sub> with n &gt; k, so its weight is γ<sup>k</sup> times a geometric series.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\gamma^k (1-\lambda) \sum_{n=k+1}^{\infty} \lambda^{n-1} = \gamma^k (1-\lambda)\, \frac{\lambda^k}{1-\lambda} = (\gamma\lambda)^k</div>
+          <figcaption>The weight on δ<sub>t+k</sub>.</figcaption>
+        </figure>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\hat A_t = \sum_{k=0}^{\infty} \htmlClass{nb-mc1}{(\gamma\lambda)^k}\, \htmlClass{nb-mc2}{\delta_{t+k}}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">(\gamma\lambda)^k</span><span>the weight on the TD error k moves after t</span></li>
+            <li><span class="nb-math-term nb-mc2">\delta_{t+k}</span><span>R<sub>t+k+1</sub> + γv̂(S<sub>t+k+1</sub>) − v̂(S<sub>t+k</sub>), and 0 once the episode has ended</span></li>
+          </ul>
+          <figcaption>GAE as a discounted sum of TD errors, the last line of equation 16.<sup class="nb-cite"><a href="#s2" data-nb-locator="§3, eq 16, p. 5" data-nb-url="https://arxiv.org/pdf/1506.02438v6#page=5">2</a></sup></figcaption>
+        </figure>
+        <p>In Table&nbsp;1, γλ = 0.5, so the TD error k moves ahead got the weight 0.5<sup>k</sup>. At λ = 0 only δ<sub>t</sub> is left, one-step actor-critic's judgment. At λ = 1 every TD error to the end of the episode counts in full, and together they make G<sub>t</sub> − v̂(S<sub>t</sub>), as the lesson on <a href="../reinforcement-learning/learning-values-from-samples.html">learning values from samples</a> showed.</p>
+      </section>
+
+      <section data-nb-section="backward-recursion" id="backward-recursion">
+        <h2>Run backward, the sum starts from zero at both kinds of ending</h2>
+        <p>Summed forward, each Â<sub>t</sub> needs every later TD error. Splitting off the first term gives a recursion that runs from the last move back.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} \hat A_t &amp;= \delta_t + \gamma\lambda \sum_{k=0}^{\infty} (\gamma\lambda)^k\, \delta_{t+1+k} \\ &amp;= \delta_t + \gamma\lambda\, \hat A_{t+1} \end{aligned}</div>
+          <figcaption>The backward recursion.</figcaption>
+        </figure>
+        <p>In Table&nbsp;1's episode at λ = 0.5, the move through the door gets its own TD error, 19. The move before it gets 17 + 0.5 × 19 = 26.5, and the first move ends at 13.56 again, for one multiply and one add per move.</p>
+        <p>The recursion needs the value of Â after the last move it sees, and an episode can stop in two ways. After a termination nothing follows, so that value is 0. The critic reads 0 past the end, so the last TD error is R<sub>T</sub> − v̂(S<sub>T−1</sub>). After a time limit, as the lesson on <a href="../reinforcement-learning/termination-and-truncation.html">termination and truncation</a> showed, the cell where the agent stopped keeps its value.</p>
+        <p>Sutton and Barto's truncated λ-return covers that case. When the data stop at time h, the weight that would have gone to longer returns goes to the longest one available, G<sub>t:h</sub>, which bootstraps from v̂(S<sub>h</sub>). Regrouping as before gives the same sum, ending with the move before h, whose TD error keeps γv̂(S<sub>h</sub>).<sup class="nb-cite"><a href="#s1" data-nb-locator="§12.3, eqs 12.9–12.10, printed pp. 296–297 (PDF pp. 318–319)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=318">1</a></sup> Both endings start the recursion from 0 and differ only in that last TD error. A batch that stops in the middle of an episode ends the same way as a time limit.</p>
+        <p><code>gae.py</code> writes the recursion with Gymnasium's two flags, for moves that may cross several episodes, and imports <code>hallway.py</code> from the lesson on one-step actor-critic. It recomputes Table&nbsp;1, then plays 300 hallway episodes capped at 50 moves and compares <code>gae</code> with <code>by_definition</code>, which averages the n-step estimates the long way.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">gae.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.5.5"]
+# ///
+"""Generalized advantage estimation by the backward recursion
+A_t = delta_t + gamma * lam * A_{t+1}, checked against its definition: the
+average of the n-step advantage estimates with weights (1 - lam) lam^(n-1).
+"""
+import numpy as np
+
+from hallway import N, make, solve
+
+
+def gae(rewards, values, next_values, terminated, truncated, gamma, lam):
+    """GAE for consecutive moves that may span several episodes. values[t] is
+    v_hat(S_t), and next_values[t] is v_hat of the state that move t reached,
+    even when the episode stopped there. The last move given is treated as a
+    cut unless it terminated."""
+    advantages = np.zeros(np.shape(values))
+    following = 0.0  # A_{t+1}
+    for t in reversed(range(len(rewards))):
+        if terminated[t] or truncated[t]:
+            following = 0.0  # the next move, if any, starts a new episode
+        bootstrap = 0.0 if terminated[t] else next_values[t]
+        delta = rewards[t] + gamma * bootstrap - values[t]
+        following = advantages[t] = delta + gamma * lam * following
+    return advantages
+
+
+def by_definition(rewards, values, end_value, gamma, lam):
+    """One episode's estimates the long way, from the n-step estimates. Every
+    n-step estimate that reaches the end bootstraps from end_value: 0 after a
+    termination, v_hat of the last state after a cut."""
+    L, v = len(rewards), np.append(values, end_value)
+    out = np.zeros(L)
+    for t in range(L):
+        for n in range(1, L - t + 1):
+            k_step = sum(gamma**i * rewards[t + i] for i in range(n))
+            k_step += gamma**n * v[t + n] - v[t]
+            longest = n == L - t  # it takes the weight of every longer n too
+            out[t] += (lam ** (n - 1) if longest else (1 - lam) * lam ** (n - 1)) * k_step
+    return out
+
+
+if __name__ == "__main__":
+    v = solve(np.zeros((N, 2)))[0]  # v_pi under the uniform policy
+    cells, door = [7, 8, 7, 8, 9], 0.0  # the move from cell 9 goes through the door
+    rewards, ends = -np.ones(5), [False] * 4 + [True]
+    print("the last five moves of an episode: cells 7 8 7 8 9, then the door")
+    print(f"{'critic':&gt;10} {'':&gt;10}" + "".join(f"{f't={t}':&gt;8}" for t in range(5)))
+    for name, v_hat in (("v_pi", v), ("v_pi + 50", v + 50)):
+        values, after = v_hat[cells], np.append(v_hat[cells[1:]], door)
+        delta = rewards + after - values
+        print(f"{name:&gt;10} {'delta':&gt;10}" + "".join(f"{x:8.2f}" for x in delta))
+        for lam in (0.0, 0.5, 1.0):
+            A = gae(rewards, values, after, ends, [False] * 5, 1.0, lam)
+            print(f"{'':&gt;10} {f'A, lam={lam:g}':&gt;10}" + "".join(f"{x:8.2f}" for x in A))
+
+    env, rng = make(cap=50), np.random.default_rng(0)
+    v_hat = v + 50
+    episodes = []
+    env.reset(seed=int(rng.integers(2**31)))
+    for _ in range(300):
+        cell, _ = env.reset()
+        steps, done = [], False
+        while not done:
+            nxt, reward, terminated, truncated, _ = env.step(int(rng.random() &lt; 0.5))
+            steps.append((cell, nxt, reward, terminated, truncated))
+            cell, done = nxt, terminated or truncated
+        episodes.append(steps)
+    flat = [step for steps in episodes for step in steps]  # one buffer, many episodes
+    c, nx, r, term, trunc = (np.array(column) for column in zip(*flat))
+    cut = sum(steps[-1][4] for steps in episodes)
+    print(f"\n{len(episodes)} episodes capped at 50 moves, {cut} of them cut by the cap")
+    for gamma, lam in ((1.0, 0.5), (0.99, 0.95)):
+        fast = gae(r, v_hat[c], v_hat[nx], term, trunc, gamma, lam)
+        slow = np.concatenate([by_definition(
+            [s[2] for s in steps], v_hat[[s[0] for s in steps]],
+            0.0 if steps[-1][3] else v_hat[steps[-1][1]], gamma, lam)
+            for steps in episodes])
+        print(f"gamma={gamma:g}, lam={lam:g}: largest |recursion - definition|"
+              f" = {np.abs(fast - slow).max():.1e} over {len(flat)} moves")</code></pre>
+        </figure>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run gae.py</span><span>text</span></div>
+          <pre><code data-language="text">the last five moves of an episode: cells 7 8 7 8 9, then the door
+    critic                t=0     t=1     t=2     t=3     t=4
+      v_pi      delta   15.00  -17.00   15.00   17.00   19.00
+             A, lam=0   15.00  -17.00   15.00   17.00   19.00
+           A, lam=0.5   13.56   -2.88   28.25   26.50   19.00
+             A, lam=1   49.00   34.00   51.00   36.00   19.00
+ v_pi + 50      delta   15.00  -17.00   15.00   17.00  -31.00
+             A, lam=0   15.00  -17.00   15.00   17.00  -31.00
+           A, lam=0.5   10.44   -9.12   15.75    1.50  -31.00
+             A, lam=1   -1.00  -16.00    1.00  -14.00  -31.00
+
+300 episodes capped at 50 moves, 221 of them cut by the cap
+gamma=1, lam=0.5: largest |recursion - definition| = 0.0e+00 over 13555 moves
+gamma=0.99, lam=0.95: largest |recursion - definition| = 5.0e-14 over 13555 moves</code></pre>
+        </figure>
+        <p>Table&nbsp;1's numbers come back. Over 300 episodes, 221 of them cut by the cap, the recursion matches the definition to rounding error at both settings.</p>
+        <p>Two PPO libraries handle a time limit differently. CleanRL's PPO merges the two flags into one before its loop, as OpenAI's original PPO code did, so it ends a cut episode as a termination would.<sup class="nb-cite"><a href="#s3" data-nb-locator="ppo.py L206 (next_done merges terminations and truncations) and L222–230 (the backward loop)" data-nb-url="https://github.com/vwxyzjn/cleanrl/blob/fe8d8a03c41a7ef5b523e2e354bd01c363e786bb/cleanrl/ppo.py#L206">3</a></sup><sup class="nb-cite"><a href="#s4" data-nb-locator="Introduction (CleanRL built to match ppo2); 13 core implementation details, Generalized Advantage Estimation, A note on truncation" data-nb-url="https://iclr-blog-track.github.io/2022/03/25/ppo-implementation-details/">4</a></sup> Stable-Baselines3 first adds γ times the critic's value of the last observation to the cut move's reward, which gives the bootstrapped TD error.<sup class="nb-cite"><a href="#s5" data-nb-locator="OnPolicyAlgorithm.collect_rollouts, L234–245, the timeout block" data-nb-url="https://github.com/DLR-RM/stable-baselines3/blob/v2.9.2/stable_baselines3/common/on_policy_algorithm.py#L234-L245">5</a></sup> Problem&nbsp;1 works out what CleanRL's choice costs in the hallway.</p>
+      </section>
+
+      <section data-nb-section="constant-error" id="constant-error">
+        <h2>With γ = 1, an error shared by every cell enters only at the door</h2>
+        <p>Now make the critic wrong. As in the lesson on one-step actor-critic, write its error as e(s) = v̂(s) − v<sub>π</sub>(s), with e = 0 past the door. Each TD error δ<sub>t+k</sub> gains γe(S<sub>t+k+1</sub>) − e(S<sub>t+k</sub>). So the error in the cell k ≥ 1 moves ahead appears twice: with +γ in δ<sub>t+k−1</sub>, weighted (γλ)<sup>k−1</sup>, and with −1 in δ<sub>t+k</sub>, weighted (γλ)<sup>k</sup>.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\hat A_t - \hat A^{\pi}_t = \htmlClass{nb-mc1}{-e(S_t)} + \sum_{k \ge 1} \htmlClass{nb-mc2}{\gamma^k \lambda^{k-1} (1-\lambda)}\, e(S_{t+k})</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">-e(S_t)</span><span>the current cell's error, the same for both actions</span></li>
+            <li><span class="nb-math-term nb-mc2">\gamma^k \lambda^{k-1} (1-\lambda)</span><span>(γλ)<sup>k−1</sup>γ − (γλ)<sup>k</sup>, the net weight on the error k moves ahead</span></li>
+          </ul>
+          <figcaption>The critic's share of Â<sub>t</sub>. Â<sup>π</sup><sub>t</sub> is the exact critic's estimate for the same moves.</figcaption>
+        </figure>
+        <p>Under the exact critic each later TD error averages to 0, since q<sub>π</sub>(s, a) − v<sub>π</sub>(s) averages to 0 over the policy's actions, so GAE is unbiased at every λ. The term −e(S<sub>t</sub>) is fixed before the action, so it acts as a baseline. Any bias comes from the sum.</p>
+        <p>Take the critic 50 too high in every cell, with γ = 1. Each TD error before the door gains 50 − 50 = 0. The move through the door gains 0 − 50 = −50, since the critic reads 0 past it. In Fig.&nbsp;1's five moves only the last TD error changes, from +19 to −31. Its weight in Â<sub>t</sub> is λ<sup>T−t−1</sup>, where T − t is the number of moves left, so the critic lowers Â<sub>t</sub> by 50λ<sup>T−t−1</sup>. At λ = 0.5 the first move's estimate falls from 13.56 to 10.44.</p>
+        <p>The actor's average update in a cell compares Â<sub>t</sub> after a move right with Â<sub>t</sub> after a move left, as derived in the lesson on one-step actor-critic. So the +50 critic biases cell s by −50η(s)π(R | s)π(L | s) times the difference between the two moves' average λ<sup>T−t−1</sup>, where η(s) is the cell's expected visits per episode. At λ = 0 that power is 1 only when the move ends the episode, which only a move from cell 9 can do. That was the earlier lesson's result. At λ = 1 the power is 1 after every move, the difference vanishes, and the error acts as a baseline, as it did for REINFORCE. In between, a move right brings the door closer on average, λ<sup>T−t−1</sup> is larger after it, and the bias pushes the actor left in every cell.</p>
+        <p><code>bias_by_lambda.py</code> computes each cell's bias exactly at seven values of λ, for the +50 critic and for a critic that is exact except 10 too low in cell 8. It samples no episodes, because averaged over the next cell the backward recursion becomes a linear equation.</p>
+        <details>
+          <summary><code>bias_by_lambda.py</code>, complete</summary>
+          <p>It imports <code>hallway.py</code> and runs in about a second.</p>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">bias_by_lambda.py · complete</span><span>python</span></div>
+            <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.5.5"]
+# ///
+"""The exact average of one episode's actor updates for theta[cell, right]
+when the actor judges each move by GAE(1, lam), at the uniform policy, for two
+wrong critics. Nothing is sampled: averaged over the next cell, the backward
+recursion becomes a linear equation for E[A_t | s, a], which numpy solves.
+Prints the gradient, then each cell's bias, the average update minus the
+gradient. With the argument door, the +50 critic reads 50 past the door too.
+"""
+import sys
+
+import numpy as np
+
+from hallway import LEFT, N, OUT, RIGHT, outcomes, solve
+
+LAMBDAS = (0.0, 0.5, 0.8, 0.9, 0.95, 0.99, 1.0)
+p, p_door = np.zeros((N, 2, N)), np.zeros((N, 2))  # p(s' | s, a), p(door | s, a)
+for s in range(N):
+    for a in (LEFT, RIGHT):
+        for prob, nxt, _ in outcomes(s, a):
+            if nxt == OUT:
+                p_door[s, a] += prob
+            else:
+                p[s, a, nxt] += prob
+
+
+def average_update(v_hat, lam, past_door=0.0):
+    """eta(s) pi(R|s) pi(L|s) (E[A_t | s, R] - E[A_t | s, L]) with gamma = 1
+    and pi uniform. past_door is the critic's value after the door."""
+    pi = np.full((N, 2), 0.5)
+    eta = solve(np.zeros((N, 2)))[2]
+    delta = -1.0 + p @ v_hat + p_door * past_door - v_hat[:, None]  # E[delta | s, a]
+    P = (pi[:, :, None] * p).sum(axis=1)  # p(s' | s) under pi
+    A_next = np.linalg.solve(np.eye(N) - lam * P, (pi * delta).sum(axis=1))  # E[A | s]
+    A = delta + lam * p @ A_next  # E[A_t | s, a] = E[delta | s, a] + lam E[A_t+1 | s, a]
+    return eta * pi[:, RIGHT] * pi[:, LEFT] * (A[:, RIGHT] - A[:, LEFT])
+
+
+def main(door=False):
+    v, _, _, gradient = solve(np.zeros((N, 2)))
+    low_in_8 = v.copy()
+    low_in_8[8] -= 10
+    critics = {"v_pi + 50": v + 50, "v_pi, 10 too low in cell 8": low_in_8}
+    header = "".join(f"{c:7d}" for c in range(N))
+    print(f"{'cell':&gt;8}{header}\n{'gradient':&gt;8}"
+          + "".join(f"{x:7.2f}" for x in gradient[:, RIGHT]))
+    for name, v_hat in list(critics.items())[: 1 if door else 2]:
+        print(f"\nbias with critic {name}" + (", and 50 past the door" if door else ""))
+        print(f"{'lambda':&gt;8}{header}  summed |bias|")
+        for lam in LAMBDAS:
+            bias = average_update(v_hat, lam, 50.0 if door else 0.0) - gradient[:, RIGHT]
+            print(f"{lam:8g}" + "".join(f"{x + 0.0:7.2f}" for x in bias.round(2))
+                  + f"{np.abs(bias).sum():15.2f}")
+
+
+if __name__ == "__main__":
+    main(door=sys.argv[1:] == ["door"])</code></pre>
+          </figure>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">output of uv run bias_by_lambda.py</span><span>text</span></div>
+            <pre><code data-language="text">    cell      0      1      2      3      4      5      6      7      8      9
+gradient   6.00  16.20  24.00  29.40  32.40  33.00  31.20  27.00  20.40  11.40
+
+bias with critic v_pi + 50
+  lambda      0      1      2      3      4      5      6      7      8      9  summed |bias|
+       0   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00 -15.00          15.00
+     0.5   0.00   0.00  -0.01  -0.04  -0.12  -0.36  -1.07  -3.00  -7.46 -13.92          25.98
+     0.8  -0.11  -0.35  -0.68  -1.22  -2.11  -3.51  -5.62  -8.44 -11.25 -11.25          44.54
+     0.9  -0.51  -1.47  -2.50  -3.72  -5.21  -6.99  -8.95 -10.72 -11.41  -9.11          60.58
+    0.95  -1.08  -3.00  -4.76  -6.44  -8.04  -9.51 -10.66 -11.12 -10.28  -7.12          72.01
+    0.99  -1.30  -3.54  -5.31  -6.64  -7.51  -7.90  -7.77  -7.02  -5.58  -3.29          55.87
+       1   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00           0.00
+
+bias with critic v_pi, 10 too low in cell 8
+  lambda      0      1      2      3      4      5      6      7      8      9  summed |bias|
+       0   0.00   0.00   0.00   0.00   0.00   0.00   0.00  -9.00   0.00   3.00          12.00
+     0.5   0.00  -0.01  -0.02  -0.06  -0.18  -0.57  -1.71  -4.80   0.06   1.72           9.14
+     0.8  -0.03  -0.09  -0.17  -0.31  -0.53  -0.88  -1.41  -2.11   0.19   0.94           6.63
+     0.9  -0.05  -0.15  -0.25  -0.37  -0.51  -0.69  -0.88  -1.06   0.21   0.58           4.75
+    0.95  -0.05  -0.13  -0.21  -0.29  -0.36  -0.42  -0.47  -0.49   0.18   0.35           2.95
+    0.99  -0.01  -0.03  -0.04  -0.05  -0.06  -0.06  -0.06  -0.06   0.08   0.10           0.55
+       1   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00           0.00</code></pre>
+          </figure>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">output of uv run bias_by_lambda.py door</span><span>text</span></div>
+            <pre><code data-language="text">    cell      0      1      2      3      4      5      6      7      8      9
+gradient   6.00  16.20  24.00  29.40  32.40  33.00  31.20  27.00  20.40  11.40
+
+bias with critic v_pi + 50, and 50 past the door
+  lambda      0      1      2      3      4      5      6      7      8      9  summed |bias|
+       0   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00           0.00
+     0.5   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00           0.00
+     0.8   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00           0.00
+     0.9   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00           0.00
+    0.95   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00           0.00
+    0.99   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00           0.00
+       1   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00   0.00           0.00</code></pre>
+          </figure>
+        </details>
+        <figure class="nb-figure">
+          <div style="display: flex; flex-wrap: wrap; gap: 1rem">
+<svg viewBox="0 0 400 187" role="img" aria-label="Bias in cells 0 to 9 of the actor's average update, critic 50 too high in every cell, by lambda. lambda 0: 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -15.0; lambda 0.5: 0.0, 0.0, 0.0, 0.0, -0.1, -0.4, -1.1, -3.0, -7.5, -13.9; lambda 0.8: -0.1, -0.4, -0.7, -1.2, -2.1, -3.5, -5.6, -8.4, -11.3, -11.3; lambda 0.9: -0.5, -1.5, -2.5, -3.7, -5.2, -7.0, -9.0, -10.7, -11.4, -9.1; lambda 0.95: -1.1, -3.0, -4.8, -6.4, -8.0, -9.5, -10.7, -11.1, -10.3, -7.1; lambda 0.99: -1.3, -3.5, -5.3, -6.6, -7.5, -7.9, -7.8, -7.0, -5.6, -3.3; lambda 1: 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto">
+<text x="58.0" y="13.0" text-anchor="start" style="font-family: var(--sans); font-size: 10px; fill: var(--ink); font-weight: 600">critic 50 too high in every cell</text>
+<rect x="58" y="19" width="10" height="8" style="fill: var(--chart-4); fill-opacity: 0.6"/>
+<text x="72.0" y="26.0" text-anchor="start" style="font-family: var(--sans); font-size: 8px; fill: var(--ink)">pushes left, toward the wall</text>
+<rect x="218" y="19" width="10" height="8" style="fill: var(--chart-2); fill-opacity: 0.6"/>
+<text x="232.0" y="26.0" text-anchor="start" style="font-family: var(--sans); font-size: 8px; fill: var(--ink)">pushes right, toward the door</text>
+<text x="28.0" y="42.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">&#955;</text>
+<text x="74.5" y="42.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">0</text>
+<text x="107.5" y="42.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">1</text>
+<text x="140.5" y="42.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">2</text>
+<text x="173.5" y="42.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">3</text>
+<text x="206.5" y="42.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">4</text>
+<text x="239.5" y="42.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">5</text>
+<text x="272.5" y="42.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">6</text>
+<text x="305.5" y="42.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">7</text>
+<text x="338.5" y="42.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">8</text>
+<text x="371.5" y="42.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">9</text>
+<text x="28.0" y="58.5" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">0</text>
+<rect x="58" y="46" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="74.5" y="58.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="91" y="46" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="107.5" y="58.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="124" y="46" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="140.5" y="58.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="157" y="46" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="173.5" y="58.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="190" y="46" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="206.5" y="58.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="223" y="46" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="239.5" y="58.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="256" y="46" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="272.5" y="58.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="289" y="46" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="305.5" y="58.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="322" y="46" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="338.5" y="58.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="355" y="46" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.65; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="371.5" y="58.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;15.0</text>
+<text x="28.0" y="77.5" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">0.5</text>
+<rect x="58" y="65" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="74.5" y="77.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="91" y="65" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="107.5" y="77.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="124" y="65" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="140.5" y="77.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="157" y="65" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="173.5" y="77.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="190" y="65" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="206.5" y="77.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.1</text>
+<rect x="223" y="65" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.02; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="239.5" y="77.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.4</text>
+<rect x="256" y="65" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.05; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="272.5" y="77.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;1.1</text>
+<rect x="289" y="65" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.13; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="305.5" y="77.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;3.0</text>
+<rect x="322" y="65" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.32; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="338.5" y="77.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;7.5</text>
+<rect x="355" y="65" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.60; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="371.5" y="77.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;13.9</text>
+<text x="28.0" y="96.5" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">0.8</text>
+<rect x="58" y="84" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="74.5" y="96.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.1</text>
+<rect x="91" y="84" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.01; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="107.5" y="96.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.4</text>
+<rect x="124" y="84" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.03; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="140.5" y="96.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.7</text>
+<rect x="157" y="84" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.05; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="173.5" y="96.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;1.2</text>
+<rect x="190" y="84" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.09; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="206.5" y="96.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;2.1</text>
+<rect x="223" y="84" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.15; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="239.5" y="96.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;3.5</text>
+<rect x="256" y="84" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.24; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="272.5" y="96.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;5.6</text>
+<rect x="289" y="84" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.37; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="305.5" y="96.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;8.4</text>
+<rect x="322" y="84" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.49; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="338.5" y="96.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;11.3</text>
+<rect x="355" y="84" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.49; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="371.5" y="96.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;11.3</text>
+<text x="28.0" y="115.5" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">0.9</text>
+<rect x="58" y="103" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.02; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="74.5" y="115.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.5</text>
+<rect x="91" y="103" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.06; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="107.5" y="115.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;1.5</text>
+<rect x="124" y="103" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.11; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="140.5" y="115.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;2.5</text>
+<rect x="157" y="103" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.16; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="173.5" y="115.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;3.7</text>
+<rect x="190" y="103" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.23; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="206.5" y="115.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;5.2</text>
+<rect x="223" y="103" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.30; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="239.5" y="115.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;7.0</text>
+<rect x="256" y="103" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.39; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="272.5" y="115.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;9.0</text>
+<rect x="289" y="103" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.46; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="305.5" y="115.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;10.7</text>
+<rect x="322" y="103" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.49; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="338.5" y="115.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;11.4</text>
+<rect x="355" y="103" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.39; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="371.5" y="115.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;9.1</text>
+<text x="28.0" y="134.5" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">0.95</text>
+<rect x="58" y="122" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.05; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="74.5" y="134.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;1.1</text>
+<rect x="91" y="122" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.13; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="107.5" y="134.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;3.0</text>
+<rect x="124" y="122" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.21; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="140.5" y="134.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;4.8</text>
+<rect x="157" y="122" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.28; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="173.5" y="134.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;6.4</text>
+<rect x="190" y="122" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.35; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="206.5" y="134.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;8.0</text>
+<rect x="223" y="122" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.41; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="239.5" y="134.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;9.5</text>
+<rect x="256" y="122" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.46; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="272.5" y="134.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;10.7</text>
+<rect x="289" y="122" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.48; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="305.5" y="134.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;11.1</text>
+<rect x="322" y="122" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.45; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="338.5" y="134.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;10.3</text>
+<rect x="355" y="122" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.31; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="371.5" y="134.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;7.1</text>
+<text x="28.0" y="153.5" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">0.99</text>
+<rect x="58" y="141" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.06; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="74.5" y="153.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;1.3</text>
+<rect x="91" y="141" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.15; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="107.5" y="153.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;3.5</text>
+<rect x="124" y="141" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.23; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="140.5" y="153.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;5.3</text>
+<rect x="157" y="141" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.29; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="173.5" y="153.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;6.6</text>
+<rect x="190" y="141" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.33; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="206.5" y="153.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;7.5</text>
+<rect x="223" y="141" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.34; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="239.5" y="153.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;7.9</text>
+<rect x="256" y="141" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.34; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="272.5" y="153.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;7.8</text>
+<rect x="289" y="141" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.30; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="305.5" y="153.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;7.0</text>
+<rect x="322" y="141" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.24; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="338.5" y="153.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;5.6</text>
+<rect x="355" y="141" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.14; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="371.5" y="153.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;3.3</text>
+<text x="28.0" y="172.5" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">1</text>
+<rect x="58" y="160" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="74.5" y="172.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="91" y="160" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="107.5" y="172.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="124" y="160" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="140.5" y="172.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="157" y="160" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="173.5" y="172.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="190" y="160" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="206.5" y="172.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="223" y="160" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="239.5" y="172.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="256" y="160" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="272.5" y="172.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="289" y="160" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="305.5" y="172.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="322" y="160" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="338.5" y="172.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="355" y="160" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="371.5" y="172.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+</svg>
+<svg viewBox="0 0 400 175" role="img" aria-label="Bias in cells 0 to 9 of the actor's average update, critic 10 too low in cell 8 only, by lambda. lambda 0: 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, -9.0, 0.0, 3.0; lambda 0.5: 0.0, 0.0, 0.0, -0.1, -0.2, -0.6, -1.7, -4.8, 0.1, 1.7; lambda 0.8: 0.0, -0.1, -0.2, -0.3, -0.5, -0.9, -1.4, -2.1, 0.2, 0.9; lambda 0.9: -0.1, -0.2, -0.3, -0.4, -0.5, -0.7, -0.9, -1.1, 0.2, 0.6; lambda 0.95: -0.1, -0.1, -0.2, -0.3, -0.4, -0.4, -0.5, -0.5, 0.2, 0.4; lambda 0.99: 0.0, 0.0, 0.0, -0.1, -0.1, -0.1, -0.1, -0.1, 0.1, 0.1; lambda 1: 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto">
+<text x="58.0" y="13.0" text-anchor="start" style="font-family: var(--sans); font-size: 10px; fill: var(--ink); font-weight: 600">critic 10 too low in cell 8 only</text>
+<text x="28.0" y="30.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">&#955;</text>
+<text x="74.5" y="30.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">0</text>
+<text x="107.5" y="30.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">1</text>
+<text x="140.5" y="30.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">2</text>
+<text x="173.5" y="30.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">3</text>
+<text x="206.5" y="30.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">4</text>
+<text x="239.5" y="30.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">5</text>
+<text x="272.5" y="30.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">6</text>
+<text x="305.5" y="30.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">7</text>
+<text x="338.5" y="30.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">8</text>
+<text x="371.5" y="30.0" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">9</text>
+<text x="28.0" y="46.5" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">0</text>
+<rect x="58" y="34" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="74.5" y="46.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="91" y="34" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="107.5" y="46.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="124" y="34" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="140.5" y="46.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="157" y="34" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="173.5" y="46.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="190" y="34" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="206.5" y="46.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="223" y="34" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="239.5" y="46.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="256" y="34" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="272.5" y="46.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="289" y="34" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.39; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="305.5" y="46.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;9.0</text>
+<rect x="322" y="34" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="338.5" y="46.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="355" y="34" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.13; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="371.5" y="46.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">3.0</text>
+<text x="28.0" y="65.5" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">0.5</text>
+<rect x="58" y="53" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="74.5" y="65.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="91" y="53" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="107.5" y="65.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="124" y="53" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="140.5" y="65.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="157" y="53" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="173.5" y="65.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.1</text>
+<rect x="190" y="53" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.01; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="206.5" y="65.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.2</text>
+<rect x="223" y="53" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.02; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="239.5" y="65.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.6</text>
+<rect x="256" y="53" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.07; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="272.5" y="65.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;1.7</text>
+<rect x="289" y="53" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.21; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="305.5" y="65.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;4.8</text>
+<rect x="322" y="53" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="338.5" y="65.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.1</text>
+<rect x="355" y="53" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.07; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="371.5" y="65.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">1.7</text>
+<text x="28.0" y="84.5" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">0.8</text>
+<rect x="58" y="72" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="74.5" y="84.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="91" y="72" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="107.5" y="84.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.1</text>
+<rect x="124" y="72" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.01; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="140.5" y="84.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.2</text>
+<rect x="157" y="72" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.01; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="173.5" y="84.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.3</text>
+<rect x="190" y="72" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.02; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="206.5" y="84.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.5</text>
+<rect x="223" y="72" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.04; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="239.5" y="84.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.9</text>
+<rect x="256" y="72" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.06; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="272.5" y="84.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;1.4</text>
+<rect x="289" y="72" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.09; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="305.5" y="84.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;2.1</text>
+<rect x="322" y="72" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.01; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="338.5" y="84.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.2</text>
+<rect x="355" y="72" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.04; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="371.5" y="84.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.9</text>
+<text x="28.0" y="103.5" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">0.9</text>
+<rect x="58" y="91" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="74.5" y="103.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.1</text>
+<rect x="91" y="91" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.01; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="107.5" y="103.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.2</text>
+<rect x="124" y="91" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.01; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="140.5" y="103.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.3</text>
+<rect x="157" y="91" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.02; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="173.5" y="103.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.4</text>
+<rect x="190" y="91" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.02; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="206.5" y="103.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.5</text>
+<rect x="223" y="91" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.03; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="239.5" y="103.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.7</text>
+<rect x="256" y="91" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.04; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="272.5" y="103.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.9</text>
+<rect x="289" y="91" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.05; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="305.5" y="103.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;1.1</text>
+<rect x="322" y="91" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.01; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="338.5" y="103.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.2</text>
+<rect x="355" y="91" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.03; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="371.5" y="103.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.6</text>
+<text x="28.0" y="122.5" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">0.95</text>
+<rect x="58" y="110" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="74.5" y="122.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.1</text>
+<rect x="91" y="110" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.01; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="107.5" y="122.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.1</text>
+<rect x="124" y="110" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.01; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="140.5" y="122.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.2</text>
+<rect x="157" y="110" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.01; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="173.5" y="122.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.3</text>
+<rect x="190" y="110" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.02; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="206.5" y="122.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.4</text>
+<rect x="223" y="110" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.02; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="239.5" y="122.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.4</text>
+<rect x="256" y="110" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.02; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="272.5" y="122.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.5</text>
+<rect x="289" y="110" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.02; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="305.5" y="122.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.5</text>
+<rect x="322" y="110" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.01; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="338.5" y="122.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.2</text>
+<rect x="355" y="110" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.02; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="371.5" y="122.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.4</text>
+<text x="28.0" y="141.5" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">0.99</text>
+<rect x="58" y="129" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="74.5" y="141.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="91" y="129" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="107.5" y="141.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="124" y="129" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="140.5" y="141.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="157" y="129" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="173.5" y="141.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.1</text>
+<rect x="190" y="129" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="206.5" y="141.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.1</text>
+<rect x="223" y="129" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="239.5" y="141.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.1</text>
+<rect x="256" y="129" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="272.5" y="141.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.1</text>
+<rect x="289" y="129" width="33" height="19" style="fill: var(--chart-4); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="305.5" y="141.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">&#8722;0.1</text>
+<rect x="322" y="129" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="338.5" y="141.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.1</text>
+<rect x="355" y="129" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="371.5" y="141.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.1</text>
+<text x="28.0" y="160.5" text-anchor="middle" style="font-family: var(--sans); font-size: 8.5px; fill: var(--ink-soft)">1</text>
+<rect x="58" y="148" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="74.5" y="160.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="91" y="148" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="107.5" y="160.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="124" y="148" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="140.5" y="160.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="157" y="148" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="173.5" y="160.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="190" y="148" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="206.5" y="160.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="223" y="148" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="239.5" y="160.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="256" y="148" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="272.5" y="160.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="289" y="148" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="305.5" y="160.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="322" y="148" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="338.5" y="160.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+<rect x="355" y="148" width="33" height="19" style="fill: var(--chart-2); fill-opacity: 0.00; stroke: var(--ink-soft); stroke-width: 0.3"/>
+<text x="371.5" y="160.5" text-anchor="middle" style="font-family: var(--sans); font-size: 7.5px; fill: var(--ink)">0.0</text>
+</svg>
+          </div>
+          <figcaption>Fig.&nbsp;2 · Each cell's bias at the uniform policy, by λ, for two critics. Red pushes the actor toward the wall and blue toward the door. Numbers from the output of <code>bias_by_lambda.py</code>, rounded.</figcaption>
+        </figure>
+        <p>With the +50 critic the bias sits in cell 9 alone at λ = 0, and by λ = 0.8 every cell is biased. The bias summed over the ten cells grows from 15.00 to 72.01 at λ = 0.95, then falls to 55.87 at 0.99 and to 0 only at λ = 1. Run with the argument <code>door</code>, the script lets the critic read 50 past the door too. The door's TD error then gains nothing, and the bias is 0.00 in every cell at every λ, so all of it came through that one TD error.</p>
+        <p>The critic 10 too low in cell 8 loses its bias steadily, from 12.00 at λ = 0 to 4.75 at 0.9 and 0.55 at 0.99. At γ = 1 the weights on later errors add up to 1 − λ<sup>T−t−1</sup> over the moves left. An error in every cell collects that whole sum, whose size depends on the moves left and so on the action. An error in one cell collects only the weights of the moves that land there, each at most 1 − λ. The uniform policy visits cell 8 four times per episode on average, so that total shrinks as λ nears 1.</p>
+      </section>
+
+      <section data-nb-section="spread" id="spread">
+        <h2>The spread grows once λ passes 0.8</h2>
+        <p>Raising λ also adds noise. Each later TD error carries the randomness of one move, and a larger λ gives it more weight. The weights halve every ln ½ / ln λ moves, about 13.5 moves at λ = 0.95 and 69 at 0.99.</p>
+        <p><code>spread_by_lambda.py</code> scores the 100,000 episodes of <code>check_bias.py</code> in the earlier lesson with GAE at every λ. It measures the spread of one episode's estimate the same way, as the square root of the ten components' summed variances, and checks <code>bias_by_lambda.py</code>'s exact averages against the sampled ones.</p>
+        <details>
+          <summary><code>spread_by_lambda.py</code>, complete</summary>
+          <p>It imports the lesson's other files and takes about a minute.</p>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">spread_by_lambda.py · complete</span><span>python</span></div>
+            <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.5.5"]
+# ///
+"""Hold the uniform policy fixed and score the same episodes with GAE(1, lam)
+at every lam of bias_by_lambda.py, for the exact critic and the +50 critic.
+Each episode's estimate is the sum of A_t grad ln pi(A_t | S_t), one component
+per cell for theta[cell, right]. Prints the exact critic's spread, the root of
+the ten components' summed variances as in check_bias.py, and for each critic
+the largest gap between a component's average and its exact value from
+bias_by_lambda.py, in standard errors. A seed on the command line replaces 0.
+"""
+import sys
+
+import numpy as np
+
+from bias_by_lambda import LAMBDAS, average_update
+from gae import gae
+from hallway import N, RIGHT, make, solve
+
+EPISODES = 100_000
+
+
+def main(seed=0):
+    env, rng = make(), np.random.default_rng(seed)
+    v = solve(np.zeros((N, 2)))[0]
+    critics = {"v_pi": v, "v_pi + 50": v + 50}
+    lam = np.tile(LAMBDAS, len(critics))  # one column per (critic, lam)
+    table = np.repeat(np.array(list(critics.values())).T, len(LAMBDAS), axis=1)
+    est = np.zeros((EPISODES, len(lam), N))
+    env.reset(seed=int(rng.integers(2**31)))  # slips get their own stream
+    for i in range(EPISODES):
+        cell, _ = env.reset()
+        cells, nexts, rewards, term, trunc, grads = [], [], [], [], [], []
+        done = False
+        while not done:
+            a = int(rng.random() &lt; 0.5)
+            nxt, reward, terminated, truncated, _ = env.step(a)
+            for column, x in zip((cells, nexts, rewards, term, trunc, grads),
+                                 (cell, nxt, reward, terminated, truncated,
+                                  0.5 if a == RIGHT else -0.5)):
+                column.append(x)  # grads: right's part of grad ln pi
+            cell, done = nxt, terminated or truncated
+        A = gae(rewards, table[cells], table[nexts], term, trunc, 1.0, lam)
+        est[i] = (A * np.array(grads)[:, None]).T @ np.eye(N)[cells]
+    print(f"{EPISODES:,} episodes of the uniform policy, scored with GAE(1, lambda)")
+    print(f"{'':&gt;6} {'spread with':&gt;11}   largest gap from exact, s.e.")
+    print(f"{'lambda':&gt;6} {'v_pi':&gt;11}" + "".join(f"{name:&gt;12}" for name in critics))
+    for j, l in enumerate(LAMBDAS):
+        gaps = []
+        for k, v_hat in enumerate(critics.values()):
+            e = est[:, k * len(LAMBDAS) + j]
+            se = e.std(axis=0) / EPISODES**0.5
+            gaps.append((np.abs(e.mean(axis=0) - average_update(v_hat, l)) / se).max())
+        spread = np.sqrt(est[:, j].var(axis=0).sum())  # the first critic, v_pi
+        print(f"{l:6g} {spread:11.0f}" + "".join(f"{g:12.1f}" for g in gaps))
+
+
+if __name__ == "__main__":
+    main(*map(int, sys.argv[1:]))</code></pre>
+          </figure>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">output of uv run spread_by_lambda.py</span><span>text</span></div>
+            <pre><code data-language="text">100,000 episodes of the uniform policy, scored with GAE(1, lambda)
+       spread with   largest gap from exact, s.e.
+lambda        v_pi        v_pi   v_pi + 50
+     0          82         1.5         1.5
+   0.5          79         1.2         1.2
+   0.8          87         1.9         1.6
+   0.9         106         2.3         1.9
+  0.95         141         2.4         2.1
+  0.99         272         2.3         2.3
+     1         462         2.4         2.0</code></pre>
+          </figure>
+        </details>
+        <p>With the exact critic the spread is 82 at λ = 0, <code>check_bias.py</code>'s figure for actor-critic, and stays between 79 and 87 up to λ = 0.8. It then climbs to 106 at 0.9, 141 at 0.95 and 462 at 1. Every sampled average lands within 2.4 standard errors of its exact value, and other seeds give the same spreads.</p>
+        <p>So the step from λ = 0.9 to 0.95 adds a third to the spread. Against the cell-8 error it also cuts the summed bias by more than a third, and against the +50 critic it raises the bias. PPO's published settings use λ = 0.95, with γ = 0.99.<sup class="nb-cite"><a href="#s6" data-nb-locator="App. A, Tables 3–5, p. 10" data-nb-url="https://arxiv.org/pdf/1707.06347v2#page=10">6</a></sup></p>
+        <aside class="nb-note">
+          <span class="nb-note-label">Problems</span>
+          <p>1. A time limit cuts an episode right after the agent moves from cell 6 to 7, from 7 to 8 and from 8 back to 7. With the exact critic, γ = 1 and λ = 0.5, compute Â for the three moves. Then compute them as CleanRL's loop would, treating the cut as a termination, and say how much it overrates each move. The lesson on <a href="../reinforcement-learning/termination-and-truncation.html">termination and truncation</a> gives the rule for a cut move.</p>
+          <details>
+            <summary>Answer</summary>
+            <p>The TD errors are 13, 15 and, bootstrapping from v̂(7) = −54 at the cut, −1 − 54 + 38 = −17. Working back from 0 gives −17, then 15 + 0.5 × (−17) = 6.5, then 13 + 0.5 × 6.5 = 16.25. Treated as a termination, the last TD error loses the −54 and becomes 37, and the recursion gives 37, 33.5 and 29.75. Each move is overrated by 54 × 0.5<sup>k</sup>, where k is how many moves it comes before the cut move.</p>
+          </details>
+          <p>2. A critic is 50 too low in every cell. Which way does it push the actor's average update in each cell at λ = 0.9, and which cell's update changes at λ = 0?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>The door's TD error rises by 50, so Â<sub>t</sub> rises by 50λ<sup>T−t−1</sup>, and by more after a move right, which brings the door closer. At λ = 0.9 the bias pushes right in every cell, the +50 critic's bias with its sign flipped. At λ = 0 only cell 9 changes, from 11.40 to 26.40.</p>
+          </details>
+        </aside>
+      </section>
+
+      <section class="nb-bookend" data-nb-section="takeaway" id="takeaway">
+        <p class="nb-bookend-name">The takeaway</p>
+        <div class="nb-bookend-rule"></div>
+        <p>GAE(γ, λ) averages the n-step advantage estimates with weights (1 − λ)λ<sup>n−1</sup>, which puts the weight (γλ)<sup>k</sup> on the TD error k moves ahead. It is computed backward as Â<sub>t</sub> = δ<sub>t</sub> + γλÂ<sub>t+1</sub>, starting from 0 at both kinds of ending, with the last TD error bootstrapping only at a time limit. λ = 0 gives one-step actor-critic's δ<sub>t</sub>, and λ = 1 gives REINFORCE's G<sub>t</sub> − v̂(S<sub>t</sub>). A critic wrong in one cell misleads the actor less as λ rises, while the spread of the actor's estimate grows once λ passes 0.8. With γ = 1, an error shared by every cell enters only through the terminating move's TD error, and raising λ carries it back to every cell until λ = 1 makes it a baseline.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Go deeper</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="https://arxiv.org/abs/1506.02438">Schulman and colleagues, High-Dimensional Continuous Control Using Generalized Advantage Estimation</a>: §3 builds the k-step estimators and their average and says when λ adds bias. §4 reads λ as a steeper discount on rewards reshaped by the critic.</dd>
+          <dt>02</dt>
+          <dd><a href="http://incompleteideas.net/book/RLbook2020.pdf#page=311">Sutton and Barto, Reinforcement Learning: An Introduction, chapter 12</a>: §12.1 and Figure 12.2 show the λ-return's weights and where the leftover weight goes at termination, and §12.3 gives the truncated λ-return a time limit needs.</dd>
+          <dt>03</dt>
+          <dd><a href="https://iclr-blog-track.github.io/2022/03/25/ppo-implementation-details/">Huang and colleagues, The 37 Implementation Details of Proximal Policy Optimization</a>: the item on generalized advantage estimation walks through OpenAI's backward loop. Its note on truncation says why the authors' PPO, like OpenAI's, ends a cut episode as a termination would.</dd>
+          <dt>04</dt>
+          <dd><a href="https://arxiv.org/abs/2006.05990">Andrychowicz and colleagues, What Matters In On-Policy Reinforcement Learning? A Large-Scale Empirical Study</a>: §3.4 and Figure 45 compare λ from 0.8 to 0.99 on five continuous-control tasks, where 0.9 performed well and the best λ differed by task.</dd>
+        </dl>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1"><a data-nb-source data-nb-kind="primary" data-nb-note="Read in the authors' free copy of the 2020 printing, http://incompleteideas.net/book/RLbook2020.pdf, which the cited-passage links open. Locators give printed pages; in chapter 12 the PDF page is the printed page plus 22." href="https://mitpress.mit.edu/9780262039246/reinforcement-learning/">MIT Press &middot; Richard S. Sutton and Andrew G. Barto, Reinforcement Learning: An Introduction, 2nd edition, 2018 (2020 printing)</a></li>
+          <li id="s2"><a data-nb-source data-nb-kind="primary" data-nb-note="arXiv v6, 20 October 2018; published as a conference paper at ICLR 2016. Locators give the PDF's page numbers." href="https://arxiv.org/abs/1506.02438">arXiv &middot; John Schulman, Philipp Moritz, Sergey Levine, Michael Jordan and Pieter Abbeel, High-Dimensional Continuous Control Using Generalized Advantage Estimation, 2015 (v6, 2018)</a></li>
+          <li id="s3"><a data-nb-source data-nb-kind="primary" data-nb-note="The file at commit fe8d8a03 (master, 20 April 2026); ppo.py last changed in November 2023. Line numbers are the file's own." href="https://github.com/vwxyzjn/cleanrl/blob/fe8d8a03c41a7ef5b523e2e354bd01c363e786bb/cleanrl/ppo.py">GitHub &middot; CleanRL, cleanrl/ppo.py at commit fe8d8a0</a></li>
+          <li id="s4"><a data-nb-source data-nb-kind="primary" data-nb-note="Primary for how CleanRL's PPO was built and for its authors' note that OpenAI's ppo2 does not bootstrap a truncated episode; Huang's code is in the CleanRL repository (vwxyzjn/cleanrl)." href="https://iclr-blog-track.github.io/2022/03/25/ppo-implementation-details/">ICLR Blog Track &middot; Shengyi Huang, Rousslan Fernand Julien Dossa, Antonin Raffin, Anssi Kanervisto and Weixun Wang, The 37 Implementation Details of Proximal Policy Optimization, 2022</a></li>
+          <li id="s5"><a data-nb-source data-nb-kind="primary" data-nb-note="The file at tag v2.9.2 (commit 0cdcd200, October 2026). Line numbers are the file's own." href="https://github.com/DLR-RM/stable-baselines3/blob/v2.9.2/stable_baselines3/common/on_policy_algorithm.py">DLR-RM &middot; Stable-Baselines3 2.9.2 source, stable_baselines3/common/on_policy_algorithm.py</a></li>
+          <li id="s6"><a data-nb-source data-nb-kind="primary" href="https://arxiv.org/abs/1707.06347">arXiv &middot; John Schulman, Filip Wolski, Prafulla Dhariwal, Alec Radford and Oleg Klimov, Proximal Policy Optimization Algorithms, 2017 (v2)</a></li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
