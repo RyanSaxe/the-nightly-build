@@ -1,0 +1,620 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Four bugs in gVisor's own code take a container to host root · Feature</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "feature",
+        "slug": "gvisor-systrap-escape-chain",
+        "template": "article",
+        "title": "Four bugs in gVisor's own code take a container to host root",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-10",
+        "tags": ["security", "sandboxing", "gvisor"],
+        "sources": 24,
+        "words": 1194,
+        "reading_minutes": 5,
+        "dek": "Theori's Xint chained them from an attacker-supplied container image through systrap and DirectFS, both on by default in the gVisor releases of 22 October to 11 November.",
+        "harness": "Claude Code",
+        "model": "claude-opus-5-5"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Feature</div>
+        <h1 class="nb-title">
+          Four bugs in gVisor's own code take a container to host root
+        </h1>
+        <p class="nb-dekline">
+          Theori's Xint chained them from an attacker-supplied container image
+          through systrap and DirectFS, both on by default in the gVisor
+          releases of 22 October to 11 November.
+        </p>
+        <div class="nb-byline">
+          <span>5 min read</span><span>2026-12-10</span>
+        </div>
+      </header>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>Every fix is a gVisor patch</h2>
+        <p>
+          On 8 December Xint, the security platform sold by Theori, published
+          four gVisor bugs that together take an attacker-controlled container
+          image to root on the host, with "No special flags or
+          additional configuration".<sup class="nb-cite"><a href="#s1">1</a></sup>
+          Three are in systrap, which intercepts the sandboxed program's system
+          calls, and one is in DirectFS, which lets gVisor open container files
+          itself. Both were on by default in every affected release, 20261019.0
+          through 20261109.0, published 22 October to 11 November.<sup
+            class="nb-cite"
+            ><a href="#s2">2</a></sup
+          ><sup class="nb-cite"><a href="#s3">3</a></sup
+          ><sup class="nb-cite"><a href="#s4">4</a></sup>
+        </p>
+        <p>
+          gVisor's documentation says an attacker breaking out "would need to
+          simultaneously exploit the gVisor Sentry kernel and the host Linux
+          kernel".<sup class="nb-cite"><a href="#s5">5</a></sup>
+          The fixes for all four bugs touch only gVisor's own Go
+          packages.<sup class="nb-cite"><a href="#s6">6</a></sup
+          ><sup class="nb-cite"><a href="#s7">7</a></sup
+          ><sup class="nb-cite"><a href="#s8">8</a></sup
+          ><sup class="nb-cite"><a href="#s9">9</a></sup>
+          Read against those patches, the chain asks the host kernel for nothing
+          it was not built to do: a seccomp filter on a stub process, then a
+          memory mapping of a block device. Neither Xint nor gVisor puts it in
+          those terms.
+        </p>
+      </section>
+
+      <section data-nb-section="stub-to-host-disk" id="stub-to-host-disk">
+        <h2>Stub to host disk</h2>
+        <p>
+          gVisor's first layer is the Sentry, a kernel written in Go that
+          answers the application's system calls itself, under seccomp,
+          namespaces, cgroups and pivot_root.<sup class="nb-cite"><a href="#s5">5</a></sup>
+          Under systrap, application threads run in stub processes that the
+          Sentry controls through ptrace, each under "a very restrictive seccomp
+          filter", and the two sides share memory.<sup class="nb-cite"
+            ><a href="#s10">10</a></sup
+          >
+          Under DirectFS, the Gofer, a more privileged helper, hands the Sentry
+          file descriptors for the container's mounts.<sup class="nb-cite"
+            ><a href="#s11">11</a></sup
+          >
+        </p>
+        <figure class="nb-figure">
+          <svg
+            viewBox="0 0 400 538"
+            role="img"
+            aria-label="Diagram of the four-bug gVisor escape chain against gVisor's layers. Left, top to bottom: application, systrap stub process, Sentry, DirectFS, host kernel. Right: an attacker-controlled image starts the chain; bug 1 in the stub leaves a released stack writable, giving host clone, mmap and seccomp calls with the attacker's arguments; bugs 2 and 3 in the Sentry take the trapped call numbers 56 and 317 as a stub PID and a listener FD, registering the attacker's process as a stub and giving FD 317 two owners; bug 4 in DirectFS opens a block device through the hijacked FD before its type check; the chain ends with the host root block device read and written and code running as host UID 0."
+            style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"
+          >
+            <defs>
+              <marker
+                id="gv-arrow"
+                viewBox="0 0 10 10"
+                refX="9"
+                refY="5"
+                markerWidth="7"
+                markerHeight="7"
+                orient="auto-start-reverse"
+              >
+                <path d="M0 0 L10 5 L0 10 z" style="fill: var(--ink)" />
+              </marker>
+            </defs>
+
+            <rect x="4" y="4" width="392" height="72" rx="6" style="fill: var(--panel)" />
+            <rect x="4" y="84" width="392" height="98" rx="6" style="fill: var(--panel)" />
+            <rect x="4" y="190" width="392" height="150" rx="6" style="fill: var(--panel)" />
+            <rect x="4" y="348" width="392" height="86" rx="6" style="fill: var(--panel)" />
+            <rect x="4" y="442" width="392" height="92" rx="6" style="fill: var(--panel)" />
+
+            <g style="font-family: var(--sans); fill: var(--ink)">
+              <text x="14" y="26" style="font-size: 12.5px; font-weight: 600">Application</text>
+              <text x="14" y="106" style="font-size: 12.5px; font-weight: 600">systrap stub</text>
+              <text x="14" y="212" style="font-size: 12.5px; font-weight: 600">Sentry</text>
+              <text x="14" y="370" style="font-size: 12.5px; font-weight: 600">DirectFS</text>
+              <text x="14" y="464" style="font-size: 12.5px; font-weight: 600">Host kernel</text>
+            </g>
+            <g style="font-family: var(--sans); fill: var(--ink-soft); font-size: 10.5px">
+              <text x="14" y="122">host process under</text>
+              <text x="14" y="136">a seccomp filter</text>
+              <text x="14" y="228">Go kernel; seccomp,</text>
+              <text x="14" y="242">namespaces, pivot_root</text>
+              <text x="14" y="386">Gofer-donated FDs</text>
+              <text x="14" y="480">no host-kernel fix;</text>
+              <text x="14" y="494">device cgroup only</text>
+              <text x="14" y="508">from 20261116.0</text>
+            </g>
+
+            <g style="stroke-width: 1.5">
+              <rect x="150" y="14" width="238" height="52" rx="5" style="fill: var(--bg); stroke: var(--ink-soft)" />
+              <rect x="150" y="96" width="238" height="74" rx="5" style="fill: var(--bg); stroke: var(--chart-1)" />
+              <rect x="150" y="198" width="238" height="56" rx="5" style="fill: var(--bg); stroke: var(--chart-1)" />
+              <rect x="150" y="274" width="238" height="58" rx="5" style="fill: var(--bg); stroke: var(--chart-1)" />
+              <rect x="150" y="358" width="238" height="66" rx="5" style="fill: var(--bg); stroke: var(--chart-2)" />
+              <rect x="150" y="458" width="238" height="66" rx="5" style="fill: var(--bg); stroke: var(--chart-4); stroke-width: 2.5" />
+            </g>
+
+            <g style="font-family: var(--sans); font-size: 11px; font-weight: 600">
+              <circle cx="168" cy="114" r="10" style="fill: var(--chart-1)" />
+              <circle cx="168" cy="216" r="10" style="fill: var(--chart-1)" />
+              <circle cx="168" cy="292" r="10" style="fill: var(--chart-1)" />
+              <circle cx="168" cy="376" r="10" style="fill: var(--chart-2)" />
+              <text x="168" y="118" text-anchor="middle" style="fill: var(--panel)">1</text>
+              <text x="168" y="220" text-anchor="middle" style="fill: var(--panel)">2</text>
+              <text x="168" y="296" text-anchor="middle" style="fill: var(--panel)">3</text>
+              <text x="168" y="380" text-anchor="middle" style="fill: var(--panel)">4</text>
+            </g>
+
+            <g style="font-family: var(--sans); fill: var(--ink); font-size: 11px">
+              <text x="162" y="36">Attacker-controlled OCI image,</text>
+              <text x="162" y="52">default runsc flags</text>
+
+              <text x="184" y="118">Released stack stays writable:</text>
+              <text x="184" y="134">host clone, mmap and seccomp</text>
+              <text x="184" y="150">with the attacker's arguments</text>
+
+              <text x="184" y="220">Trapped clone leaves 56 in RAX:</text>
+              <text x="184" y="236">attacker's process made a stub</text>
+
+              <text x="184" y="296">Trapped seccomp leaves 317:</text>
+              <text x="184" y="312">two owners, then a double close</text>
+
+              <text x="184" y="380">Hijacked FD opens a block</text>
+              <text x="184" y="396">device before the type check</text>
+
+              <text x="162" y="482" style="font-weight: 600">Host root block device</text>
+              <text x="162" y="498">read and written; code</text>
+              <text x="162" y="514">runs as host UID 0</text>
+            </g>
+            <g style="font-family: var(--sans); fill: var(--ink-soft); font-size: 9.5px">
+              <text x="184" y="164">fix #18072</text>
+              <text x="184" y="248">fix #18073</text>
+              <text x="184" y="326">fix #18074</text>
+              <text x="184" y="410">fix #15597</text>
+            </g>
+
+            <g style="stroke: var(--ink); stroke-width: 1.5; fill: none">
+              <line x1="269" y1="66" x2="269" y2="94" marker-end="url(#gv-arrow)" />
+              <line x1="269" y1="170" x2="269" y2="198" marker-end="url(#gv-arrow)" />
+              <line x1="269" y1="254" x2="269" y2="272" marker-end="url(#gv-arrow)" />
+              <line x1="269" y1="332" x2="269" y2="356" marker-end="url(#gv-arrow)" />
+              <line x1="269" y1="424" x2="269" y2="456" marker-end="url(#gv-arrow)" />
+            </g>
+          </svg>
+          <figcaption>
+            Fig. 1 · Xint's chain against gVisor's documented layers, with each
+            bug's fix. Conceptual layout.<sup class="nb-cite"
+              ><a href="#s1">1</a></sup
+            ><sup class="nb-cite"><a href="#s5">5</a></sup>
+          </figcaption>
+        </figure>
+        <p>
+          Bug 1: if a stub thread's setup failed after the stub had mapped its
+          stack, the Sentry reused that shared memory while the stub could still
+          write to it.<sup class="nb-cite"><a href="#s6">6</a></sup>
+          Per Xint, the application can then make the host calls the stub's
+          filter allows, among them clone, mmap and seccomp, "with
+          attacker-controlled arguments".<sup class="nb-cite"
+            ><a href="#s1">1</a></sup
+          ><sup class="nb-cite"><a href="#s12">12</a></sup>
+          gVisor's security model says applications cannot "directly craft
+          specific arguments or flags for the host System
+          API".<sup class="nb-cite"><a href="#s13">13</a></sup>
+          Xint does not say how the attacker forces the failure. The diffs show
+          that it crashed the sandbox until a 16 October change, first shipped
+          in release-20261019.0, made it return an error.<sup class="nb-cite"
+            ><a href="#s14">14</a></sup
+          ><sup class="nb-cite"><a href="#s3">3</a></sup>
+        </p>
+        <p>
+          Bugs 2 and 3 build on Bug 1. The Sentry injects clone and seccomp
+          calls into a stub and reads each result from RAX. A filter the
+          attacker installs traps those calls unrun, leaving the call number
+          there: 56 or 317 on x86-64.<sup class="nb-cite"
+            ><a href="#s1">1</a></sup
+          ><sup class="nb-cite"><a href="#s15">15</a></sup>
+          The Sentry took 56 as a new stub's PID without checking that a child
+          existed, registering "an attacker-controlled process as the new
+          stub".<sup class="nb-cite"><a href="#s7">7</a></sup
+          ><sup class="nb-cite"><a href="#s1">1</a></sup>
+          It took 317 as a seccomp listener FD without checking for an owner,
+          so two stub objects owned FD 317.<sup class="nb-cite"
+            ><a href="#s8">8</a></sup
+          >
+          Per Xint, the first close frees the number for a DirectFS FD the
+          Sentry caches, and the second close shuts it. If a directory holding
+          host block-device nodes then takes FD 317, the cache points there.
+          Xint does not say how the attacker's process becomes PID 56 or where that
+          directory comes from.<sup class="nb-cite"><a href="#s1">1</a></sup>
+        </p>
+        <p>
+          Bug 4: DirectFS opened files through that cached parent FD and checked
+          their type afterwards.<sup class="nb-cite"><a href="#s9">9</a></sup
+          ><sup class="nb-cite"><a href="#s1">1</a></sup>
+          In that gap, Xint says, the attacker maps the host's root block device
+          writable, and the mapping outlives the FD. The chain then reads and
+          writes the host filesystem and runs code as host UID 0.<sup class="nb-cite"
+            ><a href="#s1">1</a></sup
+          >
+        </p>
+      </section>
+
+      <section
+        data-nb-section="settings-it-ran-under"
+        id="settings-it-ran-under"
+      >
+        <h2>The settings it ran under</h2>
+        <table class="nb-table">
+          <caption>
+            The affected releases as shipped.<sup class="nb-cite"
+              ><a href="#s2">2</a></sup
+            ><sup class="nb-cite"><a href="#s15">15</a></sup
+            ><sup class="nb-cite"><a href="#s16">16</a></sup>
+          </caption>
+          <thead>
+            <tr>
+              <th>Condition</th>
+              <th class="txt">What is known</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>systrap platform</td>
+              <td class="txt">
+                Bugs 1 to 3 are systrap code. KVM exposure is "not established",
+                per the Cloud Security Alliance.
+              </td>
+            </tr>
+            <tr>
+              <td>DirectFS on</td>
+              <td class="txt">
+                Bug 4 is DirectFS code. Turning it off is "not
+                vendor-validated", per the same note.
+              </td>
+            </tr>
+            <tr>
+              <td>No device cgroup</td>
+              <td class="txt">
+                Added in 20261116.0.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          When DirectFS became the default in 2023, its designers wrote that
+          they had "decreased our dependence on the syscall filters" and
+          "increased our dependence on Linux's filesystem isolation
+          protections."<sup class="nb-cite"><a href="#s11">11</a></sup>
+          With DirectFS on, the Sentry opens host files itself, and Bug 4 is in
+          that code.
+        </p>
+      </section>
+
+      <section
+        data-nb-section="fixed-before-it-was-public"
+        id="fixed-before-it-was-public"
+      >
+        <h2>Fixed before it was public</h2>
+        <ol class="nb-timeline">
+          <li class="nb-tl-event">
+            <span class="nb-tl-date">24 Oct</span>
+            <h3>
+              Taisic Yun finds the bugs "using Xint"<sup class="nb-cite"
+                ><a href="#s1">1</a></sup
+              >
+            </h3>
+          </li>
+          <li class="nb-tl-event">
+            <span class="nb-tl-date">3 Nov</span>
+            <h3>
+              Xint reports to gVisor<sup class="nb-cite"><a href="#s1">1</a></sup>
+            </h3>
+            <p>
+              Bug 4, Xint says, duplicated an earlier report by Mohammed Hanan
+              M T P and Parsa Babadi.
+            </p>
+          </li>
+          <li class="nb-tl-event major">
+            <span class="nb-tl-date">17 Nov</span>
+            <h3>
+              release-20261116.0 fixes DirectFS and adds a device
+              cgroup<sup class="nb-cite"><a href="#s17">17</a></sup>
+            </h3>
+            <p>
+              #15597, opened on 9 October, reopens files through
+              <code>/proc/self/fd</code>. #16485 limits which host devices the
+              sandbox can reach.<sup class="nb-cite"><a href="#s9">9</a></sup
+              ><sup class="nb-cite"><a href="#s16">16</a></sup>
+            </p>
+          </li>
+          <li class="nb-tl-event major">
+            <span class="nb-tl-date">2 Dec</span>
+            <h3>
+              release-20261130.0 ships the systrap fixes<sup class="nb-cite"
+                ><a href="#s18">18</a></sup
+              >
+            </h3>
+            <p>
+              Xint says it "blocks the four-bug escape chain". That day Xint also
+              reported a #15597 bypass, "currently under vendor review".<sup class="nb-cite"><a href="#s1">1</a></sup>
+            </p>
+          </li>
+          <li class="nb-tl-event">
+            <span class="nb-tl-date">8 Dec</span>
+            <h3>
+              Xint publishes<sup class="nb-cite"><a href="#s1">1</a></sup>
+            </h3>
+            <p>
+              As of 10 December there is no CVE, GitHub advisory or Google Cloud
+              bulletin for the chain.<sup class="nb-cite"
+                ><a href="#s19">19</a></sup
+              ><sup class="nb-cite"><a href="#s20">20</a></sup
+              ><sup class="nb-cite"><a href="#s21">21</a></sup>
+            </p>
+          </li>
+        </ol>
+        <p>
+          gVisor's policy gives CVEs to escapes that need only a sandbox image in
+          a default configuration, and Google assigned CVE-2026-96812 to an image-based
+          escape in September.<sup class="nb-cite"><a href="#s22">22</a></sup
+          ><sup class="nb-cite"><a href="#s23">23</a></sup>
+          Nobody has explained why this chain has none. No managed service has
+          said which builds it ran. Google's GKE Sandbox documentation names
+          no gVisor platform, DirectFS setting or release.<sup class="nb-cite"
+            ><a href="#s24">24</a></sup
+          >
+          Nobody has said whether releases 20261116.0 to 20261123.2, with Bug 4
+          fixed and Bugs 1 to 3 open, are exposed.
+        </p>
+        <p>
+          Xint recommends release-20261130.0, and no public commit is
+          identifiable as a fix for the #15597 bypass. Only the device cgroup's
+          commit claims a guarantee from the host kernel: "the kernel enforces
+          the whitelist no matter what the sentry does." It leaves "Sandboxes
+          created without a device cgroup" as they are, and how many run
+          without one has not been reported.<sup class="nb-cite"
+            ><a href="#s16">16</a></sup
+          >
+        </p>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="TL;DR; §2.4; §3.1–3.5; §4.1; §5 timeline"
+              href="https://xint.io/blog/4-vulnerabilities-that-enabled-a-gvisor-escape"
+              >Xint · 4 vulnerabilities that enabled a gVisor escape</a
+            >
+          </li>
+          <li id="s2">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="lines 109 (platform) and 170 (directfs)"
+              href="https://github.com/gvisor/gvisor/blob/release-20261109.0/runsc/config/flags.go"
+              >gVisor · runsc default flags</a
+            >
+          </li>
+          <li id="s3">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="release date; notes: Stop panicking in createSysmsgThreadLocked"
+              href="https://github.com/gvisor/gvisor/releases/tag/release-20261019.0"
+              >gVisor · release-20261019.0</a
+            >
+          </li>
+          <li id="s4">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="release date"
+              href="https://github.com/gvisor/gvisor/releases/tag/release-20261109.0"
+              >gVisor · release-20261109.0</a
+            >
+          </li>
+          <li id="s5">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="How does gVisor provide isolation?"
+              href="https://gvisor.dev/docs/architecture_guide/intro/"
+              >gVisor · Security introduction</a
+            >
+          </li>
+          <li id="s6">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="commit message; subprocess.go"
+              href="https://github.com/gvisor/gvisor/commit/a8d96b1feb0decb90b6d217144d085aa4bc404a9"
+              >gVisor · Fix #18072</a
+            >
+          </li>
+          <li id="s7">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="commit message; subprocess_linux.go createStub"
+              href="https://github.com/gvisor/gvisor/commit/cb902bf402e9f58e0da355662d387d57e29a5bfa"
+              >gVisor · Fix #18073</a
+            >
+          </li>
+          <li id="s8">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="commit message; syscall_thread.go"
+              href="https://github.com/gvisor/gvisor/commit/f701c9290710daa66fa52631a2bceba1bf8b3491"
+              >gVisor · Fix #18074</a
+            >
+          </li>
+          <li id="s9">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="description; directfs_inode.go"
+              href="https://github.com/gvisor/gvisor/pull/15597"
+              >gVisor · Fix #15597</a
+            >
+          </li>
+          <li id="s10">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="paragraph beginning “Systrap relies on multiple techniques”"
+              href="https://gvisor.dev/blog/2023/04/28/systrap-release/"
+              >gVisor blog · Releasing Systrap</a
+            >
+          </li>
+          <li id="s11">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="“Directfs” section"
+              href="https://gvisor.dev/blog/2023/06/27/directfs/"
+              >gVisor blog · Directfs</a
+            >
+          </li>
+          <li id="s12">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="attachedThread(), stub seccomp rules"
+              href="https://github.com/gvisor/gvisor/blob/release-20261019.0/pkg/sentry/platform/systrap/subprocess_linux.go"
+              >gVisor · systrap stub filter</a
+            >
+          </li>
+          <li id="s13">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="Goals: Limiting Exposure"
+              href="https://gvisor.dev/docs/architecture_guide/security/"
+              >gVisor · Security Model</a
+            >
+          </li>
+          <li id="s14">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="subprocess.go: panics become error returns"
+              href="https://github.com/gvisor/gvisor/commit/f56fca7bacef8191f9d4dcc0245f749bc328895e"
+              >gVisor · Commit f56fca7b</a
+            >
+          </li>
+          <li id="s15">
+            <a
+              data-nb-source
+              data-nb-kind="secondary"
+              data-nb-locator="Affected and Fixed Versions; Recommendations"
+              href="https://labs.cloudsecurityalliance.org/research/csa-research-note-gvisor-sandbox-escape-agent-isolation-2026/"
+              >CSA · Research note</a
+            >
+          </li>
+          <li id="s16">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="commit message"
+              href="https://github.com/gvisor/gvisor/commit/c0c0c2dd6b5c"
+              >gVisor · Device cgroup #16485</a
+            >
+          </li>
+          <li id="s17">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="release notes"
+              href="https://github.com/gvisor/gvisor/releases/tag/release-20261116.0"
+              >gVisor · release-20261116.0</a
+            >
+          </li>
+          <li id="s18">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="release notes"
+              href="https://github.com/gvisor/gvisor/releases/tag/release-20261130.0"
+              >gVisor · release-20261130.0</a
+            >
+          </li>
+          <li id="s19">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-note="Searched gvisor, systrap, directfs; 1 Sep to 10 Dec 2026"
+              href="https://nvd.nist.gov/vuln/search"
+              >NIST · NVD</a
+            >
+          </li>
+          <li id="s20">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-note="None published as of 10 Dec 2026"
+              href="https://github.com/gvisor/gvisor/security/advisories"
+              >gVisor · Security advisories</a
+            >
+          </li>
+          <li id="s21">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-note="Latest entry GCP-2026-094, 8 Dec 2026"
+              href="https://docs.cloud.google.com/support/bulletins"
+              >Google Cloud · Security bulletins</a
+            >
+          </li>
+          <li id="s22">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="Which issues get CVEs?; Attacker prerequisites; scope table"
+              href="https://gvisor.dev/security/"
+              >gVisor · Security policy</a
+            >
+          </li>
+          <li id="s23">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="summary; published; cna_assigner"
+              href="https://osv.dev/vulnerability/CVE-2026-96812"
+              >OSV · CVE-2026-96812</a
+            >
+          </li>
+          <li id="s24">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              href="https://docs.cloud.google.com/kubernetes-engine/docs/concepts/sandbox-pods"
+              >Google Cloud · GKE Sandbox</a
+            >
+          </li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
