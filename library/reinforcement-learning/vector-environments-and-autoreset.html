@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Gymnasium's default autoreset records a move that never happened · Reinforcement Learning</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "reinforcement-learning",
+        "slug": "vector-environments-and-autoreset",
+        "template": "lesson",
+        "title": "Gymnasium's default autoreset records a move that never happened",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-10",
+        "tags": [],
+        "sources": 8,
+        "words": 4041,
+        "reading_minutes": 18,
+        "dek": "Leave that move out of the batch, and advantages from three hallway copies stepped together match the single-hallway pass exactly.",
+        "harness": "Claude Code",
+        "model": "claude-opus-5-5"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Reinforcement Learning</div>
+        <h1 class="nb-title">Gymnasium's default autoreset records a move that never happened</h1>
+        <p class="nb-dekline">Leave that move out of the batch, and advantages from three hallway copies stepped together match the single-hallway pass exactly.</p>
+        <div class="nb-byline">
+          <span>18 min read</span><span>2026-12-10</span>
+        </div>
+      </header>
+
+      <section class="nb-bookend" data-nb-section="why" id="why">
+        <p class="nb-bookend-name">Why this matters</p>
+        <div class="nb-bookend-rule"></div>
+        <p>Generalized advantage estimation runs backward over a sequence of moves and restarts its sum wherever an episode ends. Stable-Baselines3 and CleanRL collect their moves from N copies of an environment at once, through a vector environment. A vector environment takes one action per copy on each call and restarts any copy whose episode has ended, which is called autoreset. The moves then form a table with one column per copy, and each column holds several episodes that end at different rows. Gymnasium's default mode, next-step autoreset, restarts a finished copy on the following call, and that call adds a row whose move never happened. Given a rollout from Gymnasium's next-step or same-step autoreset, you can mark which rows are real moves, find the cell each move reached, and restart each column's sum where its episodes end. PPO, which the next lessons build, trains on rollouts collected this way.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Background</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="../reinforcement-learning/generalized-advantage-estimation.html">Generalized advantage estimation's λ sets how far back each TD error reaches</a>: <code>gae()</code> in <code>gae.py</code>, the backward pass that this lesson runs over every column at once and checks against.</dd>
+          <dt>02</dt>
+          <dd><a href="../reinforcement-learning/one-step-actor-critic.html">A critic that overrates every cell by 50 misleads its actor only beside the door</a>: the hallway, and <code>hallway.py</code> with <code>make</code>, <code>policy</code> and <code>solve</code>, which this lesson imports unchanged.</dd>
+          <dt>03</dt>
+          <dd><a href="../reinforcement-learning/termination-and-truncation.html">Q-learning that treats its time limit as terminal learns the values of a different grid</a>: Gymnasium's single-environment contract, the <code>TimeLimit</code> wrapper, and why a move cut by a time limit still bootstraps from its last cell.</dd>
+          <dt>04</dt>
+          <dd><a href="../reinforcement-learning/training-an-off-the-shelf-agent.html">PPO's greedy arrows outscore the sampled moves its training curve averages</a>: Stable-Baselines3's PPO trained off the shelf, which wraps its environment in a vector environment of its own.</dd>
+        </dl>
+      </section>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>Copy 0's jump from cell 6 to the start</h2>
+        <p>Take three copies of the hallway from the lesson on <a href="../reinforcement-learning/one-step-actor-critic.html">one-step actor-critic</a>, each capped at 20 moves, and step them together. Each call to <code>step</code> takes three actions, one per copy, and returns three of everything. One call fills one row of a rollout, the buffer of moves collected between two updates, and each copy fills a column. The agent picks right with probability 0.8 in every cell, so some episodes reach the door and others stop at the cap. Fig.&nbsp;1 shows rows 18 to 20.</p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 205" role="img" aria-label="Three lanes, one per hallway copy, for rows 18 to 20 under next-step autoreset. Copy 0 moves 6 to 7 to 6, truncated at row 19, then restarts to cell 0 at row 20 with reward 0, ignoring its action. Copy 1 moves 0, 1, 0, 1, paying -1 each row. Copy 2 moves 6 to 5 to 4, truncated at row 19, then restarts to cell 0 at row 20 with reward 0." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"><defs><marker id="f1-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" style="fill: context-stroke"/></marker></defs>
+<text x="131.0" y="20.0" text-anchor="middle" style="font-family: var(--sans); font-size: 10.5px; fill: var(--ink); font-weight: 600">row 18</text>
+<text x="221.0" y="20.0" text-anchor="middle" style="font-family: var(--sans); font-size: 10.5px; fill: var(--ink); font-weight: 600">row 19</text>
+<text x="311.0" y="20.0" text-anchor="middle" style="font-family: var(--sans); font-size: 10.5px; fill: var(--ink); font-weight: 600">row 20</text>
+<text x="30.0" y="65.5" text-anchor="middle" style="font-family: var(--sans); font-size: 10px; fill: var(--ink-soft)">copy 0</text>
+<line x1="99.0" y1="62.0" x2="163.0" y2="62.0" marker-end="url(#f1-head)" style="stroke: var(--ink-soft); stroke-width: 1.4"/>
+<text x="131.0" y="55.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9.5px; fill: var(--ink-soft)">&#8722;1</text>
+<line x1="189.0" y1="62.0" x2="253.0" y2="62.0" marker-end="url(#f1-head)" style="stroke: var(--ink-soft); stroke-width: 1.4"/>
+<text x="221.0" y="55.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9.5px; fill: var(--ink-soft)">&#8722;1, truncated</text>
+<line x1="279.0" y1="62.0" x2="343.0" y2="62.0" marker-end="url(#f1-head)" style="stroke: var(--chart-1); stroke-width: 1.4; stroke-dasharray: 4 3"/>
+<text x="311.0" y="55.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9.5px; fill: var(--chart-1)">0, restart</text>
+<text x="311.0" y="77.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--chart-1)">action ignored</text>
+<circle cx="86" cy="62" r="11" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.9"/><text x="86.0" y="66.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11.5px; fill: var(--ink)">6</text>
+<circle cx="176" cy="62" r="11" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.9"/><text x="176.0" y="66.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11.5px; fill: var(--ink)">7</text>
+<circle cx="266" cy="62" r="11" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.9"/><text x="266.0" y="66.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11.5px; fill: var(--ink)">6</text>
+<circle cx="356" cy="62" r="11" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.9"/><text x="356.0" y="66.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11.5px; fill: var(--ink)">0</text>
+<text x="30.0" y="125.5" text-anchor="middle" style="font-family: var(--sans); font-size: 10px; fill: var(--ink-soft)">copy 1</text>
+<line x1="99.0" y1="122.0" x2="163.0" y2="122.0" marker-end="url(#f1-head)" style="stroke: var(--ink-soft); stroke-width: 1.4"/>
+<text x="131.0" y="115.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9.5px; fill: var(--ink-soft)">&#8722;1</text>
+<line x1="189.0" y1="122.0" x2="253.0" y2="122.0" marker-end="url(#f1-head)" style="stroke: var(--ink-soft); stroke-width: 1.4"/>
+<text x="221.0" y="115.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9.5px; fill: var(--ink-soft)">&#8722;1</text>
+<line x1="279.0" y1="122.0" x2="343.0" y2="122.0" marker-end="url(#f1-head)" style="stroke: var(--ink-soft); stroke-width: 1.4"/>
+<text x="311.0" y="115.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9.5px; fill: var(--ink-soft)">&#8722;1</text>
+<circle cx="86" cy="122" r="11" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.9"/><text x="86.0" y="126.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11.5px; fill: var(--ink)">0</text>
+<circle cx="176" cy="122" r="11" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.9"/><text x="176.0" y="126.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11.5px; fill: var(--ink)">1</text>
+<circle cx="266" cy="122" r="11" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.9"/><text x="266.0" y="126.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11.5px; fill: var(--ink)">0</text>
+<circle cx="356" cy="122" r="11" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.9"/><text x="356.0" y="126.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11.5px; fill: var(--ink)">1</text>
+<text x="30.0" y="185.5" text-anchor="middle" style="font-family: var(--sans); font-size: 10px; fill: var(--ink-soft)">copy 2</text>
+<line x1="99.0" y1="182.0" x2="163.0" y2="182.0" marker-end="url(#f1-head)" style="stroke: var(--ink-soft); stroke-width: 1.4"/>
+<text x="131.0" y="175.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9.5px; fill: var(--ink-soft)">&#8722;1</text>
+<line x1="189.0" y1="182.0" x2="253.0" y2="182.0" marker-end="url(#f1-head)" style="stroke: var(--ink-soft); stroke-width: 1.4"/>
+<text x="221.0" y="175.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9.5px; fill: var(--ink-soft)">&#8722;1, truncated</text>
+<line x1="279.0" y1="182.0" x2="343.0" y2="182.0" marker-end="url(#f1-head)" style="stroke: var(--chart-1); stroke-width: 1.4; stroke-dasharray: 4 3"/>
+<text x="311.0" y="175.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9.5px; fill: var(--chart-1)">0, restart</text>
+<text x="311.0" y="197.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--chart-1)">action ignored</text>
+<circle cx="86" cy="182" r="11" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.9"/><text x="86.0" y="186.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11.5px; fill: var(--ink)">6</text>
+<circle cx="176" cy="182" r="11" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.9"/><text x="176.0" y="186.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11.5px; fill: var(--ink)">5</text>
+<circle cx="266" cy="182" r="11" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.9"/><text x="266.0" y="186.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11.5px; fill: var(--ink)">4</text>
+<circle cx="356" cy="182" r="11" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.9"/><text x="356.0" y="186.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11.5px; fill: var(--ink)">0</text></svg>
+          <figcaption>Fig.&nbsp;1 · Three hallway copies stepped together under Gymnasium's default autoreset. Each circle is a cell, and each arrow is one row, labeled with the reward it returned. Numbers from the output of <code>vector_gae.py</code>.</figcaption>
+        </figure>
+        <p>At row 19, copies 0 and 2 make their 20th move, from cell 7 to 6 and from 5 to 4. Each pays −1 and comes back with truncated set. Copy 1 moves from cell 1 to 0. At row 20 the agent picks an action for every copy, as it does on every row, but copies 0 and 2 ignore theirs. Each restarts, reports cell 0 with a reward of 0, and sets neither flag.</p>
+        <p>Read as a move, row 20 takes copy 0 from cell 6 to cell 0 for a reward of 0. The hallway has no such move, since every move pays −1 and goes at most one cell. The row records the copy restarting, and it sits in the buffer beside copy 1's real move. The backward pass in <code>gae.py</code>, from the lesson on <a href="../reinforcement-learning/generalized-advantage-estimation.html">generalized advantage estimation</a>, would treat it as one more move.</p>
+      </section>
+
+      <section data-nb-section="vector-step" id="vector-step">
+        <h2>What a vector step takes and returns</h2>
+        <p>Gymnasium calls an environment that steps copies together a vector environment, and each copy a sub-environment. <code>SyncVectorEnv</code> builds one from a list of functions, each of which makes one copy, and steps the copies one after another in a single process.<sup class="nb-cite"><a href="#s1" data-nb-locator="class docstring, L28; signature, L79–85" data-nb-url="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/vector/sync_vector_env.py#L79-L85">1</a></sup> Here the list holds three functions that each call <code>make(cap=20)</code> from <code>hallway.py</code>, so <code>num_envs</code> is 3. The spaces come in pairs. <code>single_observation_space</code> is one hallway's <code>Discrete(10)</code>, and <code>observation_space</code> is the batch's <code>MultiDiscrete([10 10 10])</code>, one cell per copy. The action spaces pair the same way.<sup class="nb-cite"><a href="#s2" data-nb-locator="VectorEnv class docstring, the attribute list, L120–126" data-nb-url="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/vector/vector_env.py#L120-L126">2</a></sup> <code>reset(seed=0)</code> seeds copy i with 0 + i, so each copy slips on its own random stream.<sup class="nb-cite"><a href="#s1" data-nb-locator="reset, seed + i at L214" data-nb-url="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/vector/sync_vector_env.py#L214">1</a></sup></p>
+        <p><code>step</code> takes an array of three actions. It returns the three observations as one array, the reward and each flag as arrays of shape (3,), and one <code>info</code> dictionary. Each key of <code>info</code> holds an array over the copies. It comes paired with a boolean array, stored under the same key with an underscore in front, that is True for the copies that supplied a value.<sup class="nb-cite"><a href="#s2" data-nb-locator="_add_info, docstring L291–292 and the mask at L337–344" data-nb-url="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/vector/vector_env.py#L284-L345">2</a></sup> A copy that supplied nothing reads 0, or <code>None</code> for an object, so code reads <code>info</code> through the mask.</p>
+        <p><code>AsyncVectorEnv</code> has the same interface but runs each copy in its own process and talks to it through pipes. By default the observations come back through shared memory, which its documentation says helps when they are large, such as images.<sup class="nb-cite"><a href="#s3" data-nb-locator="class docstring, L59–61; shared_memory argument, L145–146" data-nb-url="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/vector/async_vector_env.py#L143-L146">3</a></sup> Every call still sends each copy its action and waits for its reply, so <code>AsyncVectorEnv</code> pays off only when stepping a copy takes longer than that exchange. A hallway move takes far less, so the listings here use <code>SyncVectorEnv</code>. <code>gym.make_vec</code> builds either one from a registered id and passes its extra keyword arguments to the environment, so settings for the vectorizer go in <code>vector_kwargs</code>.<sup class="nb-cite"><a href="#s4" data-nb-locator="make_vec signature and docstring, L835–862; vector_kwargs at L854" data-nb-url="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/envs/registration.py#L835-L862">4</a></sup></p>
+        <p>One of those settings is <code>autoreset_mode</code>, which decides when a finished copy restarts. Gymnasium 1.4.0, which the listings pin, has three modes: next-step, same-step and disabled. Next-step is the default for both vectorizers.<sup class="nb-cite"><a href="#s5" data-nb-locator="Next-Step Mode, second sentence" data-nb-url="https://farama.org/Vector-Autoreset-Mode">5</a></sup><sup class="nb-cite"><a href="#s1" data-nb-locator="signature, autoreset_mode=AutoresetMode.NEXT_STEP, L84" data-nb-url="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/vector/sync_vector_env.py#L84">1</a></sup> Disabled leaves the restart to the caller, who passes <code>reset</code> a mask of the copies to restart.<sup class="nb-cite"><a href="#s5" data-nb-locator="Disabled Mode" data-nb-url="https://farama.org/Vector-Autoreset-Mode">5</a></sup> The rest of this lesson reads rollouts from the other two modes.</p>
+      </section>
+
+      <section data-nb-section="next-step" id="next-step">
+        <h2>Next-step autoreset adds a row the batch must drop</h2>
+        <p>Mark Towers, a Gymnasium maintainer, describes the default: "If a sub-environment terminates or truncates, it is reset in the next step call."<sup class="nb-cite"><a href="#s5" data-nb-locator="Next-Step Mode, first sentence" data-nb-url="https://farama.org/Vector-Autoreset-Mode">5</a></sup> On the call that ends an episode, the copy returns its last observation along with the flag. On the following call it skips its action, resets, and returns the new episode's first observation with reward 0 and both flags False.<sup class="nb-cite"><a href="#s1" data-nb-locator="step, the NEXT_STEP branch, L293–307" data-nb-url="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/vector/sync_vector_env.py#L293-L307">1</a></sup> Call that row a reset row.</p>
+        <p><code>gae()</code> needs, for each move, the cell, the reward, both flags, and the cell the move reached, even when the episode stopped there. Under next-step, the cell a real move reached is always the next row's observation, <code>obs[t+1]</code>. For row 19 it is 6 in copy 0 and 4 in copy 2, the cells where the cap stopped them. So a truncated move bootstraps from its own last cell, as the lesson on <a href="../reinforcement-learning/termination-and-truncation.html">termination and truncation</a> requires.</p>
+        <p>The backward sum restarts from 0 at every ending row, in that row's column only. Copy 0's sum restarts at row 19, so no real move's advantage includes row 20. Row 20's own advantage starts from the TD error 0 + γv̂(0) − v̂(6), for a move from cell 6 to the start that never happened. Kept in the batch, the row would change the probability of an action that copy 0 ignored, and it would pull the critic's estimate for cell 6 toward the start's value. So the batch leaves out every reset row.</p>
+        <p>In <code>vector_gae.py</code>, <code>collect</code> marks each reset row from the flags of the row before. <code>batched_gae</code> is <code>gae()</code> for every column at once, with <code>np.where</code> restarting the sum only in the columns whose episode ended. The demo prints the spaces and rows 18 to 21 in both modes.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">vector_gae.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.5.5"]
+# ///
+"""Collect a rollout from several hallways stepped together, and compute GAE
+over it without crossing an episode boundary, under either autoreset mode.
+"""
+import numpy as np
+from gymnasium.vector import AutoresetMode, SyncVectorEnv
+
+from hallway import N, RIGHT, make, policy
+
+
+def walker(seed, p_right=0.8):
+    """A policy that moves right with probability p_right in every cell."""
+    theta = np.zeros((N, 2))
+    theta[:, RIGHT] = np.log(p_right / (1 - p_right))
+    rng = np.random.default_rng(seed)
+    return lambda obs: (rng.random(len(obs)) &lt; policy(theta)[obs, RIGHT]).astype(np.int64)
+
+
+def collect(envs, act, rows, seed):
+    """Play `rows` vector steps after envs.reset(seed=seed). Returns obs,
+    actions, rewards, terminated, truncated, next_obs and reset_row. obs has
+    rows + 1 entries, and obs[t] is what the policy saw at row t. The others
+    have shape (rows, num_envs). next_obs[t] is the observation that row t's
+    move reached, even if its episode ended there. reset_row[t] marks a copy
+    that spent row t restarting and ignored its action, which only next-step
+    autoreset does."""
+    mode = envs.metadata["autoreset_mode"]
+    assert mode in (AutoresetMode.NEXT_STEP, AutoresetMode.SAME_STEP)
+    obs, _ = envs.reset(seed=seed)
+    restarting = np.zeros(envs.num_envs, dtype=bool)
+    seen, buffer = [obs], []
+    for _ in range(rows):
+        action = act(obs)
+        obs, reward, terminated, truncated, info = envs.step(action)
+        next_obs = obs.copy()
+        if "final_obs" in info:  # same-step: obs already starts the next episode
+            ended = info["_final_obs"]
+            next_obs[ended] = np.stack(info["final_obs"][ended])
+        buffer.append((action, reward, terminated, truncated, next_obs, restarting))
+        restarting = (terminated | truncated) &amp; (mode == AutoresetMode.NEXT_STEP)
+        seen.append(obs)
+    return np.array(seen), *(np.array(column) for column in zip(*buffer))
+
+
+def batched_gae(values, next_values, rewards, terminated, truncated, gamma, lam):
+    """gae() from gae.py for every column at once, on (rows, num_envs) arrays."""
+    advantages = np.zeros(rewards.shape)
+    following = np.zeros(rewards.shape[1])  # A_{t+1} in each column
+    for t in reversed(range(len(rewards))):
+        following = np.where(terminated[t] | truncated[t], 0.0, following)
+        bootstrap = np.where(terminated[t], 0.0, next_values[t])
+        delta = rewards[t] + gamma * bootstrap - values[t]
+        following = advantages[t] = delta + gamma * lam * following
+    return advantages
+
+
+if __name__ == "__main__":
+    envs = SyncVectorEnv([lambda: make(cap=20) for _ in range(3)])
+    print(f"num_envs={envs.num_envs}, autoreset_mode={envs.metadata['autoreset_mode']}")
+    print(f"single_observation_space={envs.single_observation_space},"
+          f" observation_space={envs.observation_space}")
+    print(f"single_action_space={envs.single_action_space}, action_space={envs.action_space}")
+    for mode in (AutoresetMode.NEXT_STEP, AutoresetMode.SAME_STEP):
+        envs = SyncVectorEnv([lambda: make(cap=20) for _ in range(3)], autoreset_mode=mode)
+        act = walker(seed=1)
+        obs, _ = envs.reset(seed=0)
+        print(f"\n{mode.value}: row, obs in, action -&gt; obs out, reward, terminated, truncated")
+        for row in range(22):
+            action = act(obs)
+            new_obs, reward, terminated, truncated, info = envs.step(action)
+            if row &gt;= 18:
+                print(f"{row:3d}  {obs}  {action} -&gt; {new_obs}  {reward}"
+                      f"  {terminated.astype(int)}  {truncated.astype(int)}")
+                if info:
+                    print(f"     info = {info}")
+            obs = new_obs</code></pre>
+        </figure>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run vector_gae.py</span><span>text</span></div>
+          <pre><code data-language="text">num_envs=3, autoreset_mode=AutoresetMode.NEXT_STEP
+single_observation_space=Discrete(10), observation_space=MultiDiscrete([10 10 10])
+single_action_space=Discrete(2), action_space=MultiDiscrete([2 2 2])
+
+NextStep: row, obs in, action -&gt; obs out, reward, terminated, truncated
+ 18  [6 0 6]  [1 1 0] -&gt; [7 1 5]  [-1. -1. -1.]  [0 0 0]  [0 0 0]
+ 19  [7 1 5]  [0 0 1] -&gt; [6 0 4]  [-1. -1. -1.]  [0 0 0]  [1 0 1]
+ 20  [6 0 4]  [1 1 1] -&gt; [0 1 0]  [ 0. -1.  0.]  [0 0 0]  [0 0 0]
+ 21  [0 1 0]  [1 0 1] -&gt; [0 0 1]  [-1. -1. -1.]  [0 0 0]  [0 0 0]
+
+SameStep: row, obs in, action -&gt; obs out, reward, terminated, truncated
+ 18  [6 3 6]  [1 1 0] -&gt; [7 4 5]  [-1. -1. -1.]  [0 0 0]  [0 0 0]
+ 19  [7 4 5]  [0 0 1] -&gt; [0 3 0]  [-1. -1. -1.]  [0 0 0]  [1 0 1]
+     info = {'final_obs': array([6, None, 4], dtype=object), '_final_obs': array([ True, False,  True]), 'final_info': {}, '_final_info': array([ True, False,  True])}
+ 20  [0 3 0]  [1 1 1] -&gt; [0 4 1]  [-1. -1. -1.]  [0 0 0]  [0 0 0]
+ 21  [0 4 1]  [1 0 1] -&gt; [0 3 2]  [-1. -1. -1.]  [0 0 0]  [0 0 0]</code></pre>
+        </figure>
+        <p>The batch is then <code>advantages[~reset_row]</code>, and the critic's targets come from the same rows.</p>
+      </section>
+
+      <section data-nb-section="same-step" id="same-step">
+        <h2>Same-step autoreset moves the last cell into info</h2>
+        <p>With <code>autoreset_mode=AutoresetMode.SAME_STEP</code>, a copy restarts inside the call that ends its episode. In the output above, row 19 returns cell 0 for copies 0 and 2, the first cell of each one's next episode. Their last cells, 6 and 4, are in <code>info["final_obs"]</code>, an object array with <code>None</code> for copy 1, and <code>info["_final_obs"]</code> marks the two copies that ended.<sup class="nb-cite"><a href="#s1" data-nb-locator="step, the SAME_STEP branch, L318–334" data-nb-url="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/vector/sync_vector_env.py#L318-L334">1</a></sup><sup class="nb-cite"><a href="#s2" data-nb-locator="_add_info, final_obs stored as an object array, L304–309" data-nb-url="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/vector/vector_env.py#L304-L309">2</a></sup> The rollout has no reset rows, so every row is a real move (Fig.&nbsp;2). Gymnasium worked this way before version 1.0, under the key <code>final_observation</code>.<sup class="nb-cite"><a href="#s5" data-nb-locator="Same-Step Mode" data-nb-url="https://farama.org/Vector-Autoreset-Mode">5</a></sup></p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 200" role="img" aria-label="Copy 2 at rows 19 to 21 in two modes. Next-step: 5 to 4 with reward -1, truncated, then a dashed restart row to cell 0 with reward 0, then 0 to 1; the ended episode's last cell, 4, is the observation of row 20. Same-step: 5 to 4, truncated, and the copy restarts within the same step, so row 20 starts in cell 0 and the 4 is in info final_obs; then 0 to 1 and 1 to 2, each -1." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"><defs><marker id="f2-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" style="fill: context-stroke"/></marker></defs>
+<text x="137.0" y="20.0" text-anchor="middle" style="font-family: var(--sans); font-size: 10.5px; fill: var(--ink); font-weight: 600">row 19</text>
+<text x="227.0" y="20.0" text-anchor="middle" style="font-family: var(--sans); font-size: 10.5px; fill: var(--ink); font-weight: 600">row 20</text>
+<text x="317.0" y="20.0" text-anchor="middle" style="font-family: var(--sans); font-size: 10.5px; fill: var(--ink); font-weight: 600">row 21</text>
+<text x="8.0" y="42.0" text-anchor="start" style="font-family: var(--sans); font-size: 10.5px; fill: var(--ink); font-weight: 600">next-step</text>
+<line x1="105.0" y1="64.0" x2="169.0" y2="64.0" marker-end="url(#f2-head)" style="stroke: var(--ink-soft); stroke-width: 1.4"/>
+<text x="137.0" y="57.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9.5px; fill: var(--ink-soft)">&#8722;1, truncated</text>
+<line x1="195.0" y1="64.0" x2="259.0" y2="64.0" marker-end="url(#f2-head)" style="stroke: var(--chart-1); stroke-width: 1.4; stroke-dasharray: 4 3"/>
+<text x="227.0" y="57.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9.5px; fill: var(--chart-1)">0, restart</text>
+<line x1="285.0" y1="64.0" x2="349.0" y2="64.0" marker-end="url(#f2-head)" style="stroke: var(--ink-soft); stroke-width: 1.4"/>
+<text x="317.0" y="57.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9.5px; fill: var(--ink-soft)">&#8722;1</text>
+<circle cx="92" cy="64" r="11" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.9"/><text x="92.0" y="68.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11.5px; fill: var(--ink)">5</text>
+<circle cx="182" cy="64" r="11" style="fill: var(--panel); stroke: var(--chart-2); stroke-width: 2"/><text x="182.0" y="68.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11.5px; fill: var(--ink)">4</text>
+<circle cx="272" cy="64" r="11" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.9"/><text x="272.0" y="68.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11.5px; fill: var(--ink)">0</text>
+<circle cx="362" cy="64" r="11" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.9"/><text x="362.0" y="68.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11.5px; fill: var(--ink)">1</text>
+<text x="182.0" y="89.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9.5px; fill: var(--chart-2)">obs[20] = 4</text>
+<text x="8.0" y="108.0" text-anchor="start" style="font-family: var(--sans); font-size: 10.5px; fill: var(--ink); font-weight: 600">same-step</text>
+<line x1="104.0" y1="167.0" x2="171.0" y2="134.0" marker-end="url(#f2-head)" style="stroke: var(--ink-soft); stroke-width: 1.4"/>
+<text x="125.0" y="144.0" text-anchor="end" style="font-family: var(--sans); font-size: 9.5px; fill: var(--ink-soft)">&#8722;1, truncated</text>
+<line x1="182" y1="140" x2="182" y2="159" marker-end="url(#f2-head)" style="stroke: var(--chart-1); stroke-width: 1.2; stroke-dasharray: 3 2"/>
+<text x="188.0" y="153.0" text-anchor="start" style="font-family: var(--sans); font-size: 9px; fill: var(--chart-1)">restart in the same step</text>
+<circle cx="182" cy="128" r="11" style="fill: var(--panel); stroke: var(--chart-2); stroke-width: 2; stroke-dasharray: 3 2"/><text x="182.0" y="132.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11.5px; fill: var(--ink)">4</text>
+<text x="198.0" y="126.0" text-anchor="start" style="font-family: var(--sans); font-size: 9.5px; fill: var(--chart-2)">info["final_obs"]</text>
+<line x1="195.0" y1="172.0" x2="259.0" y2="172.0" marker-end="url(#f2-head)" style="stroke: var(--ink-soft); stroke-width: 1.4"/>
+<text x="227.0" y="165.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9.5px; fill: var(--ink-soft)">&#8722;1</text>
+<line x1="285.0" y1="172.0" x2="349.0" y2="172.0" marker-end="url(#f2-head)" style="stroke: var(--ink-soft); stroke-width: 1.4"/>
+<text x="317.0" y="165.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9.5px; fill: var(--ink-soft)">&#8722;1</text>
+<circle cx="92" cy="172" r="11" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.9"/><text x="92.0" y="176.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11.5px; fill: var(--ink)">5</text>
+<circle cx="182" cy="172" r="11" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.9"/><text x="182.0" y="176.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11.5px; fill: var(--ink)">0</text>
+<circle cx="272" cy="172" r="11" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.9"/><text x="272.0" y="176.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11.5px; fill: var(--ink)">1</text>
+<circle cx="362" cy="172" r="11" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.9"/><text x="362.0" y="176.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11.5px; fill: var(--ink)">2</text></svg>
+          <figcaption>Fig.&nbsp;2 · Copy 2 at rows 19 to 21 in both modes. The ringed cell is the one the advantage pass must read as row 19's next cell. Numbers from the output of <code>vector_gae.py</code>.</figcaption>
+        </figure>
+        <p>Only one input to the advantage pass changes. At an ending row, <code>obs[t+1]</code> is now the next episode's first cell, so <code>collect</code> overwrites <code>next_obs</code> with <code>final_obs</code> wherever <code>_final_obs</code> is set. Reading <code>obs[t+1]</code> there instead would not change a door ending, because <code>gae()</code> bootstraps 0 after a termination whatever the next cell is. A move cut by the cap would bootstrap from v̂(0), the value of the next episode's start.</p>
+        <p>Towers draws the consequence for training code: "it’s not possible to convert between different modes, and training code must be written for a specific mode."<sup class="nb-cite"><a href="#s5" data-nb-locator="Conclusion" data-nb-url="https://farama.org/Vector-Autoreset-Mode">5</a></sup> <code>collect</code> reads the mode from the environment's <code>metadata</code> and stops on any other.</p>
+        <p>Stable-Baselines3, whose PPO the course <a href="../reinforcement-learning/training-an-off-the-shelf-agent.html">trained off the shelf</a>, wraps environments in its own vector class, which restarts in the same step and puts the last observation in each copy's info under <code>terminal_observation</code>.<sup class="nb-cite"><a href="#s6" data-nb-locator="VecEnv API vs Gym API, bullets on infos and terminal_observation" data-nb-url="https://stable-baselines3.readthedocs.io/en/v2.9.2/guide/vec_envs.html">6</a></sup> The JAX library gymnax, which maps a pure <code>step</code> function over thousands of copies with <code>jax.vmap</code>, also restarts in the same call and puts the last observation in <code>info["final_observation"]</code>.<sup class="nb-cite"><a href="#s7" data-nb-locator="home page, first paragraph; Concepts, Automatic resets" data-nb-url="https://roberttlange.com/gymnax/guides/concepts/#automatic-resets">7</a></sup> CleanRL's <code>ppo.py</code> pins Gymnasium 0.29.1, whose vector environments restarted in the same step,<sup class="nb-cite"><a href="#s5" data-nb-locator="Same-Step Mode, the paragraph on v0.x" data-nb-url="https://farama.org/Vector-Autoreset-Mode">5</a></sup> and keeps every row in its batch. Under 1.4.0's default it would train on the reset rows.<sup class="nb-cite"><a href="#s8" data-nb-locator="pyproject.toml L18 (gymnasium==0.29.1); ppo.py L162–164 (SyncVectorEnv, default mode), L242 (every row in the batch)" data-nb-url="https://github.com/vwxyzjn/cleanrl/blob/master/cleanrl/ppo.py#L242">8</a></sup></p>
+      </section>
+
+      <section data-nb-section="cross-check" id="cross-check">
+        <h2>Checking batched_gae against gae.py, one copy at a time</h2>
+        <p><code>collect</code> and <code>batched_gae</code> could both be wrong and still print plausible numbers. <code>gae()</code> gives an exact reference if each copy's moves can be replayed in an ordinary hallway. Copy i was seeded with i, and the hallway's reset draws no random numbers, so a single <code>make(cap=20)</code> seeded with i and fed copy i's actions repeats its moves and its slips. The replay skips the actions on reset rows, which the vector environment ignored.</p>
+        <p><code>cross_check.py</code> compares <code>gae()</code> on each replayed copy with <code>batched_gae</code> on the buffer's real rows, in both modes. It uses γ = 1, λ = 0.95, and the exact values of the agent's policy as the critic. Then it makes the two boundary mistakes on purpose. It reads <code>obs[t+1]</code> as every move's next cell, and it lists the reset rows that a batch would train on if it kept them.</p>
+        <details>
+          <summary><code>cross_check.py</code>, complete</summary>
+          <p>It imports <code>gae.py</code>, <code>hallway.py</code> and <code>vector_gae.py</code>, and runs in under a second.</p>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">cross_check.py · complete</span><span>python</span></div>
+            <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.5.5"]
+# ///
+"""Check batched_gae over a vector rollout against gae() from gae.py, run on
+each copy's moves replayed in a single hallway, under both autoreset modes.
+Then make the two boundary mistakes on purpose and report where they land.
+"""
+import numpy as np
+from gymnasium.vector import AutoresetMode, SyncVectorEnv
+
+from gae import gae
+from hallway import N, RIGHT, make, solve
+from vector_gae import batched_gae, collect, walker
+
+COPIES, ROWS, CAP = 3, 64, 20
+GAMMA, LAM = 1.0, 0.95
+theta = np.zeros((N, 2))
+theta[:, RIGHT] = np.log(4)  # the walker's policy: right with probability 0.8
+v_hat = solve(theta)[0]  # its exact values, as the critic
+print("critic v_hat, cells 0-9:", " ".join(f"{v:.2f}" for v in v_hat))
+
+
+def replay(copy, actions, reset_row):
+    """One copy's moves, replayed in a single hallway seeded as the vector env
+    seeds that copy. Returns each move's cell and gae() over the moves."""
+    env = make(cap=CAP)
+    cell, _ = env.reset(seed=0 + copy)
+    moves = []
+    for t in range(ROWS):
+        if reset_row[t, copy]:
+            continue  # the vector env ignored this action
+        nxt, reward, terminated, truncated, _ = env.step(int(actions[t, copy]))
+        moves.append((cell, nxt, reward, terminated, truncated))
+        cell = env.reset()[0] if terminated or truncated else nxt
+    c, nx, r, te, tr = (np.array(column) for column in zip(*moves))
+    return c, gae(r, v_hat[c], v_hat[nx], te, tr, GAMMA, LAM)
+
+
+for mode in (AutoresetMode.NEXT_STEP, AutoresetMode.SAME_STEP):
+    envs = SyncVectorEnv([lambda: make(cap=CAP) for _ in range(COPIES)],
+                         autoreset_mode=mode)
+    obs, actions, rewards, term, trunc, next_obs, reset_row = collect(
+        envs, walker(seed=1), ROWS, seed=0)
+    print(f"\n{mode.value}: {ROWS} rows x {COPIES} copies, {reset_row.sum()} reset rows")
+    kinds = {"door": term &amp; ~trunc, "cap": trunc &amp; ~term, "both flags": term &amp; trunc}
+    print("  endings at (row, copy): " + "; ".join(
+        name + "".join(f" ({t}, {i})" for t, i in np.argwhere(m)) for name, m in kinds.items()))
+    A = batched_gae(v_hat[obs[:-1]], v_hat[next_obs], rewards, term, trunc, GAMMA, LAM)
+    # obs[1:] is the observation each step returned, read as the next cell
+    A_obs = batched_gae(v_hat[obs[:-1]], v_hat[obs[1:]], rewards, term, trunc, GAMMA, LAM)
+    gap, gap_obs, cells_match = 0.0, np.zeros((ROWS, COPIES), bool), True
+    for i in range(COPIES):
+        real = ~reset_row[:, i]
+        cells, reference = replay(i, actions, reset_row)
+        cells_match &amp;= np.array_equal(cells, obs[:-1][real, i])
+        gap = max(gap, np.abs(A[real, i] - reference).max())
+        gap_obs[real, i] = np.abs(A_obs[real, i] - reference) &gt; 1e-9
+    print(f"  replayed cells equal the buffer's real rows: {cells_match}")
+    print(f"  batched_gae vs gae() on {(~reset_row).sum()} real moves:"
+          f" largest gap {gap:.1e}")
+    wrong = "".join(f" ({t}, {i})" for t, i in np.argwhere(gap_obs &amp; (term | trunc)))
+    print(f"  next cell read from obs[t+1]: {gap_obs.sum()} moves wrong"
+          + (f", in the episodes ending at{wrong}" if wrong else ""))
+    if mode == AutoresetMode.NEXT_STEP:
+        print("  reset rows kept in the batch (row, copy, cell in, cell out, reward, advantage):")
+        for t, i in np.argwhere(reset_row):
+            print(f"    ({t}, {i}, {obs[t, i]}, {obs[t + 1, i]}, {rewards[t, i]:.0f},"
+                  f" {A[t, i]:.2f})")</code></pre>
+          </figure>
+        </details>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run cross_check.py</span><span>text</span></div>
+          <pre><code data-language="text">critic v_hat, cells 0-9: -25.31 -23.84 -21.68 -19.19 -16.55 -13.83 -11.09 -8.32 -5.55 -2.78
+
+NextStep: 64 rows x 3 copies, 9 reset rows
+  endings at (row, copy): door (14, 1) (53, 1); cap (19, 0) (19, 2) (35, 1) (40, 0) (40, 2) (61, 2); both flags (61, 0)
+  replayed cells equal the buffer's real rows: True
+  batched_gae vs gae() on 183 real moves: largest gap 0.0e+00
+  next cell read from obs[t+1]: 0 moves wrong
+  reset rows kept in the batch (row, copy, cell in, cell out, reward, advantage):
+    (15, 1, 0, 0, 0, -2.02)
+    (20, 0, 6, 0, 0, -19.65)
+    (20, 2, 4, 0, 0, -11.45)
+    (36, 1, 8, 0, 0, -16.36)
+    (41, 0, 6, 0, 0, -10.97)
+    (41, 2, 8, 0, 0, -19.34)
+    (54, 1, 0, 0, 0, -4.35)
+    (62, 0, 0, 0, 0, 0.45)
+    (62, 2, 8, 0, 0, -20.71)
+
+SameStep: 64 rows x 3 copies, 0 reset rows
+  endings at (row, copy): door (14, 1) (37, 2); cap (19, 0) (19, 2) (39, 0) (54, 1) (59, 0); both flags (34, 1) (57, 2)
+  replayed cells equal the buffer's real rows: True
+  batched_gae vs gae() on 192 real moves: largest gap 0.0e+00
+  next cell read from obs[t+1]: 100 moves wrong, in the episodes ending at (19, 0) (19, 2) (39, 0) (54, 1) (59, 0)</code></pre>
+        </figure>
+        <p>In both modes the replayed cells equal the buffer's, and the two passes agree on every real move with a largest gap of exactly 0. Under next-step, reading <code>obs[t+1]</code> changes nothing, because it was already the right cell. The nine reset rows have no counterpart in the replay, and their advantages run from −20.71 to 0.45. Rows 15, 54 and 62 follow a door ending, which the hallway reports as cell 0, so they go from cell 0 to cell 0 like a bump into the wall. Code has to find reset rows from the flags on the row before, as <code>collect</code> does.</p>
+        <p>Under same-step, reading <code>obs[t+1]</code> gets 100 of 192 moves wrong, and they all lie in the five episodes that ended at the cap alone (Fig.&nbsp;3). Rows 34 and 57 reach the door on a capped move and set both flags, and they stay right, because terminated decides the bootstrap. Other seeds, five copies, and other values of γ and λ give the same pattern. The one exception is a copy cut off in cell 0, where the next episode's first cell happens to be the right one.</p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 218" role="img" aria-label="Two rollouts of 64 rows by three copies, drawn as bars, one per episode. Next-step: each copy's episodes end at different rows, at the door or at the cap, and a narrow reset-row mark follows every ending, nine in all. Same-step: no reset rows; the five episodes that end at the cap alone are outlined, the episodes a pass that reads obs[t+1] gets wrong." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"><rect x="50" y="9" width="12" height="8" rx="1.5" style="fill: var(--chart-3); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<text x="66.0" y="16.0" text-anchor="start" style="font-family: var(--sans); font-size: 10px; fill: var(--ink-soft)">ends at the door</text>
+<rect x="153.2" y="9" width="12" height="8" rx="1.5" style="fill: var(--chart-1); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<text x="169.2" y="16.0" text-anchor="start" style="font-family: var(--sans); font-size: 10px; fill: var(--ink-soft)">ends at the cap</text>
+<rect x="251.7" y="9" width="12" height="8" rx="1.5" style="fill: var(--wash); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<text x="267.7" y="16.0" text-anchor="start" style="font-family: var(--sans); font-size: 10px; fill: var(--ink-soft)">still running at the end</text>
+<rect x="50" y="23" width="5.4" height="10" style="fill: var(--ink)"/>
+<text x="60.4" y="31.0" text-anchor="start" style="font-family: var(--sans); font-size: 10px; fill: var(--ink-soft)">reset row</text>
+<rect x="120" y="24" width="12" height="8" rx="1.5" style="fill: none; stroke: var(--chart-4); stroke-width: 1.6"/>
+<text x="136.0" y="31.0" text-anchor="start" style="font-family: var(--sans); font-size: 10px; fill: var(--ink-soft)">wrong if the pass reads obs[t+1] as the next cell</text>
+<text x="8.0" y="52.0" text-anchor="start" style="font-family: var(--sans); font-size: 10.5px; fill: var(--ink); font-weight: 600">next-step</text>
+<text x="44.0" y="68.0" text-anchor="end" style="font-family: var(--sans); font-size: 9.5px; fill: var(--ink-soft)">copy 0</text>
+<rect x="50.4" y="60" width="106.7" height="10" rx="1.5" style="fill: var(--chart-1); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="163.3" y="60" width="106.7" height="10" rx="1.5" style="fill: var(--chart-1); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="276.1" y="60" width="106.7" height="10" rx="1.5" style="fill: var(--chart-3); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="389.0" y="60" width="4.6" height="10" rx="1.5" style="fill: var(--wash); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="158.1" y="60" width="4.2" height="10" style="fill: var(--ink)"/>
+<rect x="271.0" y="60" width="4.2" height="10" style="fill: var(--ink)"/>
+<rect x="383.9" y="60" width="4.2" height="10" style="fill: var(--ink)"/>
+<text x="44.0" y="83.0" text-anchor="end" style="font-family: var(--sans); font-size: 9.5px; fill: var(--ink-soft)">copy 1</text>
+<rect x="50.4" y="75" width="79.8" height="10" rx="1.5" style="fill: var(--chart-3); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="136.4" y="75" width="106.7" height="10" rx="1.5" style="fill: var(--chart-1); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="249.3" y="75" width="90.6" height="10" rx="1.5" style="fill: var(--chart-3); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="346.0" y="75" width="47.6" height="10" rx="1.5" style="fill: var(--wash); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="131.2" y="75" width="4.2" height="10" style="fill: var(--ink)"/>
+<rect x="244.1" y="75" width="4.2" height="10" style="fill: var(--ink)"/>
+<rect x="340.9" y="75" width="4.2" height="10" style="fill: var(--ink)"/>
+<text x="44.0" y="98.0" text-anchor="end" style="font-family: var(--sans); font-size: 9.5px; fill: var(--ink-soft)">copy 2</text>
+<rect x="50.4" y="90" width="106.7" height="10" rx="1.5" style="fill: var(--chart-1); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="163.3" y="90" width="106.7" height="10" rx="1.5" style="fill: var(--chart-1); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="276.1" y="90" width="106.7" height="10" rx="1.5" style="fill: var(--chart-1); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="389.0" y="90" width="4.6" height="10" rx="1.5" style="fill: var(--wash); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="158.1" y="90" width="4.2" height="10" style="fill: var(--ink)"/>
+<rect x="271.0" y="90" width="4.2" height="10" style="fill: var(--ink)"/>
+<rect x="383.9" y="90" width="4.2" height="10" style="fill: var(--ink)"/>
+<line x1="50.0" x2="50.0" y1="107" y2="110" style="stroke: var(--ink-soft); stroke-width: 0.6"/>
+<text x="50.0" y="119.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">0</text>
+<line x1="136.0" x2="136.0" y1="107" y2="110" style="stroke: var(--ink-soft); stroke-width: 0.6"/>
+<text x="136.0" y="119.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">16</text>
+<line x1="222.0" x2="222.0" y1="107" y2="110" style="stroke: var(--ink-soft); stroke-width: 0.6"/>
+<text x="222.0" y="119.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">32</text>
+<line x1="308.0" x2="308.0" y1="107" y2="110" style="stroke: var(--ink-soft); stroke-width: 0.6"/>
+<text x="308.0" y="119.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">48</text>
+<line x1="394.0" x2="394.0" y1="107" y2="110" style="stroke: var(--ink-soft); stroke-width: 0.6"/>
+<text x="394.0" y="119.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">64</text>
+<text x="40.0" y="119.0" text-anchor="end" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">row</text>
+<text x="8.0" y="137.0" text-anchor="start" style="font-family: var(--sans); font-size: 10.5px; fill: var(--ink); font-weight: 600">same-step</text>
+<text x="44.0" y="153.0" text-anchor="end" style="font-family: var(--sans); font-size: 9.5px; fill: var(--ink-soft)">copy 0</text>
+<rect x="50.4" y="145" width="106.7" height="10" rx="1.5" style="fill: var(--chart-1); stroke: var(--chart-4); stroke-width: 1.6"/>
+<rect x="157.9" y="145" width="106.7" height="10" rx="1.5" style="fill: var(--chart-1); stroke: var(--chart-4); stroke-width: 1.6"/>
+<rect x="265.4" y="145" width="106.7" height="10" rx="1.5" style="fill: var(--chart-1); stroke: var(--chart-4); stroke-width: 1.6"/>
+<rect x="372.9" y="145" width="20.7" height="10" rx="1.5" style="fill: var(--wash); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<text x="44.0" y="168.0" text-anchor="end" style="font-family: var(--sans); font-size: 9.5px; fill: var(--ink-soft)">copy 1</text>
+<rect x="50.4" y="160" width="79.8" height="10" rx="1.5" style="fill: var(--chart-3); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="131.0" y="160" width="106.7" height="10" rx="1.5" style="fill: var(--chart-3); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="238.5" y="160" width="106.7" height="10" rx="1.5" style="fill: var(--chart-1); stroke: var(--chart-4); stroke-width: 1.6"/>
+<rect x="346.0" y="160" width="47.6" height="10" rx="1.5" style="fill: var(--wash); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<text x="44.0" y="183.0" text-anchor="end" style="font-family: var(--sans); font-size: 9.5px; fill: var(--ink-soft)">copy 2</text>
+<rect x="50.4" y="175" width="106.7" height="10" rx="1.5" style="fill: var(--chart-1); stroke: var(--chart-4); stroke-width: 1.6"/>
+<rect x="157.9" y="175" width="96.0" height="10" rx="1.5" style="fill: var(--chart-3); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="254.7" y="175" width="106.7" height="10" rx="1.5" style="fill: var(--chart-3); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="362.1" y="175" width="31.4" height="10" rx="1.5" style="fill: var(--wash); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<line x1="50.0" x2="50.0" y1="192" y2="195" style="stroke: var(--ink-soft); stroke-width: 0.6"/>
+<text x="50.0" y="204.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">0</text>
+<line x1="136.0" x2="136.0" y1="192" y2="195" style="stroke: var(--ink-soft); stroke-width: 0.6"/>
+<text x="136.0" y="204.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">16</text>
+<line x1="222.0" x2="222.0" y1="192" y2="195" style="stroke: var(--ink-soft); stroke-width: 0.6"/>
+<text x="222.0" y="204.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">32</text>
+<line x1="308.0" x2="308.0" y1="192" y2="195" style="stroke: var(--ink-soft); stroke-width: 0.6"/>
+<text x="308.0" y="204.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">48</text>
+<line x1="394.0" x2="394.0" y1="192" y2="195" style="stroke: var(--ink-soft); stroke-width: 0.6"/>
+<text x="394.0" y="204.0" text-anchor="middle" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">64</text>
+<text x="40.0" y="204.0" text-anchor="end" style="font-family: var(--sans); font-size: 9px; fill: var(--ink-soft)">row</text></svg>
+          <figcaption>Fig.&nbsp;3 · The two 64-row rollouts that <code>cross_check.py</code> reads, one bar per episode. An episode that sets both flags at the door counts as a door ending. A copy's two rollouts agree up to that copy's first ending. Rows from the output of <code>cross_check.py</code>.</figcaption>
+        </figure>
+        <aside class="nb-note">
+          <span class="nb-note-label">Problems</span>
+          <p>1. A training loop keeps collecting from the same vector environment without calling <code>reset</code> between rollouts. Under next-step, copy 2's episode ends on the last row of a rollout. What is row 0 of the next rollout for copy 2, and what goes wrong if the loop marks no copy as restarting at the start of each rollout, as <code>collect</code> does after its reset?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>Row 0 is a reset row: copy 2 ignores its action and returns cell 0 with reward 0. Marked as real, it puts a move from copy 2's last cell to the start into the batch. The loop has to carry the restarting flags from one rollout to the next, along with the observation.</p>
+          </details>
+          <p>2. Under next-step, copy 0 at row 61 moves from cell 9 through the door on its 20th move, so the step returns both flags and cell 0. With the critic printed by <code>cross_check.py</code>, what TD error does a pass compute for that move if it bootstraps from the next cell whenever truncated is set? What is the right one? The lesson on <a href="../reinforcement-learning/termination-and-truncation.html">termination and truncation</a> says which flag decides.</p>
+          <details>
+            <summary>Answer</summary>
+            <p>The hallway reports the door as cell 0, so bootstrapping gives −1 + v̂(0) − v̂(9) = −1 − 25.31 + 2.78 = −23.53. Terminated means nothing follows the move, so the right TD error is −1 − v̂(9) = 1.78. The cap and the door arrived together, and the door decides.</p>
+          </details>
+        </aside>
+      </section>
+
+      <section class="nb-bookend" data-nb-section="takeaway" id="takeaway">
+        <p class="nb-bookend-name">The takeaway</p>
+        <div class="nb-bookend-rule"></div>
+        <p>A vector environment steps N copies together, and each call adds a row to an N-column buffer. Each copy restarts on its own when its episode ends, so a column holds several episodes that end at different rows. Under Gymnasium's default, next-step autoreset, the row after each ending is a reset row whose move never happened, and the batch must leave it out. The ending row's next observation is the episode's last cell. Under same-step autoreset every row is a real move, and that last cell is in <code>info["final_obs"]</code>. In either mode, a pass that reads the cell each move reached and restarts each column's sum at its endings matches <code>gae()</code> exactly.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Go deeper</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="https://farama.org/Vector-Autoreset-Mode">Mark Towers, Vector Autoreset Mode</a>: a training loop for each of the three modes, and the section on which mode to choose for new code or for code ported from Gymnasium 0.x.</dd>
+          <dt>02</dt>
+          <dd><a href="https://pseudo-rnd-thoughts.github.io/blog/autoreset-nuances/">Mark Towers, The Nuances of Autoreset Modes and Vectorised Rollouts</a>: the section on GAE gives the same boundary rules for a PPO buffer, and its summary table compares the two modes. Its two <code>compute_gae</code> listings allocate their buffers with the wrong shape, so read the prose.</dd>
+          <dt>03</dt>
+          <dd><a href="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/vector/sync_vector_env.py#L275-L353">Gymnasium 1.4.0, SyncVectorEnv.step</a>: about 80 lines that implement all three modes, the most exact statement of what each one returns.</dd>
+          <dt>04</dt>
+          <dd><a href="https://stable-baselines3.readthedocs.io/en/v2.9.2/guide/vec_envs.html">Stable-Baselines3, Vectorized Environments</a>: how its own vector class differs from Gymnasium's, for reading code built on it.</dd>
+        </dl>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1"><a data-nb-source data-nb-kind="primary" data-nb-note="The file at the v1.4.0 tag, identical to the PyPI 1.4.0 wheel. Line numbers are the file's own." href="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/vector/sync_vector_env.py">GitHub &middot; Gymnasium 1.4.0 source, gymnasium/vector/sync_vector_env.py</a></li>
+          <li id="s2"><a data-nb-source data-nb-kind="primary" data-nb-note="The file at the v1.4.0 tag. Line numbers are the file's own." href="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/vector/vector_env.py">GitHub &middot; Gymnasium 1.4.0 source, gymnasium/vector/vector_env.py</a></li>
+          <li id="s3"><a data-nb-source data-nb-kind="primary" data-nb-note="The file at the v1.4.0 tag. Line numbers are the file's own." href="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/vector/async_vector_env.py">GitHub &middot; Gymnasium 1.4.0 source, gymnasium/vector/async_vector_env.py</a></li>
+          <li id="s4"><a data-nb-source data-nb-kind="primary" data-nb-note="The file at the v1.4.0 tag. Line numbers are the file's own." href="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/envs/registration.py">GitHub &middot; Gymnasium 1.4.0 source, gymnasium/envs/registration.py</a></li>
+          <li id="s5"><a data-nb-source data-nb-kind="primary" data-nb-note="The Farama Foundation's own explanation of the API, by Gymnasium maintainer Mark Towers, dated 20 February 2025. Its wrapper-support note is out of date for 1.4.0, which this lesson does not rely on." href="https://farama.org/Vector-Autoreset-Mode">Farama Foundation &middot; Mark Towers, Vector Autoreset Mode, 2025</a></li>
+          <li id="s6"><a data-nb-source data-nb-kind="primary" data-nb-note="Documentation for Stable-Baselines3 2.9.2, the current release." href="https://stable-baselines3.readthedocs.io/en/v2.9.2/guide/vec_envs.html">Stable-Baselines3 &middot; Vectorized Environments, v2.9.2 documentation</a></li>
+          <li id="s7"><a data-nb-source data-nb-kind="primary" data-nb-note="gymnax's own documentation, for gymnax 1.1.0 (PyPI, 22 November 2026). The automatic-reset rule is in the Concepts guide." href="https://roberttlange.com/gymnax/">gymnax &middot; Robert Tjarko Lange, gymnax documentation</a></li>
+          <li id="s8"><a data-nb-source data-nb-kind="primary" data-nb-note="master on 10 December 2026; ppo.py last changed on 28 November 2023. The Gymnasium pin is line 18 of pyproject.toml. Line numbers are the files' own." href="https://github.com/vwxyzjn/cleanrl/blob/master/cleanrl/ppo.py">GitHub &middot; CleanRL, cleanrl/ppo.py and pyproject.toml</a></li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
