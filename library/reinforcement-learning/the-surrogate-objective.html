@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Several gradient steps on one batch climb a surrogate that keeps the old policy's state visits · Reinforcement Learning</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "reinforcement-learning",
+        "slug": "the-surrogate-objective",
+        "template": "lesson",
+        "title": "Several gradient steps on one batch climb a surrogate that keeps the old policy's state visits",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-11",
+        "tags": [],
+        "sources": 4,
+        "words": 4311,
+        "reading_minutes": 19,
+        "dek": "The surrogate's error, each state's change in visits times its gain per visit, grows with the square of how far the policy moves, so steps on one batch need a limit on KL divergence.",
+        "harness": "Claude Code",
+        "model": "claude-opus-5-5"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Reinforcement Learning</div>
+        <h1 class="nb-title">Several gradient steps on one batch climb a surrogate that keeps the old policy's state visits</h1>
+        <p class="nb-dekline">The surrogate's error, each state's change in visits times its gain per visit, grows with the square of how far the policy moves, so steps on one batch need a limit on KL divergence.</p>
+        <div class="nb-byline">
+          <span>19 min read</span><span>2026-12-11</span>
+        </div>
+      </header>
+
+      <section class="nb-bookend" data-nb-section="why" id="why">
+        <p class="nb-bookend-name">Why this matters</p>
+        <div class="nb-bookend-rule"></div>
+        <p>REINFORCE takes one gradient step per batch of episodes and then needs a new batch, because its estimate averages over the current policy's own episodes. Playing episodes is usually the slow part of training. To take several steps on one batch, weight each of its actions by its importance-sampling ratio, the action's probability under the new policy over its probability under the old one. Keep the states the old policy visited. The result is called the surrogate objective. At the old policy its gradient is the policy gradient. As the new policy changes which states it visits, the surrogate's predictions drift from the true return, so the steps need a limit on the KL divergence from the old policy. You'll write the surrogate in a few lines and find the KL at which it predicts twice the true gain on the switched corridor. PPO and GRPO, later in the course, build on it.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Background</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="../reinforcement-learning/reinforce-and-the-policy-gradient.html">A policy's own episodes estimate the gradient of its expected return</a>: the switched corridor and its value J(p), the softmax policy, the policy gradient as an average over the policy's own episodes, and <code>corridor.py</code>, <code>reinforce.py</code> and <code>check_gradient.py</code>, which this lesson imports.</dd>
+          <dt>02</dt>
+          <dd><a href="../reinforcement-learning/baselines-for-reinforce.html">Any baseline fixed before the action leaves REINFORCE's estimate unbiased</a>: the corridor's cell values at p = 0.5, and why subtracting a baseline leaves the gradient unchanged.</dd>
+          <dt>03</dt>
+          <dd><a href="../reinforcement-learning/off-policy-importance-sampling.html">Importance sampling values a policy from episodes another policy played</a>: the ratio of two policies' probabilities, and why a product of ratios over an episode can have infinite variance.</dd>
+          <dt>04</dt>
+          <dd><a href="../reinforcement-learning/generalized-advantage-estimation.html">Generalized advantage estimation's λ sets how far back each TD error reaches</a>: the advantage q(s, a) − v(s), which the surrogate weights.</dd>
+          <dt>05</dt>
+          <dd><a href="../reinforcement-learning/finding-optimal-policies.html">Two improvements find the best policy</a>: the policy improvement theorem, which Problem 1 uses.</dd>
+        </dl>
+      </section>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>A batch from p = 0.5 gets each visit's gain right and the number of visits wrong</h2>
+        <p>We start on the <a href="../reinforcement-learning/reinforce-and-the-policy-gradient.html#orientation">switched corridor</a> with the uniform policy, which moves right with probability p = 0.5 in every cell. Take a batch of its episodes large enough that its averages are exact. Can the batch tell what a different policy, p′ = 0.8, would earn without playing it? The batch's moves were drawn with p = 0.5. Under p′ each right move is 0.8/0.5 = 1.6 times as likely and each left move 0.2/0.5 = 0.4 times. These factors are the per-move <a href="../reinforcement-learning/off-policy-importance-sampling.html#orientation">importance-sampling ratios</a>.</p>
+        <p>To judge p′'s moves with the batch, average the batch's <a href="../reinforcement-learning/generalized-advantage-estimation.html#orientation">advantages</a> with each move weighted by its ratio. A move's advantage, A(s, a) = q(s, a) − v(s), says how much better it is than the policy's average move from cell s. The <a href="../reinforcement-learning/baselines-for-reinforce.html#orientation">cell values</a> at p = 0.5 are −12, −10 and −6, and a move costs 1 and lands in a cell or at the goal, worth 0. So right has advantage +1, −3 and +5 in cells 0, 1 and 2, and left has the negative of each. A visit to cell 1 then gains 0.5 × 1.6 × (−3) + 0.5 × 0.4 × 3 = −1.8 on average. That is p′'s own average advantage there, 0.8 × (−3) + 0.2 × 3. Call this the cell's gain per visit. Cells 0 and 2 gain +0.6 and +3.0 per visit.</p>
+        <p>The batch visits cells 0, 1 and 2 six, four and two times per episode, so it predicts 6 × 0.6 + 4 × (−1.8) + 2 × 3.0 = +2.4 per episode. In fact p′ = 0.8 earns 3.0 less than p = 0.5, by the <a href="../reinforcement-learning/reinforce-and-the-policy-gradient.html#orientation">closed form for J(p)</a>. The gains per visit are right. Weighted by p′'s own visits, 7.5, 6.25 and 1.25, they sum to −3.0 (Fig.&nbsp;1). Going right more often sends the agent from cell 1 back to cell 0 more often. It spends more visits in cell 1, where more right costs, and fewer in cell 2, where more right pays.</p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 262" role="img" aria-label="The switched corridor's three cells and the goal. Under each cell, the gain per visit of going right 80% of the time, judged with the uniform policy's advantages: +0.6 in cell 0, -1.8 in cell 1 and +3.0 in cell 2. Paired bars give each cell's visits per episode: 6, 4 and 2 under p = 0.5, 7.5, 6.25 and 1.25 under p = 0.8. Weighted by the old visits the gains sum to +2.4; weighted by the new visits they sum to -3.0, the true change." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"><rect x="96" y="8" width="11" height="11" rx="2" style="fill:var(--chart-2);"/><text x="112.0" y="18.0" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink);font-weight:400;">visits at p = 0.5</text><rect x="232" y="8" width="11" height="11" rx="2" style="fill:var(--chart-1);"/><text x="248.0" y="18.0" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink);font-weight:400;">visits at p′ = 0.8</text><rect x="95" y="34" width="62" height="40" rx="3" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2;"/><text x="126.0" y="59.0" text-anchor="middle" style="font-family:var(--sans);font-size:15px;fill:var(--ink);font-weight:600;">0</text><rect x="169" y="34" width="62" height="40" rx="3" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2;"/><text x="200.0" y="59.0" text-anchor="middle" style="font-family:var(--sans);font-size:15px;fill:var(--ink);font-weight:600;">1</text><rect x="243" y="34" width="62" height="40" rx="3" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2;"/><text x="274.0" y="59.0" text-anchor="middle" style="font-family:var(--sans);font-size:15px;fill:var(--ink);font-weight:600;">2</text><rect x="317" y="34" width="62" height="40" rx="3" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2;"/><text x="348.0" y="59.0" text-anchor="middle" style="font-family:var(--sans);font-size:15px;fill:var(--ink);font-weight:600;">G</text><text x="200.0" y="71.0" text-anchor="middle" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft);font-weight:400;">switched</text><text x="348.0" y="92.0" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft);font-weight:400;">goal</text><text x="8.0" y="58.0" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink);font-weight:600;">cell</text><text x="8.0" y="96.0" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink);font-weight:600;">gain per visit</text><text x="8.0" y="150.0" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink);font-weight:600;">visits per</text><text x="8.0" y="165.0" text-anchor="start" style="font-family:var(--sans);font-size:12px;fill:var(--ink);font-weight:600;">episode</text><text x="126.0" y="96.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink);font-weight:600;">+0.6</text><rect x="103.0" y="142.0" width="20" height="66.0" rx="2" style="fill:var(--chart-2);"/><text x="113.0" y="138.0" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink);font-weight:400;">6</text><rect x="129.0" y="125.5" width="20" height="82.5" rx="2" style="fill:var(--chart-1);"/><text x="139.0" y="121.5" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink);font-weight:400;">7.5</text><text x="200.0" y="96.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink);font-weight:600;">−1.8</text><rect x="177.0" y="164.0" width="20" height="44.0" rx="2" style="fill:var(--chart-2);"/><text x="187.0" y="160.0" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink);font-weight:400;">4</text><rect x="203.0" y="139.2" width="20" height="68.8" rx="2" style="fill:var(--chart-1);"/><text x="213.0" y="135.2" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink);font-weight:400;">6.25</text><text x="274.0" y="96.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;fill:var(--ink);font-weight:600;">+3.0</text><rect x="251.0" y="186.0" width="20" height="22.0" rx="2" style="fill:var(--chart-2);"/><text x="261.0" y="182.0" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink);font-weight:400;">2</text><rect x="277.0" y="194.2" width="20" height="13.8" rx="2" style="fill:var(--chart-1);"/><text x="287.0" y="190.2" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink);font-weight:400;">1.25</text><line x1="90.0" y1="208.0" x2="390.0" y2="208.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><rect x="8" y="220" width="9" height="9" rx="2" style="fill:var(--chart-2);"/><text x="22.0" y="230.0" text-anchor="start" style="font-family:var(--sans);font-size:11.5px;fill:var(--ink);font-weight:400;">6 × 0.6 + 4 × (−1.8) + 2 × 3.0 = +2.4</text><text x="392.0" y="230.0" text-anchor="end" style="font-family:var(--sans);font-size:11.5px;fill:var(--ink);font-weight:600;">predicted</text><rect x="8" y="240" width="9" height="9" rx="2" style="fill:var(--chart-1);"/><text x="22.0" y="250.0" text-anchor="start" style="font-family:var(--sans);font-size:11.5px;fill:var(--ink);font-weight:400;">7.5 × 0.6 + 6.25 × (−1.8) + 1.25 × 3.0 = −3.0</text><text x="392.0" y="250.0" text-anchor="end" style="font-family:var(--sans);font-size:11.5px;fill:var(--ink);font-weight:600;">true</text></svg>
+          <figcaption>Fig.&nbsp;1 · Each cell's gain per visit under p′ = 0.8, judged with p = 0.5's advantages, and its visits per episode under each policy. <code>one_batch.py</code> below gets the advantages and the visits from linear systems, like the cell values, and prints them.</figcaption>
+        </figure>
+      </section>
+
+      <section data-nb-section="surrogate" id="surrogate">
+        <h2>Holding the visits fixed gives the surrogate and its gradient</h2>
+        <p>The corridor's arithmetic holds in any episodic task with γ = 1. Write π<sub>old</sub> for the policy that played the batch, with parameters θ<sub>old</sub>, and π<sub>θ</sub> for a candidate. Let d<sub>θ</sub>(s) be the candidate's expected number of visits to state s per episode, and A<sub>old</sub>(s, a) = q<sub>old</sub>(s, a) − v<sub>old</sub>(s) the old policy's advantages. Kakade and Langford proved, for discounted tasks, that the candidate's gain is the old policy's advantages summed along the candidate's episodes.<sup class="nb-cite"><a href="#s1" data-nb-locator="Lemma 6.1, PDF p. 6" data-nb-url="https://www.cs.cmu.edu/~jcl/papers/aoarl/Final.pdf#page=6">1</a></sup> Schulman and colleagues restate it as equation 1 of the paper that introduced trust region policy optimization, TRPO.<sup class="nb-cite"><a href="#s2" data-nb-locator="§2, equations 1 and 2, p. 2" data-nb-url="https://arxiv.org/pdf/1502.05477v5#page=2">2</a></sup> With γ = 1 it reads as follows.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">J(\theta) - J(\theta_{\mathrm{old}}) = \mathbb{E}_{\pi_\theta} \Bigl[ \sum_{t=0}^{T-1} A_{\mathrm{old}}(S_t, A_t) \Bigr]</div>
+          <figcaption>The gain of π<sub>θ</sub> over π<sub>old</sub> with γ = 1, an average over π<sub>θ</sub>'s episodes.</figcaption>
+        </figure>
+        <p>The proof is a telescoping sum. Given S<sub>t</sub> and A<sub>t</sub>, R<sub>t+1</sub> + v<sub>old</sub>(S<sub>t+1</sub>) − v<sub>old</sub>(S<sub>t</sub>) averages to A<sub>old</sub>(S<sub>t</sub>, A<sub>t</sub>), because q<sub>old</sub> is one step followed by v<sub>old</sub>. That holds whichever policy chose A<sub>t</sub>. Summed over an episode, the values cancel in pairs.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} &amp;\sum_{t=0}^{T-1} \bigl[ R_{t+1} + v_{\mathrm{old}}(S_{t+1}) - v_{\mathrm{old}}(S_t) \bigr] \\ &amp;\qquad = G_0 - v_{\mathrm{old}}(S_0) \end{aligned}</div>
+          <figcaption>v<sub>old</sub> is 0 once the episode has ended, so one term survives, at the start.</figcaption>
+        </figure>
+        <p>Averaged over π<sub>θ</sub>'s episodes, G<sub>0</sub> gives J(θ) and v<sub>old</sub>(S<sub>0</sub>) gives J(θ<sub>old</sub>). Grouping the steps by the state they visit writes the same gain state by state.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} &amp;J(\theta) - J(\theta_{\mathrm{old}}) \\ &amp;\quad = \sum_s \htmlClass{nb-mc1}{d_\theta(s)} \, \htmlClass{nb-mc2}{\sum_a \pi_\theta(a \mid s)\, A_{\mathrm{old}}(s, a)} \end{aligned}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">d_\theta(s)</span><span>the candidate's visits to s per episode</span></li>
+            <li><span class="nb-math-term nb-mc2">\sum_a \pi_\theta(a \mid s)\, A_{\mathrm{old}}(s, a)</span><span>the gain per visit to s</span></li>
+          </ul>
+          <figcaption>The gain of π<sub>θ</sub> over π<sub>old</sub>, state by state.</figcaption>
+        </figure>
+        <p>The batch's states come from π<sub>old</sub>, so their counts estimate d<sub>old</sub>. Replacing d<sub>θ</sub> with d<sub>old</sub> gives the surrogate objective L, which ignores how a change of policy changes the states it visits, as TRPO's authors note.<sup class="nb-cite"><a href="#s2" data-nb-locator="§2, equation 3 and the sentence after it, p. 2" data-nb-url="https://arxiv.org/pdf/1502.05477v5#page=2">2</a></sup></p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} L(\theta) = {} &amp;J(\theta_{\mathrm{old}}) \\ &amp;+ \sum_s \htmlClass{nb-mc1}{d_{\mathrm{old}}(s)} \sum_a \pi_\theta(a \mid s)\, A_{\mathrm{old}}(s, a) \end{aligned}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">d_{\mathrm{old}}(s)</span><span>the old policy's visits to s per episode, in place of the candidate's</span></li>
+          </ul>
+          <figcaption>TRPO's equation 3, with visits per episode in place of its discounted visitation, which counts a visit at step t as γ<sup>t</sup> of a visit, the factor the <a href="../reinforcement-learning/reinforce-and-the-policy-gradient.html#rules-drop-out">policy-gradient lesson</a> noted.<sup class="nb-cite"><a href="#s2" data-nb-locator="§2, equation 3, p. 2" data-nb-url="https://arxiv.org/pdf/1502.05477v5#page=2">2</a></sup></figcaption>
+        </figure>
+        <p>The inner sum is still an average over π<sub>θ</sub>'s actions. The <a href="../reinforcement-learning/off-policy-importance-sampling.html#scaled-returns">importance-sampling identity</a> rewrites it as an average over π<sub>old</sub>'s actions, each weighted by π<sub>θ</sub>(a | s)/π<sub>old</sub>(a | s). With states and actions both from π<sub>old</sub>, L becomes an average over the batch's episodes.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} &amp;L(\theta) - J(\theta_{\mathrm{old}}) \\ &amp;\quad = \mathbb{E}_{\pi_{\mathrm{old}}} \Bigl[ \sum_{t=0}^{T-1} \htmlClass{nb-mc1}{r_t(\theta)}\, A_{\mathrm{old}}(S_t, A_t) \Bigr] \end{aligned}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">r_t(\theta)</span><span>π<sub>θ</sub>(A<sub>t</sub> | S<sub>t</sub>) / π<sub>old</sub>(A<sub>t</sub> | S<sub>t</sub>), the ratio of the action taken at step t</span></li>
+          </ul>
+          <figcaption>The surrogate in the form a batch estimates. TRPO's equation 14 has this form, and so does equation 6 of proximal policy optimization, PPO.<sup class="nb-cite"><a href="#s2" data-nb-locator="§5, equations 13 and 14, p. 4" data-nb-url="https://arxiv.org/pdf/1502.05477v5#page=4">2</a></sup><sup class="nb-cite"><a href="#s3" data-nb-locator="§3, equation 6, p. 3" data-nb-url="https://arxiv.org/pdf/1707.06347v2#page=3">3</a></sup></figcaption>
+        </figure>
+        <p>At θ<sub>old</sub> every ratio is 1, and each state's advantages average to 0 under π<sub>old</sub>, so L(θ<sub>old</sub>) = J(θ<sub>old</sub>). The gradient of a ratio is ∇π<sub>θ</sub>/π<sub>old</sub>, so differentiating the form above at θ<sub>old</sub> gives the following.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} &amp;\nabla L(\theta_{\mathrm{old}}) \\ &amp;\quad = \sum_s d_{\mathrm{old}}(s) \sum_a \nabla \pi_{\mathrm{old}}(a \mid s)\, A_{\mathrm{old}}(s, a) \\ &amp;\quad = \nabla J(\theta_{\mathrm{old}}) \end{aligned}</div>
+          <figcaption>The middle line is the <a href="../reinforcement-learning/reinforce-and-the-policy-gradient.html#rules-drop-out">policy gradient</a>, E[Σ<sub>t</sub> G<sub>t</sub> ∇ ln π(A<sub>t</sub> | S<sub>t</sub>)], grouped by state, since G<sub>t</sub> averages to q<sub>old</sub>(S<sub>t</sub>, A<sub>t</sub>) and π ∇ ln π = ∇π. Subtracting v<sub>old</sub>(s) is a <a href="../reinforcement-learning/baselines-for-reinforce.html#averages-out">baseline</a>, which changes nothing. TRPO states the match as its equation 4.<sup class="nb-cite"><a href="#s2" data-nb-locator="§2, equation 4, p. 2" data-nb-url="https://arxiv.org/pdf/1502.05477v5#page=2">2</a></sup></figcaption>
+        </figure>
+        <p>Subtracting L from J leaves the change in visits.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} &amp;J(\theta) - L(\theta) \\ &amp;\quad = \sum_s \bigl[ \htmlClass{nb-mc1}{d_\theta(s) - d_{\mathrm{old}}(s)} \bigr] \\ &amp;\qquad \times \htmlClass{nb-mc2}{\sum_a \pi_\theta(a \mid s)\, A_{\mathrm{old}}(s, a)} \end{aligned}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">d_\theta(s) - d_{\mathrm{old}}(s)</span><span>the change in visits to s</span></li>
+            <li><span class="nb-math-term nb-mc2">\sum_a \pi_\theta(a \mid s)\, A_{\mathrm{old}}(s, a)</span><span>the gain per visit to s</span></li>
+          </ul>
+          <figcaption>Fig.&nbsp;1's gap, −3.0 − 2.4 = −5.4, cell by cell: 1.5 × 0.6 + 2.25 × (−1.8) − 0.75 × 3.0. Cell 1's extra visits give −4.05 of it.</figcaption>
+        </figure>
+        <p>Both factors are 0 at θ<sub>old</sub> and grow with the change in the policy, so their product grows with its square. L agrees with J to first order and drifts after that. L is also linear in the candidate's action probabilities. In the corridor, where one p sets every cell, L(p′) = J(0.5) + 8(p′ − 0.5), the tangent to J at p = 0.5. Its slope sums each cell's visits times the gap between right's and left's advantages, 6 × 2 + 4 × (−6) + 2 × 10 = 8.</p>
+        <p>Each step on the batch follows L's gradient at the current θ. Since ∇r<sub>t</sub> = r<sub>t</sub> ∇ ln π<sub>θ</sub>(A<sub>t</sub> | S<sub>t</sub>), that gradient is REINFORCE's sum over the batch's steps with each term weighted by r<sub>t</sub>. In place of the return it uses Â<sub>t</sub>, an estimate of A<sub>old</sub>(S<sub>t</sub>, A<sub>t</sub>) from the batch. The weight converts the batch's action frequencies from π<sub>old</sub>'s to π<sub>θ</sub>'s.</p>
+      </section>
+
+      <section data-nb-section="climb" id="climb">
+        <h2>Climbing one batch's surrogate past the best policy</h2>
+        <p><code>surrogate.py</code> writes L for the corridor's <a href="../reinforcement-learning/reinforce-and-the-policy-gradient.html#softmax-preferences">softmax policy</a>. <code>collect</code> plays the batch and uses Â<sub>t</sub> = G<sub>t</sub> − b as each step's advantage estimate, with one b for every cell, since the agent can't tell the cells apart. Given S<sub>t</sub> = s and A<sub>t</sub> = a, G<sub>t</sub> averages to q<sub>old</sub>(s, a), so Â<sub>t</sub> averages to A<sub>old</sub>(s, a) + v<sub>old</sub>(s) − b. The extra v<sub>old</sub>(s) − b doesn't depend on the action. The ratios in a cell average to 1 under π<sub>old</sub>, so cell s adds the constant d<sub>old</sub>(s)(v<sub>old</sub>(s) − b) to the surrogate at every θ. These constants leave the gradient unchanged, and they sum to 0 when b is the visit-weighted average of v<sub>old</sub>. The average of G<sub>t</sub> over all the batch's steps estimates that value, so <code>collect</code> uses it for b, and the surrogate's value is then the predicted gain. That b also depends on each step's own action, which a <a href="../reinforcement-learning/baselines-for-reinforce.html#averages-out">baseline</a> shouldn't, but only as one of the batch's 1.2 million steps. <code>kl</code> returns KL(π<sub>old</sub> ‖ π<sub>θ</sub>) = Σ<sub>a</sub> π<sub>old</sub>(a) ln(π<sub>old</sub>(a)/π<sub>θ</sub>(a)).</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">surrogate.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.5.5"]
+# ///
+"""The surrogate objective, for several gradient steps on one batch.
+
+collect plays a batch with theta_old. surrogate(theta) is the batch's
+prediction of J(theta) - J(theta_old): the sum over the batch's steps of the
+ratio pi_theta(A_t) / pi_old(A_t) times the step's advantage estimate,
+divided by the number of episodes. Every cell of the corridor shares one
+policy, so a ratio needs only the action.
+"""
+import numpy as np
+
+from reinforce import episode, policy
+
+
+def collect(env, theta_old, episodes, rng):
+    """Play a batch with theta_old. Returns every step's action and its
+    advantage estimate G_t - b, where b is the average of G_t over all the
+    batch's steps, and the number of episodes."""
+    actions, G = [], []
+    for _ in range(episodes):
+        a, rewards = episode(env, theta_old, rng)
+        actions.append(a)
+        G.append(np.cumsum(rewards[::-1])[::-1])  # G_t, the return from t
+    G = np.concatenate(G)
+    return np.concatenate(actions), G - G.mean(), episodes
+
+
+def surrogate(theta, theta_old, actions, adv, episodes):
+    """The batch's prediction of J(theta) - J(theta_old)."""
+    ratio = policy(theta)[actions] / policy(theta_old)[actions]
+    return ratio @ adv / episodes
+
+
+def surrogate_gradient(theta, theta_old, actions, adv, episodes):
+    """The gradient of surrogate: ratio * advantage * grad ln pi_theta(A_t),
+    summed over the steps and divided by the number of episodes."""
+    pi = policy(theta)
+    ratio = pi[actions] / policy(theta_old)[actions]
+    score = np.eye(2)[actions] - pi  # one row of grad ln pi_theta per step
+    return (ratio * adv) @ score / episodes
+
+
+def kl(theta_old, theta):
+    """KL(pi_old || pi_theta). Every cell shares the policy, so this is also
+    the average over the batch's states."""
+    p, q = policy(theta_old), policy(theta)
+    return p @ np.log(p / q)
+
+
+def climb(theta_old, batch, alpha, steps, delta=np.inf):
+    """Gradient ascent on the batch's surrogate, starting from theta_old.
+    Before each step, stop if the KL from theta_old has passed delta.
+    Yields theta after every step."""
+    theta = theta_old.astype(float)
+    for _ in range(steps):
+        if kl(theta_old, theta) &gt; delta:
+            return
+        theta = theta + alpha * surrogate_gradient(theta, theta_old, *batch)
+        yield theta</code></pre>
+        </figure>
+        <p><code>one_batch.py</code> prints Fig.&nbsp;1's numbers, then plays 100,000 episodes at p = 0.5 and takes 60 steps of gradient ascent on their surrogate, with step size α = 0.01. The batch is far larger than a practical one, so sampling noise, which can also make a surrogate mispredict, stays small.<sup class="nb-cite"><a href="#s4" data-nb-locator="§2.3, The surrogate objective landscape, p. 6, and Figures 6 and 7" data-nb-url="https://arxiv.org/pdf/1811.02553v4#page=6">4</a></sup></p>
+        <details>
+          <summary><code>one_batch.py</code>, complete, and its output</summary>
+          <p>It imports <code>corridor.py</code>, <code>reinforce.py</code> and <code>check_gradient.py</code> from the <a href="../reinforcement-learning/reinforce-and-the-policy-gradient.html#average-vs-exact">policy-gradient lesson</a> and <code>surrogate.py</code> above, and takes about 10 seconds. A seed on the command line replaces seed 0.</p>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">one_batch.py · complete</span><span>python</span></div>
+            <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.5.5"]
+# ///
+"""Steps on one batch of corridor episodes, checked against the exact return.
+
+Part 1 is the small case: each cell's advantages under p = 0.5, and its
+visits per episode under p = 0.5 and p = 0.8, from the Bellman equations.
+Part 2 plays 100,000 episodes at p = 0.5 and climbs their surrogate. At chosen
+steps it prints the surrogate's gradient and predicted gain beside the exact
+gradient and gain, which come from the Bellman solve in corridor.py.
+"""
+import sys
+
+import numpy as np
+
+from check_gradient import exact_gradient
+from corridor import GOAL, LEFT, RIGHT, make, move, start_value
+from reinforce import policy
+from surrogate import climb, collect, kl, surrogate, surrogate_gradient
+
+EPISODES, ALPHA, STEPS = 100_000, 0.01, 60
+
+
+def cells(p):
+    """For every move right with probability p: each cell's advantages
+    [A(s, right), A(s, left)] and its expected visits per episode."""
+    P = np.zeros((2, 3, 3))  # P[a, s, s'], with the goal left out
+    for s in range(3):
+        for a in (RIGHT, LEFT):
+            if move(s, a) != GOAL:
+                P[a, s, move(s, a)] = 1
+    P_pi = p * P[RIGHT] + (1 - p) * P[LEFT]
+    v = np.linalg.solve(np.eye(3) - P_pi, -np.ones(3))
+    q = -1 + P @ v  # q[a, s]: one step, then the next cell's value
+    visits = np.linalg.solve(np.eye(3) - P_pi.T, np.eye(3)[0])  # from cell 0
+    return (q - v).T, visits
+
+
+def main(seed=0):
+    adv, old = cells(0.5)
+    _, new = cells(0.8)
+    gain = adv @ [0.8, 0.2]  # each cell's average advantage under p' = 0.8
+    print("p' = 0.8 judged with p = 0.5's advantages")
+    print(f"{'cell':&gt;4} {'A(right)':&gt;8} {'A(left)':&gt;7} {'gain/visit':&gt;10}"
+          f" {'visits 0.5':&gt;10} {'visits 0.8':&gt;10}")
+    for s in range(3):
+        print(f"{s:4d} {adv[s, 0]:8.2f} {adv[s, 1]:7.2f} {gain[s]:10.2f}"
+              f" {old[s]:10.2f} {new[s]:10.2f}")
+    print(f"gain/visit x visits: {gain @ old:.2f} at p = 0.5's visits,"
+          f" {gain @ new:.2f} at p' = 0.8's;"
+          f" J(0.8) - J(0.5) = {start_value(0.8) - start_value(0.5):.2f}")
+
+    env, rng = make(), np.random.default_rng(seed)
+    theta_old = np.zeros(2)  # p = 0.5
+    batch = collect(env, theta_old, EPISODES, rng)
+    print(f"\n{EPISODES:,} episodes at p = 0.5, {len(batch[0]):,} steps."
+          " Gradients are the theta_right component;"
+          " gains are over p = 0.5.")
+    path = [theta_old, *climb(theta_old, batch, ALPHA, STEPS)]
+    p = np.array([policy(theta)[RIGHT] for theta in path])
+    KL = np.array([kl(theta_old, theta) for theta in path])
+    true = np.array([start_value(x) for x in p]) - start_value(0.5)
+    rows = {0: "start", np.argmax(KL &gt; 0.001): "KL &gt; 0.001",
+            np.argmax(KL &gt; 0.01): "KL &gt; 0.01", np.argmax(true): "largest gain",
+            np.argmax(true &lt; 0): "first loss", np.argmax(p &gt; 0.8): "p &gt; 0.8",
+            STEPS: "last step"}
+    print(f"{'step':&gt;4} {'p':&gt;6} {'KL':&gt;6} {'grad L':&gt;6} {'grad J':&gt;6}"
+          f" {'predicted':&gt;9} {'true':&gt;6}")
+    for k in sorted(rows):
+        theta = path[k]
+        print(f"{k:4d} {p[k]:6.3f} {KL[k]:6.4f}"
+              f" {surrogate_gradient(theta, theta_old, *batch)[0]:6.2f}"
+              f" {exact_gradient(theta)[0]:6.2f}"
+              f" {surrogate(theta, theta_old, *batch):9.2f} {true[k]:6.2f}"
+              f"  {rows[k]}")
+    stop = list(climb(theta_old, batch, ALPHA, STEPS, delta=0.01))
+    print(f"climb with delta = 0.01 stops after {len(stop)} steps")
+
+
+if __name__ == "__main__":
+    main(*map(int, sys.argv[1:]))</code></pre>
+          </figure>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">output of uv run one_batch.py</span><span>text</span></div>
+            <pre><code data-language="text">p' = 0.8 judged with p = 0.5's advantages
+cell A(right) A(left) gain/visit visits 0.5 visits 0.8
+   0     1.00   -1.00       0.60       6.00       7.50
+   1    -3.00    3.00      -1.80       4.00       6.25
+   2     5.00   -5.00       3.00       2.00       1.25
+gain/visit x visits: 2.40 at p = 0.5's visits, -3.00 at p' = 0.8's; J(0.8) - J(0.5) = -3.00
+
+100,000 episodes at p = 0.5, 1,200,544 steps. Gradients are the theta_right component; gains are over p = 0.5.
+step      p     KL grad L grad J predicted   true
+   0  0.500 0.0000   2.06   2.00      0.00   0.00  start
+   3  0.531 0.0019   2.05   1.27      0.25   0.20  KL &gt; 0.001
+   7  0.571 0.0103   2.02   0.34      0.59   0.33  KL &gt; 0.01
+   8  0.581 0.0133   2.01   0.11      0.67   0.34  largest gain
+  18  0.671 0.0624   1.82  -2.12      1.41  -0.04  first loss
+  40  0.803 0.2286   1.31  -7.16      2.50  -3.13  p &gt; 0.8
+  60  0.865 0.3804   0.96 -12.18      3.01  -7.43  last step
+climb with delta = 0.01 stops after 7 steps</code></pre>
+          </figure>
+        </details>
+        <p>The printed gradients are with respect to θ<sub>R</sub>, the preference for right. Since p is a softmax of θ, dp/dθ<sub>R</sub> = p(1 − p), so J's slope of 8 at p = 0.5 is a gradient of 8 × 0.25 = 2.00. The batch's gradient there is 2.06, so its surrogate is a straight line in p like L, but 3% steeper. As the steps move p, the surrogate's gradient shrinks only with p(1 − p). J's gradient also follows J's slope, which turns negative once p passes the best policy's 0.586. At step 18 the surrogate's gradient is 1.82 and J's is −2.12.</p>
+        <p>The true gain falls behind the prediction from the first steps (Fig.&nbsp;2). It peaks at 0.34 after step 8, at a KL of 0.013 from p = 0.5, where the prediction is 0.67, about twice as much. After step 18, at a KL of 0.062, the policy is worse than p = 0.5 while the surrogate still predicts a gain of 1.41. For the rest of the climb the prediction keeps rising while the true gain keeps falling (Fig.&nbsp;2, panel B).</p>
+        <figure class="nb-figure">
+<div style="display: flex; flex-wrap: wrap; gap: 1rem"><svg viewBox="0 0 300 244" role="img" aria-label="Panel A, steps 0 to 20, p from 0.5 to 0.69. The surrogate's predicted gain is a straight line rising to about 1.5. The true gain rises to 0.34 near p = 0.58, at step 8 and a KL of 0.013, then falls below zero at step 18, p = 0.671 and a KL of 0.062, where the prediction is 1.41." style="flex: 1 1 18rem; min-width: 0; height: auto"><text x="8.0" y="14.0" text-anchor="start" style="font-family:var(--sans);font-size:11.5px;fill:var(--ink);font-weight:600;">A · steps 0 to 20</text><line x1="46.0" y1="172.7" x2="286.0" y2="172.7" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:0.9;"/><text x="41.0" y="176.7" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0</text><line x1="46.0" y1="123.8" x2="286.0" y2="123.8" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.35;"/><text x="41.0" y="127.8" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0.5</text><line x1="46.0" y1="74.9" x2="286.0" y2="74.9" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.35;"/><text x="41.0" y="78.9" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">1</text><line x1="46.0" y1="26.0" x2="286.0" y2="26.0" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.35;"/><text x="41.0" y="30.0" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">1.5</text><line x1="46.0" y1="202.0" x2="46.0" y2="206.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="46.0" y="218.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0.5</text><line x1="109.2" y1="202.0" x2="109.2" y2="206.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="109.2" y="218.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0.55</text><line x1="172.3" y1="202.0" x2="172.3" y2="206.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="172.3" y="218.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0.6</text><line x1="235.5" y1="202.0" x2="235.5" y2="206.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="235.5" y="218.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0.65</text><text x="166.0" y="238.0" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft);font-weight:400;">p, probability of right</text><text transform="translate(12 114.0) rotate(-90)" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft);">gain over p = 0.5</text><polyline points="46.0,172.7 47.2,171.9 48.4,171.2 49.6,170.5 50.8,169.7 52.0,169.0 53.2,168.3 54.4,167.6 55.6,167.0 56.9,166.3 58.1,165.6 59.3,165.0 60.5,164.3 61.7,163.7 62.9,163.0 64.1,162.4 65.3,161.8 66.5,161.2 67.7,160.6 68.9,160.0 70.1,159.4 71.3,158.8 72.5,158.3 73.7,157.7 74.9,157.2 76.2,156.6 77.4,156.1 78.6,155.6 79.8,155.1 81.0,154.6 82.2,154.1 83.4,153.6 84.6,153.1 85.8,152.6 87.0,152.1 88.2,151.7 89.4,151.2 90.6,150.8 91.8,150.3 93.0,149.9 94.2,149.5 95.4,149.1 96.7,148.7 97.9,148.3 99.1,147.9 100.3,147.5 101.5,147.2 102.7,146.8 103.9,146.5 105.1,146.1 106.3,145.8 107.5,145.4 108.7,145.1 109.9,144.8 111.1,144.5 112.3,144.2 113.5,143.9 114.7,143.7 115.9,143.4 117.2,143.1 118.4,142.9 119.6,142.6 120.8,142.4 122.0,142.2 123.2,141.9 124.4,141.7 125.6,141.5 126.8,141.3 128.0,141.1 129.2,141.0 130.4,140.8 131.6,140.6 132.8,140.5 134.0,140.3 135.2,140.2 136.5,140.1 137.7,139.9 138.9,139.8 140.1,139.7 141.3,139.6 142.5,139.5 143.7,139.4 144.9,139.4 146.1,139.3 147.3,139.3 148.5,139.2 149.7,139.2 150.9,139.1 152.1,139.1 153.3,139.1 154.5,139.1 155.7,139.1 157.0,139.1 158.2,139.2 159.4,139.2 160.6,139.2 161.8,139.3 163.0,139.3 164.2,139.4 165.4,139.5 166.6,139.6 167.8,139.7 169.0,139.8 170.2,139.9 171.4,140.0 172.6,140.1 173.8,140.2 175.0,140.4 176.3,140.5 177.5,140.7 178.7,140.9 179.9,141.1 181.1,141.3 182.3,141.5 183.5,141.7 184.7,141.9 185.9,142.1 187.1,142.3 188.3,142.6 189.5,142.8 190.7,143.1 191.9,143.4 193.1,143.7 194.3,143.9 195.5,144.2 196.8,144.6 198.0,144.9 199.2,145.2 200.4,145.5 201.6,145.9 202.8,146.3 204.0,146.6 205.2,147.0 206.4,147.4 207.6,147.8 208.8,148.2 210.0,148.6 211.2,149.0 212.4,149.5 213.6,149.9 214.8,150.4 216.1,150.8 217.3,151.3 218.5,151.8 219.7,152.3 220.9,152.8 222.1,153.3 223.3,153.8 224.5,154.4 225.7,154.9 226.9,155.5 228.1,156.1 229.3,156.6 230.5,157.2 231.7,157.8 232.9,158.4 234.1,159.1 235.3,159.7 236.6,160.4 237.8,161.0 239.0,161.7 240.2,162.4 241.4,163.0 242.6,163.7 243.8,164.5 245.0,165.2 246.2,165.9 247.4,166.7 248.6,167.4 249.8,168.2 251.0,169.0 252.2,169.8 253.4,170.6 254.6,171.4 255.8,172.2 257.1,173.0 258.3,173.9 259.5,174.8 260.7,175.6 261.9,176.5 263.1,177.4 264.3,178.3 265.5,179.3 266.7,180.2 267.9,181.1 269.1,182.1 270.3,183.1 271.5,184.1 272.7,185.1 273.9,186.1 275.1,187.1 276.4,188.2 277.6,189.2 278.8,190.3 280.0,191.4 281.2,192.5 282.4,193.6 283.6,194.7 284.8,195.8 286.0,197.0" style="fill:none;stroke:var(--chart-1);stroke-width:2;"/><line x1="46.0" y1="172.7" x2="275.7" y2="26.0" style="stroke:var(--chart-2);stroke-width:2;stroke-dasharray:6 4;stroke-opacity:1;"/><circle cx="46.0" cy="172.7" r="4" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1.5;"/><circle cx="46.0" cy="172.7" r="4" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1.5;"/><circle cx="85.0" cy="147.8" r="4" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1.5;"/><circle cx="85.0" cy="152.9" r="4" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1.5;"/><circle cx="136.1" cy="115.2" r="4" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1.5;"/><circle cx="136.1" cy="140.1" r="4" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1.5;"/><circle cx="148.5" cy="107.2" r="4" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1.5;"/><circle cx="148.5" cy="139.2" r="4" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1.5;"/><circle cx="262.3" cy="34.6" r="4" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1.5;"/><circle cx="262.3" cy="176.8" r="4" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1.5;"/><text x="52.3" y="39.7" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;fill:var(--chart-2);font-weight:600;">surrogate’s prediction</text><text x="52.3" y="57.3" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;fill:var(--chart-1);font-weight:600;">true gain</text><text x="153.4" y="157.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink);font-weight:400;">step 8, KL 0.013</text><text x="256.9" y="192.2" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink);font-weight:400;">step 18, KL 0.062</text></svg><svg viewBox="0 0 300 244" role="img" aria-label="Panel B, all 60 steps, p from 0.5 to 0.865. The predicted gain keeps rising, to 2.50 at step 40 (p = 0.803, KL 0.23) and 3.01 at step 60 (p = 0.865, KL 0.38). The true gain falls to -3.13 and -7.43 there." style="flex: 1 1 18rem; min-width: 0; height: auto"><text x="8.0" y="14.0" text-anchor="start" style="font-family:var(--sans);font-size:11.5px;fill:var(--ink);font-weight:600;">B · all 60 steps</text><line x1="46.0" y1="202.0" x2="286.0" y2="202.0" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.35;"/><text x="41.0" y="206.0" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">−8</text><line x1="46.0" y1="171.4" x2="286.0" y2="171.4" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.35;"/><text x="41.0" y="175.4" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">−6</text><line x1="46.0" y1="140.8" x2="286.0" y2="140.8" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.35;"/><text x="41.0" y="144.8" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">−4</text><line x1="46.0" y1="110.2" x2="286.0" y2="110.2" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.35;"/><text x="41.0" y="114.2" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">−2</text><line x1="46.0" y1="79.6" x2="286.0" y2="79.6" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:0.9;"/><text x="41.0" y="83.6" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0</text><line x1="46.0" y1="49.0" x2="286.0" y2="49.0" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.35;"/><text x="41.0" y="53.0" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">2</text><line x1="46.0" y1="202.0" x2="46.0" y2="206.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="46.0" y="218.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0.5</text><line x1="109.2" y1="202.0" x2="109.2" y2="206.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="109.2" y="218.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0.6</text><line x1="172.3" y1="202.0" x2="172.3" y2="206.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="172.3" y="218.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0.7</text><line x1="235.5" y1="202.0" x2="235.5" y2="206.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="235.5" y="218.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0.8</text><text x="166.0" y="238.0" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft);font-weight:400;">p, probability of right</text><text transform="translate(12 114.0) rotate(-90)" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft);">gain over p = 0.5</text><polyline points="46.0,79.6 47.2,79.3 48.4,79.1 49.6,78.9 50.8,78.7 52.0,78.5 53.2,78.3 54.4,78.1 55.6,77.9 56.9,77.7 58.1,77.5 59.3,77.3 60.5,77.1 61.7,77.0 62.9,76.8 64.1,76.7 65.3,76.5 66.5,76.4 67.7,76.2 68.9,76.1 70.1,75.9 71.3,75.8 72.5,75.7 73.7,75.6 74.9,75.5 76.2,75.4 77.4,75.3 78.6,75.2 79.8,75.1 81.0,75.0 82.2,74.9 83.4,74.8 84.6,74.8 85.8,74.7 87.0,74.6 88.2,74.6 89.4,74.5 90.6,74.5 91.8,74.4 93.0,74.4 94.2,74.4 95.4,74.4 96.7,74.3 97.9,74.3 99.1,74.3 100.3,74.3 101.5,74.3 102.7,74.3 103.9,74.3 105.1,74.4 106.3,74.4 107.5,74.4 108.7,74.4 109.9,74.5 111.1,74.5 112.3,74.6 113.5,74.6 114.7,74.7 115.9,74.8 117.2,74.9 118.4,74.9 119.6,75.0 120.8,75.1 122.0,75.2 123.2,75.3 124.4,75.4 125.6,75.5 126.8,75.7 128.0,75.8 129.2,75.9 130.4,76.1 131.6,76.2 132.8,76.4 134.0,76.5 135.2,76.7 136.5,76.9 137.7,77.1 138.9,77.2 140.1,77.4 141.3,77.6 142.5,77.8 143.7,78.1 144.9,78.3 146.1,78.5 147.3,78.7 148.5,79.0 149.7,79.2 150.9,79.5 152.1,79.8 153.3,80.0 154.5,80.3 155.7,80.6 157.0,80.9 158.2,81.2 159.4,81.5 160.6,81.8 161.8,82.2 163.0,82.5 164.2,82.8 165.4,83.2 166.6,83.6 167.8,83.9 169.0,84.3 170.2,84.7 171.4,85.1 172.6,85.5 173.8,85.9 175.0,86.4 176.3,86.8 177.5,87.2 178.7,87.7 179.9,88.2 181.1,88.6 182.3,89.1 183.5,89.6 184.7,90.1 185.9,90.7 187.1,91.2 188.3,91.7 189.5,92.3 190.7,92.9 191.9,93.5 193.1,94.1 194.3,94.7 195.5,95.3 196.8,95.9 198.0,96.6 199.2,97.2 200.4,97.9 201.6,98.6 202.8,99.3 204.0,100.0 205.2,100.8 206.4,101.5 207.6,102.3 208.8,103.1 210.0,103.9 211.2,104.7 212.4,105.5 213.6,106.4 214.8,107.2 216.1,108.1 217.3,109.1 218.5,110.0 219.7,110.9 220.9,111.9 222.1,112.9 223.3,113.9 224.5,114.9 225.7,116.0 226.9,117.1 228.1,118.2 229.3,119.3 230.5,120.5 231.7,121.6 232.9,122.8 234.1,124.1 235.3,125.3 236.6,126.6 237.8,128.0 239.0,129.3 240.2,130.7 241.4,132.1 242.6,133.5 243.8,135.0 245.0,136.5 246.2,138.1 247.4,139.7 248.6,141.3 249.8,143.0 251.0,144.7 252.2,146.4 253.4,148.2 254.6,150.1 255.8,151.9 257.1,153.9 258.3,155.9 259.5,157.9 260.7,160.0 261.9,162.1 263.1,164.3 264.3,166.6 265.5,168.9 266.7,171.3 267.9,173.7 269.1,176.3 270.3,178.8 271.5,181.5 272.7,184.3 273.9,187.1 275.1,190.0 276.4,193.0 277.6,196.1 278.8,199.2" style="fill:none;stroke:var(--chart-1);stroke-width:2;"/><line x1="46.0" y1="79.6" x2="286.0" y2="31.6" style="stroke:var(--chart-2);stroke-width:2;stroke-dasharray:6 4;stroke-opacity:1;"/><circle cx="46.0" cy="79.6" r="4" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1.5;"/><circle cx="46.0" cy="79.6" r="4" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1.5;"/><circle cx="65.5" cy="75.7" r="4" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1.5;"/><circle cx="65.5" cy="76.5" r="4" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1.5;"/><circle cx="91.0" cy="70.6" r="4" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1.5;"/><circle cx="91.0" cy="74.5" r="4" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1.5;"/><circle cx="97.3" cy="69.3" r="4" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1.5;"/><circle cx="97.3" cy="74.3" r="4" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1.5;"/><circle cx="154.2" cy="57.9" r="4" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1.5;"/><circle cx="154.2" cy="80.2" r="4" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1.5;"/><circle cx="237.3" cy="41.3" r="4" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1.5;"/><circle cx="237.3" cy="127.4" r="4" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1.5;"/><circle cx="276.5" cy="33.5" r="4" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1.5;"/><circle cx="276.5" cy="193.3" r="4" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1.5;"/><text x="229.2" y="131.6" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink);font-weight:400;">step 40, KL 0.23</text><text x="268.3" y="195.9" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink);font-weight:400;">step 60, KL 0.38</text></svg></div>
+          <figcaption>Fig.&nbsp;2 · Gain over p = 0.5 along the climb, as the batch's surrogate predicts it (dashed) and as it is (solid), with markers at the steps <code>one_batch.py</code> prints. A shows the first 20 steps and B all 60.</figcaption>
+        </figure>
+      </section>
+
+      <section data-nb-section="kl-limit" id="kl-limit">
+        <h2>The KL from the batch's policy sets where to stop</h2>
+        <p>The surrogate's error grows with how far the action probabilities move, so the limit should measure that. KL divergence compares the two policies' action distributions in a state directly, whatever the parameters. Averaged over the batch's states, with π<sub>old</sub> first as in TRPO and PPO, it is the following.<sup class="nb-cite"><a href="#s2" data-nb-locator="§5, equation 14, p. 4" data-nb-url="https://arxiv.org/pdf/1502.05477v5#page=4">2</a></sup><sup class="nb-cite"><a href="#s3" data-nb-locator="§4, equation 8, p. 4" data-nb-url="https://arxiv.org/pdf/1707.06347v2#page=4">3</a></sup></p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} &amp;\bar D(\theta) \\ &amp;\quad = \frac{1}{N} \sum_{t} \mathrm{KL}\bigl( \pi_{\mathrm{old}}(\cdot \mid S_t) \,\big\|\, \pi_\theta(\cdot \mid S_t) \bigr) \end{aligned}</div>
+          <figcaption>The average KL over the batch's N steps. Every corridor cell shares the policy, so there D̄ is the one KL that <code>kl</code> computes.</figcaption>
+        </figure>
+        <p><code>climb</code>'s <code>delta</code> stops the steps once D̄ passes δ. With δ = 0.01 it stops after 7 steps, at p = 0.571 and a true gain of 0.33, nearly the 0.34 available. TRPO enforces D̄ ≤ δ with a line search on each update and used δ = 0.01, a hyperparameter, in all its experiments.<sup class="nb-cite"><a href="#s2" data-nb-locator="§8.1, p. 7, and Appendix C, pp. 13–14" data-nb-url="https://arxiv.org/pdf/1502.05477v5#page=7">2</a></sup> The corridor tests that value from one start, which doesn't show that it suits other tasks.</p>
+        <p>A penalty is the other way to limit the steps: climb L(θ) − βD̄(θ). In the corridor the penalty subtracts β(π<sub>θ</sub> − π<sub>old</sub>) from the gradient, since ∇ ln π<sub>θ</sub>(a) is the one-hot vector of a minus π<sub>θ</sub>. TRPO proves that J is at least L minus a penalty of this kind, on the largest KL over states, but only for discounted tasks with γ &lt; 1, so its bound doesn't cover the corridor.<sup class="nb-cite"><a href="#s2" data-nb-locator="Theorem 1 and equation 9, p. 3" data-nb-url="https://arxiv.org/pdf/1502.05477v5#page=3">2</a></sup> A fixed β doesn't fix the KL (Problem 2), so PPO halves or doubles β after each batch to keep the KL near a target d<sub>targ</sub>. PPO's main method limits the steps by clipping r<sub>t</sub> instead, the course's next topic.<sup class="nb-cite"><a href="#s3" data-nb-locator="§4, p. 4" data-nb-url="https://arxiv.org/pdf/1707.06347v2#page=4">3</a></sup></p>
+        <aside class="nb-note">
+          <span class="nb-note-label">Problems</span>
+          <p>1. Suppose the agent could see its cell and had its own probability of right in each. From the uniform policy, with exact advantages, where does climbing the surrogate without a limit take each cell, and can the return fall on the way?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>Each cell's gain per visit now has its own parameters, so the climb raises it in every cell. It moves toward right in cells 0 and 2, where right's advantage is +1 and +5, and toward left in cell 1, where left's is +3. The state-by-state identity writes the true gain as visits times gain per visit, and visits are never negative, so no policy on the way returns less than the uniform policy, whatever the visits do. This is the <a href="../reinforcement-learning/finding-optimal-policies.html#improvement">policy improvement theorem</a>, for a stochastic policy. The climb heads for right, left, right, worth −3, which is policy iteration's greedy step. The corridor's single p is what lets the return fall, because raising the gain in cells 0 and 2 lowers it in cell 1.</p>
+          </details>
+          <p>2. With the penalty, the climb stops where the surrogate's gradient equals the penalty's. In the corridor that is where s p′(1 − p′) = β(p′ − p), with s the surrogate's slope in p. From p = 0.5, s = 8. From p = 0.05, s = 1,598, the policy-gradient lesson's exact gradient there, 75.89, divided by 0.05 × 0.95. Where does β = 100 stop from each start?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>From p = 0.5 the equation gives p′ = 0.520, a KL of 0.0008 and a true gain of 0.14. From p = 0.05 it gives p′ = 0.94, a KL of 2.5, where J = −38.0, a gain of 44 against the 1,423 the surrogate predicts. The same β barely moves the policy at one start and moves it most of the way to always-right at the other.</p>
+          </details>
+        </aside>
+      </section>
+
+      <section class="nb-bookend" data-nb-section="takeaway" id="takeaway">
+        <p class="nb-bookend-name">The takeaway</p>
+        <div class="nb-bookend-rule"></div>
+        <p>Several gradient steps on one batch climb the surrogate objective, which weights each of the batch's actions by π<sub>θ</sub>/π<sub>old</sub> and keeps the old policy's state visits. Its value and gradient equal the return's at the old policy. Its error sums each state's change in visits times its gain per visit and grows with the square of the policy's change. On the switched corridor, a batch from p = 0.5 predicted twice the true gain by a KL of 0.013, and past a KL of 0.06 it predicted gains for policies worse than p = 0.5. From that start, a KL limit of 0.01 kept nearly all the available gain.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Go deeper</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="https://arxiv.org/abs/1502.05477v5">Schulman and colleagues, Trust Region Policy Optimization</a>: §2 and §3 for the surrogate and its bound, and Appendix A's informal overview of why the surrogate's error needs the two policies to disagree twice.</dd>
+          <dt>02</dt>
+          <dd><a href="https://www.cs.cmu.edu/~jcl/papers/aoarl/Final.pdf">Kakade and Langford, Approximately Optimal Approximate Reinforcement Learning</a>: §4 and Lemma 6.1, the identity and conservative policy iteration, which mixes the new policy into the old to keep the change small.</dd>
+          <dt>03</dt>
+          <dd><a href="https://arxiv.org/abs/1707.06347v2">Schulman and colleagues, Proximal Policy Optimization Algorithms</a>: §4 and Table 1, the adaptive KL penalty, and how it scored against clipping and against no limit at all.</dd>
+          <dt>04</dt>
+          <dd><a href="https://arxiv.org/abs/1811.02553v4">Ilyas and colleagues, A Closer Look at Deep Policy Gradients</a>: §2.3 and Figures 6 and 7, where a surrogate estimated from a small batch stops tracking the return on a deep RL task.</dd>
+        </dl>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1"><a data-nb-source data-nb-kind="primary" data-nb-note="ICML 2002, pp. 267–274 per TRPO's reference list. Read in the author-hosted PDF on John Langford's CMU page; locators give PDF pages, since the PDF prints no proceedings page numbers." href="https://www.cs.cmu.edu/~jcl/papers/aoarl/Final.pdf">ICML · Sham Kakade and John Langford, Approximately Optimal Approximate Reinforcement Learning, 2002</a></li>
+          <li id="s2"><a data-nb-source data-nb-kind="primary" data-nb-note="arXiv v5, revised 20 April 2017. Equation numbers follow v5; the ICML 2015 conference version numbers its equations from the bound onward one higher and states Theorem 1 with a different constant." href="https://arxiv.org/abs/1502.05477v5">arXiv · John Schulman, Sergey Levine, Philipp Moritz, Michael Jordan and Pieter Abbeel, Trust Region Policy Optimization, 2015</a></li>
+          <li id="s3"><a data-nb-source data-nb-kind="primary" data-nb-note="arXiv v2, revised 28 August 2017." href="https://arxiv.org/abs/1707.06347v2">arXiv · John Schulman, Filip Wolski, Prafulla Dhariwal, Alec Radford and Oleg Klimov, Proximal Policy Optimization Algorithms, 2017</a></li>
+          <li id="s4"><a data-nb-source data-nb-kind="primary" data-nb-note="ICLR 2020 version, arXiv v4." href="https://arxiv.org/abs/1811.02553v4">arXiv · Andrew Ilyas, Logan Engstrom, Shibani Santurkar, Dimitris Tsipras, Firdaus Janoos, Larry Rudolph and Aleksander Madry, A Closer Look at Deep Policy Gradients, 2020</a></li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
