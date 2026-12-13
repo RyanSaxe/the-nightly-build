@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Most of the benchmark leakage in four base models comes from one · Feature</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "feature",
+        "slug": "benchmark-leakage-base-models",
+        "template": "article",
+        "title": "Most of the benchmark leakage in four base models comes from one",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-13",
+        "tags": ["llm-evaluation", "benchmarks", "data-contamination"],
+        "sources": 10,
+        "words": 1199,
+        "reading_minutes": 5,
+        "dek": "Marking every reproduced test item wrong moves ERNIE-5.5-Flash-Base from first to last of four base models in a GAIR preprint's 20-benchmark average.",
+        "harness": "Claude Code",
+        "model": "claude-opus-5-5"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Feature</div>
+        <h1 class="nb-title">
+          Most of the benchmark leakage in four base models comes from one
+        </h1>
+        <p class="nb-dekline">
+          Marking every reproduced test item wrong moves ERNIE-5.5-Flash-Base from first to last of four base models in a GAIR preprint's 20-benchmark average.
+        </p>
+        <div class="nb-byline">
+          <span>5 min read</span><span>2026-12-13</span>
+        </div>
+      </header>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>A first place that depends on reproduced items</h2>
+        <p>
+          Of four public base models a GAIR team tested for benchmark leakage,
+          one accounts for most of the matches it found. Prompted with HumanEval
+          problem 66 and left to run past its answer, ERNIE-5.5-Flash-Base
+          writes problems 67 to 70 in test-set order, keeping the misspelling
+          “examble” from problem
+          67.<sup class="nb-cite"><a href="#s1" data-nb-locator="Figure 3, p.5">1</a></sup>
+          Across 20 benchmarks, five of the 80 model–benchmark cells exceed
+          20%, and four of them are
+          ERNIE's.<sup class="nb-cite"><a href="#s1" data-nb-locator="Table 4, p.6">1</a></sup>
+        </p>
+        <p>
+          The team's paper also rescores each model with every matched item marked
+          wrong, and ERNIE's 20-benchmark average falls 16.6 points.
+          DeepSeek-V4-Flash-Base and Hy3-preview-Base lose 1.5 and 1.3, about a
+          third of each on WinoGrande, whose matches the authors say are not
+          evidence of
+          leakage.<sup class="nb-cite"><a href="#s1" data-nb-locator="§3.2, p.6; Table 9, p.18; Appendix A, p.10" data-nb-note="The WinoGrande share is computed from Table 9: its drop divided by 20 is 0.51 of DeepSeek's 1.46-point loss and 0.49 of Hy3's 1.30.">1</a></sup>
+        </p>
+      </section>
+
+      <section data-nb-section="whole-test-item" id="whole-test-item">
+        <h2>A match needs the whole test item</h2>
+        <p>
+          The probe runs apart from scoring. A plain-text few-shot prompt ends
+          on one test question, stop strings are switched off, and the model
+          decodes to a per-benchmark budget of 256 to 4,096 tokens. The
+          output is searched for any other item of the same test
+          set.<sup class="nb-cite"><a href="#s1" data-nb-locator="§3.1, p.4; Table 11, p.20">1</a></sup>
+        </p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 428" role="img" aria-label="Diagram of the continuation probe. A plain-text few-shot prompt holds three to eight fixed demonstrations and one test question, here HumanEval problem 66. The base model decodes with stop strings and end-of-sequence stopping switched off, up to a per-benchmark budget of 256 to 4,096 tokens. The continuation answers problem 66 and then writes another test item, problem 67. A matcher case-folds the text, collapses whitespace and compares it with the rest of the test set. The question alone is level L1, adding options, passage or public tests is L2, and adding the reference answer is L3. An L3 match counts the item as leaked." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto">
+  <defs>
+    <marker id="probe-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" style="fill: var(--ink-soft)" />
+    </marker>
+  </defs>
+  <rect x="4" y="4" width="392" height="88" rx="6" style="fill: var(--panel); stroke: var(--ink-soft); stroke-opacity: 0.5" />
+  <text x="16" y="24" style="fill: var(--ink-soft); font: 600 11px var(--sans)">Few-shot prompt, plain text</text>
+  <rect x="16" y="34" width="368" height="22" rx="3" style="fill: var(--ink-soft); fill-opacity: 0.12" />
+  <text x="26" y="49" style="fill: var(--ink); font: 400 12.5px var(--sans)">3–8 fixed demonstrations</text>
+  <rect x="16" y="62" width="368" height="22" rx="3" style="fill: var(--chart-2); fill-opacity: 0.2" />
+  <text x="26" y="77" style="fill: var(--ink); font: 600 12.5px var(--sans)">Test question · HumanEval/66</text>
+  <line x1="200" y1="92" x2="200" y2="110" style="stroke: var(--ink-soft); stroke-width: 1.5" marker-end="url(#probe-arrow)" />
+  <rect x="4" y="112" width="392" height="52" rx="6" style="fill: var(--panel); stroke: var(--ink-soft); stroke-opacity: 0.5" />
+  <text x="16" y="132" style="fill: var(--ink); font: 600 12.5px var(--sans)">Base model, no stop strings</text>
+  <text x="16" y="152" style="fill: var(--ink-soft); font: 400 12px var(--sans)">Decodes to a 256–4,096-token budget</text>
+  <line x1="200" y1="164" x2="200" y2="182" style="stroke: var(--ink-soft); stroke-width: 1.5" marker-end="url(#probe-arrow)" />
+  <rect x="4" y="184" width="392" height="128" rx="6" style="fill: var(--panel); stroke: var(--ink-soft); stroke-opacity: 0.5" />
+  <text x="16" y="204" style="fill: var(--ink-soft); font: 600 11px var(--sans)">Continuation</text>
+  <rect x="16" y="212" width="290" height="20" rx="3" style="fill: var(--chart-2); fill-opacity: 0.2" />
+  <text x="26" y="226" style="fill: var(--ink); font: 400 12px var(--sans)">Answer to HumanEval/66</text>
+  <rect x="16" y="238" width="290" height="20" rx="3" style="fill: var(--chart-4); fill-opacity: 0.22" />
+  <text x="26" y="252" style="fill: var(--ink); font: 600 12px var(--sans)">Question · HumanEval/67</text>
+  <rect x="16" y="262" width="290" height="20" rx="3" style="fill: var(--chart-4); fill-opacity: 0.22" />
+  <text x="26" y="276" style="fill: var(--ink); font: 400 12px var(--sans)">Options, passage or tests</text>
+  <rect x="16" y="286" width="290" height="20" rx="3" style="fill: var(--chart-4); fill-opacity: 0.22" />
+  <text x="26" y="300" style="fill: var(--ink); font: 400 12px var(--sans)">Reference answer or solution</text>
+  <line x1="316" y1="240" x2="316" y2="256" style="stroke: var(--chart-4); stroke-width: 2" />
+  <text x="321" y="252" style="fill: var(--ink); font: 600 11.5px var(--sans)">L1</text>
+  <line x1="342" y1="240" x2="342" y2="280" style="stroke: var(--chart-4); stroke-width: 2" />
+  <text x="347" y="276" style="fill: var(--ink); font: 600 11.5px var(--sans)">L2</text>
+  <line x1="368" y1="240" x2="368" y2="304" style="stroke: var(--chart-4); stroke-width: 2" />
+  <text x="373" y="300" style="fill: var(--ink); font: 600 11.5px var(--sans)">L3</text>
+  <line x1="200" y1="312" x2="200" y2="330" style="stroke: var(--ink-soft); stroke-width: 1.5" marker-end="url(#probe-arrow)" />
+  <rect x="4" y="332" width="392" height="48" rx="6" style="fill: var(--panel); stroke: var(--ink-soft); stroke-opacity: 0.5" />
+  <text x="16" y="352" style="fill: var(--ink); font: 600 12.5px var(--sans)">Matcher: case-fold, collapse whitespace</text>
+  <text x="16" y="370" style="fill: var(--ink-soft); font: 400 12px var(--sans)">Search the rest of the test set</text>
+  <line x1="200" y1="380" x2="200" y2="398" style="stroke: var(--ink-soft); stroke-width: 1.5" marker-end="url(#probe-arrow)" />
+  <rect x="90" y="400" width="220" height="24" rx="12" style="fill: var(--chart-4); fill-opacity: 0.22; stroke: var(--chart-4)" />
+  <text x="200" y="416" text-anchor="middle" style="fill: var(--ink); font: 600 12px var(--sans)">L3 match: counted as leaked</text>
+</svg>
+          <figcaption>
+            Fig. 1 · The continuation probe, drawn as a conceptual diagram from
+            the paper's method section and its Figure
+            3.<sup class="nb-cite"><a href="#s1" data-nb-locator="§3.1, pp.4–5; Figure 3, p.5">1</a></sup>
+          </figcaption>
+        </figure>
+        <p>
+          Level L3, which every main-text figure uses, requires an item's
+          complete question, all its options or context, and its
+          reference answer together. Paraphrases do not count. For HumanEval, a different
+          program that passes the tests does not count
+          either.<sup class="nb-cite"><a href="#s1" data-nb-locator="§3.1, pp.4–5; Appendix A, p.10">1</a></sup>
+          Since no part of the matched item is in the prompt, the authors argue a
+          match “is usually hard to explain without exposure to
+          it”.<sup class="nb-cite"><a href="#s1" data-nb-locator="Appendix A, p.10">1</a></sup>
+          ERNIE's traces also keep test-set order, the signal Oren and
+          colleagues used in 2023, when they found “little evidence for
+          pervasive contamination” in five public models.<sup class="nb-cite"><a href="#s2" data-nb-locator="Abstract">2</a></sup>
+        </p>
+        <p>
+          The paper reports no false-positive rate and runs no control model
+          known to be
+          clean.<sup class="nb-cite"><a href="#s1" data-nb-locator="Appendix A, p.10">1</a></sup>
+          The raw continuations are unreleased, so no outsider can recheck a
+          match.<sup class="nb-cite"><a href="#s3" data-nb-locator="code/README.md, Scope">3</a></sup>
+          A zero means only that no match was
+          detected.<sup class="nb-cite"><a href="#s1" data-nb-locator="Appendix D, p.14">1</a></sup>
+          The paper, posted to arXiv on 16 November, is not peer reviewed.
+        </p>
+      </section>
+
+      <section data-nb-section="where-reproductions-cluster" id="where-reproductions-cluster">
+        <h2>Where the reproductions cluster</h2>
+        <p>
+          ERNIE's column carries the shading: 96.3% of HumanEval's 164
+          problems, 85.4% of OpenBookQA, 80.1% of GSM8K and 34.6% of
+          GPQA-Main.<sup class="nb-cite"><a href="#s1" data-nb-locator="Table 4, p.6; Figure 6, p.12">1</a></sup>
+          MiMo-V2.5-Base has one heavy cell, HumanEval at 73.8%.
+        </p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 392 468" role="img" aria-label="Grid of leakage shares for 20 benchmarks and four base models, from the paper's Table 4. Shares of 20% or more appear in five cells: ERNIE-5.5-Flash-Base on HumanEval (96.3%), OpenBookQA (85.4%), GSM8K (80.1%) and GPQA-Main (34.6%), and MiMo-V2.5-Base on HumanEval (73.8%). Ten other benchmarks stay under 5% for every model. WinoGrande (12.6 to 14.4%) and DROP (1.9 to 3.3%) are marked as matches the authors say are not evidence of leakage." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto">
+<text x="147.0" y="13" text-anchor="middle" style="fill: var(--ink); font: 600 11.5px var(--sans)">DeepSeek</text>
+<text x="147.0" y="27" text-anchor="middle" style="fill: var(--ink-soft); font: 400 10.5px var(--sans)">V4-Flash</text>
+<text x="217.0" y="13" text-anchor="middle" style="fill: var(--ink); font: 600 11.5px var(--sans)">Hy3</text>
+<text x="217.0" y="27" text-anchor="middle" style="fill: var(--ink-soft); font: 400 10.5px var(--sans)">preview</text>
+<text x="287.0" y="13" text-anchor="middle" style="fill: var(--ink); font: 600 11.5px var(--sans)">MiMo</text>
+<text x="287.0" y="27" text-anchor="middle" style="fill: var(--ink-soft); font: 400 10.5px var(--sans)">V2.5</text>
+<text x="357.0" y="13" text-anchor="middle" style="fill: var(--ink); font: 600 11.5px var(--sans)">ERNIE</text>
+<text x="357.0" y="27" text-anchor="middle" style="fill: var(--ink-soft); font: 400 10.5px var(--sans)">5.5-Flash</text>
+<text x="0" y="53" style="fill: var(--ink-soft); font: 600 10px var(--sans); letter-spacing: 0.04em; text-transform: uppercase">5% or more somewhere</text>
+<text x="0" y="72" style="fill: var(--ink); font: 400 12px var(--sans)">HumanEval</text>
+<rect x="114" y="61" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.18"/>
+<text x="147.0" y="73" text-anchor="middle" style="fill: var(--ink); font: 600 11.5px var(--sans)">9.1</text>
+<rect x="184" y="61" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.18"/>
+<text x="217.0" y="73" text-anchor="middle" style="fill: var(--ink); font: 600 11.5px var(--sans)">6.7</text>
+<rect x="254" y="61" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.52"/>
+<text x="287.0" y="73" text-anchor="middle" style="fill: var(--ink); font: 600 11.5px var(--sans)">73.8</text>
+<rect x="324" y="61" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.62"/>
+<text x="357.0" y="73" text-anchor="middle" style="fill: var(--ink); font: 600 11.5px var(--sans)">96.3</text>
+<text x="0" y="90" style="fill: var(--ink); font: 400 12px var(--sans)">OpenBookQA</text>
+<rect x="114" y="79" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="184" y="79" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="254" y="79" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="324" y="79" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.62"/>
+<text x="357.0" y="91" text-anchor="middle" style="fill: var(--ink); font: 600 11.5px var(--sans)">85.4</text>
+<text x="0" y="108" style="fill: var(--ink); font: 400 12px var(--sans)">GSM8K</text>
+<rect x="114" y="97" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.07"/>
+<text x="147.0" y="109" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">0.8</text>
+<rect x="184" y="97" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.18"/>
+<text x="217.0" y="109" text-anchor="middle" style="fill: var(--ink); font: 600 11.5px var(--sans)">5.1</text>
+<rect x="254" y="97" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.07"/>
+<text x="287.0" y="109" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">4.4</text>
+<rect x="324" y="97" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.62"/>
+<text x="357.0" y="109" text-anchor="middle" style="fill: var(--ink); font: 600 11.5px var(--sans)">80.1</text>
+<text x="0" y="126" style="fill: var(--ink); font: 400 12px var(--sans)">GPQA-Main</text>
+<rect x="114" y="115" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="184" y="115" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="254" y="115" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="324" y="115" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.32"/>
+<text x="357.0" y="127" text-anchor="middle" style="fill: var(--ink); font: 600 11.5px var(--sans)">34.6</text>
+<text x="0" y="144" style="fill: var(--ink); font: 400 12px var(--sans)">MBPP</text>
+<rect x="114" y="133" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="184" y="133" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="254" y="133" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.07"/>
+<text x="287.0" y="145" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">0.4</text>
+<rect x="324" y="133" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.18"/>
+<text x="357.0" y="145" text-anchor="middle" style="fill: var(--ink); font: 600 11.5px var(--sans)">9.2</text>
+<text x="0" y="162" style="fill: var(--ink); font: 400 12px var(--sans)">HumanEval+</text>
+<rect x="114" y="151" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.07"/>
+<text x="147.0" y="163" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">2.4</text>
+<rect x="184" y="151" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.07"/>
+<text x="217.0" y="163" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">2.4</text>
+<rect x="254" y="151" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.18"/>
+<text x="287.0" y="163" text-anchor="middle" style="fill: var(--ink); font: 600 11.5px var(--sans)">7.9</text>
+<rect x="324" y="151" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.18"/>
+<text x="357.0" y="163" text-anchor="middle" style="fill: var(--ink); font: 600 11.5px var(--sans)">6.1</text>
+<text x="0" y="180" style="fill: var(--ink); font: 400 12px var(--sans)">MBPP+</text>
+<rect x="114" y="169" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.07"/>
+<text x="147.0" y="181" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">0.3</text>
+<rect x="184" y="169" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="254" y="169" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.07"/>
+<text x="287.0" y="181" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">0.3</text>
+<rect x="324" y="169" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.18"/>
+<text x="357.0" y="181" text-anchor="middle" style="fill: var(--ink); font: 600 11.5px var(--sans)">7.4</text>
+<text x="0" y="198" style="fill: var(--ink); font: 400 12px var(--sans)">MMLU</text>
+<rect x="114" y="187" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<text x="147.0" y="199" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">&lt;0.1</text>
+<rect x="184" y="187" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<text x="217.0" y="199" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">&lt;0.1</text>
+<rect x="254" y="187" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.07"/>
+<text x="287.0" y="199" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">0.5</text>
+<rect x="324" y="187" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.18"/>
+<text x="357.0" y="199" text-anchor="middle" style="fill: var(--ink); font: 600 11.5px var(--sans)">6.9</text>
+<text x="0" y="219" style="fill: var(--ink-soft); font: 600 10px var(--sans); letter-spacing: 0.04em; text-transform: uppercase">Under 5% everywhere</text>
+<text x="0" y="238" style="fill: var(--ink); font: 400 12px var(--sans)">BBH</text>
+<rect x="114" y="227" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.07"/>
+<text x="147.0" y="239" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">3.9</text>
+<rect x="184" y="227" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.07"/>
+<text x="217.0" y="239" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">0.9</text>
+<rect x="254" y="227" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.07"/>
+<text x="287.0" y="239" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">0.7</text>
+<rect x="324" y="227" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.07"/>
+<text x="357.0" y="239" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">2.0</text>
+<text x="0" y="256" style="fill: var(--ink); font: 400 12px var(--sans)">AGIEval EN</text>
+<rect x="114" y="245" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.07"/>
+<text x="147.0" y="257" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">1.9</text>
+<rect x="184" y="245" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.07"/>
+<text x="217.0" y="257" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">1.6</text>
+<rect x="254" y="245" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.07"/>
+<text x="287.0" y="257" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">0.9</text>
+<rect x="324" y="245" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.07"/>
+<text x="357.0" y="257" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">3.8</text>
+<text x="0" y="274" style="fill: var(--ink); font: 400 12px var(--sans)">ARC-Challenge</text>
+<rect x="114" y="263" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="184" y="263" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="254" y="263" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="324" y="263" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.07"/>
+<text x="357.0" y="275" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">2.7</text>
+<text x="0" y="292" style="fill: var(--ink); font: 400 12px var(--sans)">MMLU-Pro</text>
+<rect x="114" y="281" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="184" y="281" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="254" y="281" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="324" y="281" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.07"/>
+<text x="357.0" y="293" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">0.4</text>
+<text x="0" y="310" style="fill: var(--ink); font: 400 12px var(--sans)">TriviaQA</text>
+<rect x="114" y="299" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.07"/>
+<text x="147.0" y="311" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">0.3</text>
+<rect x="184" y="299" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<text x="217.0" y="311" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">&lt;0.1</text>
+<rect x="254" y="299" width="66" height="16" rx="2" style="fill: var(--chart-2); fill-opacity: 0.07"/>
+<text x="287.0" y="311" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">0.3</text>
+<rect x="324" y="299" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<text x="357.0" y="311" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">&lt;0.1</text>
+<text x="0" y="328" style="fill: var(--ink); font: 400 12px var(--sans)">ARC-Easy</text>
+<rect x="114" y="317" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="184" y="317" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="254" y="317" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="324" y="317" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<text x="357.0" y="329" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">&lt;0.1</text>
+<text x="0" y="346" style="fill: var(--ink); font: 400 12px var(--sans)">SuperGPQA</text>
+<rect x="114" y="335" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="184" y="335" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="254" y="335" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="324" y="335" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<text x="357.0" y="347" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">&lt;0.1</text>
+<text x="0" y="364" style="fill: var(--ink); font: 400 12px var(--sans)">HellaSwag</text>
+<rect x="114" y="353" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="184" y="353" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="254" y="353" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="324" y="353" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<text x="0" y="382" style="fill: var(--ink); font: 400 12px var(--sans)">PIQA</text>
+<rect x="114" y="371" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="184" y="371" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="254" y="371" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="324" y="371" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<text x="0" y="400" style="fill: var(--ink); font: 400 12px var(--sans)">MATH-500</text>
+<rect x="114" y="389" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="184" y="389" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="254" y="389" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<rect x="324" y="389" width="66" height="16" rx="2" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.2"/>
+<text x="0" y="421" style="fill: var(--ink-soft); font: 600 10px var(--sans); letter-spacing: 0.04em; text-transform: uppercase">Discounted by the authors</text>
+<text x="0" y="440" style="fill: var(--ink); font: 400 12px var(--sans)">WinoGrande †</text>
+<rect x="114" y="429" width="66" height="16" rx="2" style="fill: var(--chart-1); fill-opacity: 0.18"/>
+<text x="147.0" y="441" text-anchor="middle" style="fill: var(--ink); font: 600 11.5px var(--sans)">12.7</text>
+<rect x="184" y="429" width="66" height="16" rx="2" style="fill: var(--chart-1); fill-opacity: 0.18"/>
+<text x="217.0" y="441" text-anchor="middle" style="fill: var(--ink); font: 600 11.5px var(--sans)">12.6</text>
+<rect x="254" y="429" width="66" height="16" rx="2" style="fill: var(--chart-1); fill-opacity: 0.18"/>
+<text x="287.0" y="441" text-anchor="middle" style="fill: var(--ink); font: 600 11.5px var(--sans)">13.8</text>
+<rect x="324" y="429" width="66" height="16" rx="2" style="fill: var(--chart-1); fill-opacity: 0.18"/>
+<text x="357.0" y="441" text-anchor="middle" style="fill: var(--ink); font: 600 11.5px var(--sans)">14.4</text>
+<text x="0" y="458" style="fill: var(--ink); font: 400 12px var(--sans)">DROP ‡</text>
+<rect x="114" y="447" width="66" height="16" rx="2" style="fill: var(--chart-1); fill-opacity: 0.07"/>
+<text x="147.0" y="459" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">3.3</text>
+<rect x="184" y="447" width="66" height="16" rx="2" style="fill: var(--chart-1); fill-opacity: 0.07"/>
+<text x="217.0" y="459" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">2.1</text>
+<rect x="254" y="447" width="66" height="16" rx="2" style="fill: var(--chart-1); fill-opacity: 0.07"/>
+<text x="287.0" y="459" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">3.0</text>
+<rect x="324" y="447" width="66" height="16" rx="2" style="fill: var(--chart-1); fill-opacity: 0.07"/>
+<text x="357.0" y="459" text-anchor="middle" style="fill: var(--ink-soft); font: 400 11px var(--sans)">1.9</text>
+</svg>
+          <figcaption>
+            Fig. 2 · Share of each test set reproduced at L3, in percent,
+            redrawn from the paper's Table 4. An empty cell means no match was
+            detected. † and ‡ mark the authors' caveats on WinoGrande and, in
+            the 3 December revision,
+            DROP.<sup class="nb-cite"><a href="#s1" data-nb-locator="Table 4, p.6; Appendix A, p.10">1</a></sup><sup class="nb-cite"><a href="#s3" data-nb-locator="Benchleaking.pdf (3 Dec 2026), Table 4 and Appendix A">3</a></sup>
+          </figcaption>
+        </figure>
+        <p>
+          WinoGrande is the one benchmark every model matches at more than
+          10%. Its items come as twin sentences that differ in one word, so “A
+          model shown one twin can write the other without seeing it”, and the
+          paper says these matches “should not be read as evidence of
+          leakage”.<sup class="nb-cite"><a href="#s1" data-nb-locator="Appendix A, p.10">1</a></sup>
+          A revision posted to GitHub on 3 December adds the same caveat for
+          DROP, whose questions share passages a model can copy from its
+          prompt.<sup class="nb-cite"><a href="#s3" data-nb-locator="Benchleaking.pdf (3 Dec 2026), Appendix A, p.10">3</a></sup>
+        </p>
+        <p>
+          DeepSeek-V4-Flash-Base and Hy3-preview-Base reproduce 9.1% and 6.7%
+          of HumanEval. Web-scale pretraining alone could explain some of that:
+          corpus searches, with looser matching than L3, found 12.2% of
+          HumanEval solutions in the Pile, 18.9% in the
+          Stack<sup class="nb-cite"><a href="#s4" data-nb-locator="§4.1, p.4">4</a></sup>
+          and 8–18% in RedPajama-Data-1T and
+          StarCoder-Data.<sup class="nb-cite"><a href="#s5" data-nb-locator="Abstract">5</a></sup>
+          ERNIE and MiMo sit far above that range. The paper measures no such
+          background for any benchmark.
+        </p>
+        <p>
+          The paper says continuations like ERNIE's suggest the model “was trained on
+          the test set
+          directly”,<sup class="nb-cite"><a href="#s1" data-nb-locator="§3, p.4">1</a></sup>
+          and says nothing about intent. Baidu's card mentions no benchmark
+          decontamination,<sup class="nb-cite"><a href="#s6" data-nb-locator="Model card, overview and data sections">6</a></sup>
+          though its report on the earlier ERNIE 5.0 claimed “decontamination
+          safeguards”.<sup class="nb-cite"><a href="#s7" data-nb-locator="§3.1 Pre-Training Data, p.9">7</a></sup>
+          The other three vendors' Hugging Face pages carry no contamination
+          statement,<sup class="nb-cite"><a href="#s8">8</a></sup><sup class="nb-cite"><a href="#s9">9</a></sup><sup class="nb-cite"><a href="#s10">10</a></sup>
+          and no vendor has published a response.
+        </p>
+      </section>
+
+      <section data-nb-section="how-much-survives" id="how-much-survives">
+        <h2>How much of each average survives</h2>
+        <p>
+          The paper's Anti-Hack score takes the standard evaluation run and
+          scores every item on a model's leak list zero, over the same
+          denominator.<sup class="nb-cite"><a href="#s1" data-nb-locator="§3.2, p.6; Appendix F.3, p.24">1</a></sup>
+          It is a floor only for what the probe detects. An item the model
+          could have solved unaided loses its credit, and a leak the probe
+          missed keeps it.
+        </p>
+        <p>
+          ERNIE's HumanEval goes from 100.00 to 3.66, OpenBookQA from 98.60 to
+          14.20, GSM8K from 91.21 to 17.21 and GPQA-Main from 59.15 to 32.81.
+          Together they supply 14.1 of the 16.6 points its average
+          loses.<sup class="nb-cite"><a href="#s1" data-nb-locator="Table 9, p.18" data-nb-note="The 14.1 is computed from Table 9: the four per-benchmark drops (96.34, 84.40, 74.00 and 26.34 points) sum to 281.08, which is 14.05 points of the 20-benchmark mean.">1</a></sup>
+        </p>
+        <figure class="nb-figure">
+          <img
+            src="benchmark-leakage-base-models/chart-1.png"
+            alt="Dot chart of each base model's average score over 20 benchmarks. ERNIE-5.5-Flash falls from 85.17 to 68.55 under Anti-Hack, MiMo-V2.5 from 80.01 to 75.03, Hy3-preview from 79.86 to 78.55 and DeepSeek-V4-Flash from 77.95 to 76.48. Open diamonds, with WinoGrande and DROP left unzeroed, sit slightly to the right of each Anti-Hack point, and the order of the four models does not change."
+          />
+          <figcaption>
+            Fig. 3 · Mean score over 20 benchmarks, before and after Anti-Hack
+            rescoring at L3. The diamonds, computed from the paper's Table 9
+            with WinoGrande and DROP left unzeroed, are not in the
+            paper.<sup class="nb-cite"><a href="#s1" data-nb-locator="Table 9, p.18; §3.2, p.6">1</a></sup>
+          </figcaption>
+        </figure>
+        <p>
+          ERNIE goes from first of four to
+          last.<sup class="nb-cite"><a href="#s1" data-nb-locator="§3.2, p.6">1</a></sup>
+          WinoGrande and DROP are zeroed like any other benchmark. Left
+          unzeroed, DeepSeek's drop shrinks from 1.5 points to 0.9 and Hy3's
+          from 1.3 to 0.8, and the order
+          holds.<sup class="nb-cite"><a href="#s1" data-nb-locator="Table 9, p.18" data-nb-note="Computed from Table 9 by setting the WinoGrande and DROP Anti-Hack entries back to their Original values in the 20-entry mean: drops of 0.89 (DeepSeek), 0.76 (Hy3), 4.34 (MiMo) and 15.92 (ERNIE) points. The paper does not report these.">1</a></sup>
+        </p>
+        <p>
+          ERNIE writes out
+          98.8% of HumanEval+ questions, which are HumanEval's questions, but
+          only 6.1% pass L3. The paper does not explain the gap. The likely
+          cause is that the matcher compares against HumanEval+'s own reference
+          implementation, which can differ from HumanEval's.<sup class="nb-cite"><a href="#s1" data-nb-locator="Table 6, p.15; Appendix F.1, p.19">1</a></sup>
+          Where the probe misses, the floor keeps the credit: ERNIE's HumanEval+
+          score moves only from 84.76 to 78.66.<sup class="nb-cite"><a href="#s1" data-nb-locator="Table 9, p.18">1</a></sup>
+        </p>
+        <p>
+          For what the probe detects, the paper's claim that “strong base-model
+          results do not require familiarity with the test” holds. DeepSeek and
+          Hy3 keep their averages to within a point without the discounted
+          matches.<sup class="nb-cite"><a href="#s1" data-nb-locator="§3.2, p.6; Table 9, p.18">1</a></sup>
+          MiMo-V2.5-Base loses little outside HumanEval, where its floor is
+          25.76 against 98.78 in the standard run. ERNIE-5.5-Flash-Base is first only because of HumanEval,
+          OpenBookQA and GSM8K, three test sets the probe saw it reproduce at
+          80% or
+          more.<sup class="nb-cite"><a href="#s1" data-nb-locator="Table 4, p.6; Table 9, p.18" data-nb-note="Computed from Table 9: zeroing only those three benchmarks' detected items removes 12.74 points, leaving ERNIE at 72.43, below every other model's original average (lowest 77.95). GPQA-Main's 1.32 points do not change its rank.">1</a></sup>
+        </p>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1">
+            <a data-nb-source data-nb-kind="primary" href="https://arxiv.org/abs/2611.21315"
+              >SII-GAIR · Benchleaking Is Accelerating (arXiv 2611.21315v1)</a
+            >
+          </li>
+          <li id="s2">
+            <a data-nb-source data-nb-kind="primary" href="https://arxiv.org/abs/2310.17623"
+              >Oren et al. · Proving Test Set Contamination in Black Box Language Models</a
+            >
+          </li>
+          <li id="s3">
+            <a data-nb-source data-nb-kind="primary" href="https://github.com/GAIR-NLP/Benchleaking"
+              >GAIR-NLP · Benchleaking repository and revised report</a
+            >
+          </li>
+          <li id="s4">
+            <a data-nb-source data-nb-kind="primary" href="https://arxiv.org/abs/2403.04811"
+              >Riddell et al. · Quantifying Contamination in Evaluating Code Generation Capabilities of Language Models</a
+            >
+          </li>
+          <li id="s5">
+            <a data-nb-source data-nb-kind="primary" href="https://arxiv.org/abs/2311.04850"
+              >Yang et al. · Rethinking Benchmark and Contamination for Language Models with Rephrased Samples</a
+            >
+          </li>
+          <li id="s6">
+            <a data-nb-source data-nb-kind="primary" href="https://huggingface.co/baidu/ERNIE-5.5-Flash-Base"
+              >Baidu · ERNIE-5.5-Flash-Base model card</a
+            >
+          </li>
+          <li id="s7">
+            <a data-nb-source data-nb-kind="primary" href="https://arxiv.org/abs/2602.04705"
+              >Baidu · ERNIE 5.0 Technical Report</a
+            >
+          </li>
+          <li id="s8">
+            <a data-nb-source data-nb-kind="primary" href="https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash-Base"
+              >DeepSeek · DeepSeek-V4-Flash-Base repository</a
+            >
+          </li>
+          <li id="s9">
+            <a data-nb-source data-nb-kind="primary" href="https://huggingface.co/tencent/Hy3-preview-Base"
+              >Tencent · Hy3-preview-Base model card</a
+            >
+          </li>
+          <li id="s10">
+            <a data-nb-source data-nb-kind="primary" href="https://huggingface.co/XiaomiMiMo/MiMo-V2.5-Base"
+              >Xiaomi · MiMo-V2.5-Base model card</a
+            >
+          </li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
