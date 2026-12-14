@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PPO's three diagnostics locate a bug once you derive what each should read · Reinforcement Learning</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "reinforcement-learning",
+        "slug": "policy-learning-diagnostics",
+        "template": "lesson",
+        "title": "PPO's three diagnostics locate a bug once you derive what each should read",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-14",
+        "tags": ["ppo", "kl-divergence", "entropy", "explained-variance", "debugging", "cartpole"],
+        "sources": 8,
+        "words": 4386,
+        "reading_minutes": 19,
+        "dek": "A one-line bug that recomputes the old log-probabilities drives a copy of the course's PPO to log a KL of exactly zero while its entropy falls from ln 2 to 0.19 in one update.",
+        "harness": "Claude Code",
+        "model": "claude-opus-5-5"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Reinforcement Learning</div>
+        <h1 class="nb-title">PPO's three diagnostics locate a bug once you derive what each should read</h1>
+        <p class="nb-dekline">A one-line bug that recomputes the old log-probabilities drives a copy of the course's PPO to log a KL of exactly zero while its entropy falls from ln 2 to 0.19 in one update.</p>
+        <div class="nb-byline">
+          <span>19 min read</span><span>2026-12-14</span>
+        </div>
+      </header>
+
+      <section class="nb-bookend" data-nb-section="why" id="why">
+        <p class="nb-bookend-name">Why this matters</p>
+        <div class="nb-bookend-rule"></div>
+        <p>A PPO run that learns slowly, or learns and then forgets, shows in its return curve that something is wrong but not where. PPO libraries log three more numbers after each update, and the definition of each one limits what it can read. Entropy, how random the policy is, can't exceed ln 2 for CartPole's two pushes, where the course's near-uniform policy starts. The approximate KL divergence from the old policy to the new, an estimator called k3, can't be negative and is zero only if no sampled probability changed. The critic's explained variance can't exceed the share of its targets' variance that lies between states. Read against those limits, these training diagnostics separate a reading only a bug produces from one a healthy run also gives. A zero KL beside a falling entropy is the first kind, and an explained variance near zero once CartPole is solved is the second.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Background</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="../reinforcement-learning/the-surrogate-objective.html">Several gradient steps on one batch climb a surrogate that keeps the old policy's state visits</a>: the KL divergence from the batch's policy, averaged over the batch's states.</dd>
+          <dt>02</dt>
+          <dd><a href="../reinforcement-learning/ppo-clipped-objective.html">PPO's clip removes the reward for leaving the band, and ratios leave it anyway</a>: <code>ppo.py</code>, which this lesson's script imports, and its <code>measure</code> function's exact KL.</dd>
+          <dt>03</dt>
+          <dd><a href="../reinforcement-learning/ppo-implementation-details.html">One gradient clip shared by actor and critic holds back PPO when CartPole pays in cents</a>: the policy head's 0.01 scale, which starts the policy near uniform.</dd>
+          <dt>04</dt>
+          <dd><a href="../reinforcement-learning/generalized-advantage-estimation.html">Generalized advantage estimation's λ sets how far back each TD error reaches</a>: the λ-return, which is the critic's target in <code>ppo.py</code>.</dd>
+          <dt>05</dt>
+          <dd><a href="../reinforcement-learning/termination-and-truncation.html">Q-learning that treats its time limit as terminal learns the values of a different grid</a>: why a move cut by the time limit bootstraps from the next state's value.</dd>
+          <dt>06</dt>
+          <dd><a href="../reinforcement-learning/vector-environments-and-autoreset.html">Gymnasium's default autoreset records a move that never happened</a>: <code>vector_gae.py</code>, which <code>ppo.py</code> imports.</dd>
+          <dt>07</dt>
+          <dd><a href="../reinforcement-learning/one-step-actor-critic.html">A critic that overrates every cell by 50 misleads its actor only beside the door</a>: the actor and the critic, and <code>hallway.py</code>, which <code>vector_gae.py</code> imports.</dd>
+        </dl>
+      </section>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>In one state, an update from 0.5 to 0.6 moves the policy 0.0204 nats</h2>
+        <p>Take one CartPole state where the policy pushes left and right with probability 0.5 each, and suppose an update moves the push right to 0.6. We can compute exactly how random the new policy is and how far it moved.</p>
+        <p>Entropy measures how random a policy is in a state: it is the average of −ln π(a) over the policy's own actions. With two actions it runs from 0, for a policy that always makes the same push, to ln 2 = 0.693, for the uniform one.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">H(\pi) = -\sum_a \pi(a) \ln \pi(a)</div>
+          <figcaption>Entropy in one state, in nats, since the logarithm is natural.</figcaption>
+        </figure>
+        <p>The new policy's entropy is 0.673. How far the policy moved is the <a href="../reinforcement-learning/the-surrogate-objective.html#kl-limit">KL divergence</a> from the old policy to the new: 0.5 ln(0.5/0.6) + 0.5 ln(0.5/0.4) = 0.0204.</p>
+        <p>Both sums run over every action, and PPO's update uses only the action taken. It reads ln π<sub>old</sub> of that action, stored during the rollout, and recomputes ln π<sub>new</sub> of it. Together they give the <a href="../reinforcement-learning/ppo-clipped-objective.html#cases">clipped objective</a>'s ratio r = π<sub>new</sub>(a)/π<sub>old</sub>(a), here 1.2 for a push right and 0.8 for a push left. The KL is the average of −ln r over actions drawn from π<sub>old</sub>, so −ln r of one sampled action is an unbiased estimate of it. John Schulman calls this estimate k1. His k3 = (r − 1) − ln r has the same average (Table 1).<sup class="nb-cite"><a href="#s1" data-nb-locator="paragraph 4 (k1) and paragraphs 8–9 (k3)">1</a></sup></p>
+        <table class="nb-table">
+          <caption>Table 1 · The update's two pushes, each drawn with probability 0.5 under the old policy, with k1 = −ln r and k3 = (r − 1) − ln r. Both estimates average to the KL, 0.0204.</caption>
+          <thead>
+            <tr><th>push</th><th>new policy</th><th>ratio</th><th>k1</th><th>k3</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><span class="nb-table-token">right</span></td><td>0.6</td><td>1.2</td><td>−0.182</td><td>0.0177</td></tr>
+            <tr><td><span class="nb-table-token">left</span></td><td>0.4</td><td>0.8</td><td>0.223</td><td>0.0231</td></tr>
+            <tr><td><span class="nb-table-token">average</span></td><td></td><td>1</td><td>0.0204</td><td>0.0204</td></tr>
+          </tbody>
+        </table>
+        <p>k1 is negative whenever the sampled action became more likely, which is half the samples here. Schulman calls k1 high-variance for that reason: "it's negative for half of the samples, whereas KL is always positive".<sup class="nb-cite"><a href="#s1" data-nb-locator="paragraph 4">1</a></sup> Libraries average the estimate over a minibatch. In a minibatch of 64, the mean k1 is negative whenever 36 or more of the pushes are right, which happens with probability 0.19. The mean k3 can't fall below 0.0177.</p>
+      </section>
+
+      <section data-nb-section="k3" id="k3">
+        <h2>k3 averages to the KL and can't fall below zero</h2>
+        <p>Both of k3's properties come from the ratio. Under the old policy, the ratio averages to 1 in every state, however much the policy changed.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\mathbb{E}_{a \sim \pi_{\mathrm{old}}}[r] = \sum_a \pi_{\mathrm{old}}(a)\, \frac{\pi_{\mathrm{new}}(a)}{\pi_{\mathrm{old}}(a)} = \sum_a \pi_{\mathrm{new}}(a) = 1</div>
+          <figcaption>The ratio's average over actions drawn from the old policy.</figcaption>
+        </figure>
+        <p>So r − 1 averages to 0, and adding it to k1 keeps the average at the KL, for any number of actions and any size of update. For the sign, the logarithm is concave and its tangent at 1 is x − 1, so ln x ≤ x − 1 for every x &gt; 0, with equality only at x = 1. Rearranged, k3 ≥ 0 for every sample, not only on average (Fig. 1). Schulman builds k3 this way: r − 1 can be added to k1 with any multiplier, and 1 is the multiplier that makes every sample non-negative.<sup class="nb-cite"><a href="#s1" data-nb-locator="paragraphs 8–9">1</a></sup></p>
+        <figure class="nb-figure">
+          <svg viewBox="0 0 400 270" role="img" aria-label="Two curves against the ratio r from 0.3 to 2.1. k1, minus the log of r, falls through zero at r = 1 and is negative for every r above 1. A dashed straight line, 1 minus r, touches it at r = 1. k3 is the gap between the curve and that line: it is zero at r = 1 and positive everywhere else. Dots mark the one-state example: pushing left, r = 0.8, gives k1 = 0.223 and k3 = 0.023; pushing right, r = 1.2, gives k1 = −0.182 and k3 = 0.018." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"><line x1="48.0" y1="213.0" x2="388.0" y2="213.0" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;"/><text x="43.0" y="216.5" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">−1</text><line x1="48.0" y1="169.7" x2="388.0" y2="169.7" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;"/><text x="43.0" y="173.2" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">−0.5</text><line x1="48.0" y1="83.0" x2="388.0" y2="83.0" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;"/><text x="43.0" y="86.5" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0.5</text><line x1="48.0" y1="39.7" x2="388.0" y2="39.7" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;"/><text x="43.0" y="43.2" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">1</text><line x1="48.0" y1="126.3" x2="388.0" y2="126.3" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="43.0" y="129.8" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0</text><line x1="85.8" y1="226.0" x2="85.8" y2="230.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="85.8" y="242.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0.5</text><line x1="142.4" y1="226.0" x2="142.4" y2="230.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="142.4" y="242.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0.8</text><line x1="180.2" y1="226.0" x2="180.2" y2="230.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="180.2" y="242.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">1</text><line x1="218.0" y1="226.0" x2="218.0" y2="230.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="218.0" y="242.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">1.2</text><line x1="274.7" y1="226.0" x2="274.7" y2="230.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="274.7" y="242.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">1.5</text><line x1="369.1" y1="226.0" x2="369.1" y2="230.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="369.1" y="242.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">2</text><line x1="48.0" y1="226.0" x2="388.0" y2="226.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="218.0" y="260.0" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft);font-weight:400;">r = π<tspan style="font-size:75%;" baseline-shift="sub">new</tspan>(a) / π<tspan style="font-size:75%;" baseline-shift="sub">old</tspan>(a), the sampled action's ratio</text><line x1="142.4" y1="28.0" x2="142.4" y2="152.3" style="stroke:var(--ink-soft);stroke-width:0.8;stroke-opacity:0.6;stroke-dasharray:2 3;"/><line x1="218.0" y1="28.0" x2="218.0" y2="152.3" style="stroke:var(--ink-soft);stroke-width:0.8;stroke-opacity:0.6;stroke-dasharray:2 3;"/><polyline points="48.0,65.7 49.1,66.2 50.3,66.7 51.4,67.2 52.5,67.7 53.7,68.3 54.8,68.8 55.9,69.3 57.1,69.8 58.2,70.3 59.3,70.9 60.5,71.4 61.6,71.9 62.7,72.4 63.9,72.9 65.0,73.5 66.1,74.0 67.3,74.5 68.4,75.0 69.5,75.5 70.7,76.1 71.8,76.6 72.9,77.1 74.1,77.6 75.2,78.1 76.3,78.7 77.5,79.2 78.6,79.7 79.7,80.2 80.9,80.7 82.0,81.3 83.1,81.8 84.3,82.3 85.4,82.8 86.5,83.3 87.7,83.9 88.8,84.4 89.9,84.9 91.1,85.4 92.2,85.9 93.3,86.5 94.5,87.0 95.6,87.5 96.7,88.0 97.9,88.5 99.0,89.1 100.1,89.6 101.3,90.1 102.4,90.6 103.5,91.1 104.7,91.7 105.8,92.2 106.9,92.7 108.1,93.2 109.2,93.7 110.3,94.3 111.5,94.8 112.6,95.3 113.7,95.8 114.9,96.3 116.0,96.9 117.1,97.4 118.3,97.9 119.4,98.4 120.5,98.9 121.7,99.5 122.8,100.0 123.9,100.5 125.1,101.0 126.2,101.5 127.3,102.1 128.5,102.6 129.6,103.1 130.7,103.6 131.9,104.1 133.0,104.7 134.1,105.2 135.3,105.7 136.4,106.2 137.5,106.7 138.7,107.3 139.8,107.8 140.9,108.3 142.1,108.8 143.2,109.3 144.3,109.9 145.5,110.4 146.6,110.9 147.7,111.4 148.9,111.9 150.0,112.5 151.1,113.0 152.3,113.5 153.4,114.0 154.5,114.5 155.7,115.1 156.8,115.6 157.9,116.1 159.1,116.6 160.2,117.1 161.3,117.7 162.5,118.2 163.6,118.7 164.7,119.2 165.9,119.7 167.0,120.3 168.1,120.8 169.3,121.3 170.4,121.8 171.5,122.3 172.7,122.9 173.8,123.4 174.9,123.9 176.1,124.4 177.2,124.9 178.3,125.5 179.5,126.0 180.6,126.5 181.7,127.0 182.9,127.5 184.0,128.1 185.1,128.6 186.3,129.1 187.4,129.6 188.5,130.1 189.7,130.7 190.8,131.2 191.9,131.7 193.1,132.2 194.2,132.7 195.3,133.3 196.5,133.8 197.6,134.3 198.7,134.8 199.9,135.3 201.0,135.9 202.1,136.4 203.3,136.9 204.4,137.4 205.5,137.9 206.7,138.5 207.8,139.0 208.9,139.5 210.1,140.0 211.2,140.5 212.3,141.1 213.5,141.6 214.6,142.1 215.7,142.6 216.9,143.1 218.0,143.7 219.1,144.2 220.3,144.7 221.4,145.2 222.5,145.7 223.7,146.3 224.8,146.8 225.9,147.3 227.1,147.8 228.2,148.3 229.3,148.9 230.5,149.4 231.6,149.9 232.7,150.4 233.9,150.9 235.0,151.5 236.1,152.0 237.3,152.5 238.4,153.0 239.5,153.5 240.7,154.1 241.8,154.6 242.9,155.1 244.1,155.6 245.2,156.1 246.3,156.7 247.5,157.2 248.6,157.7 249.7,158.2 250.9,158.7 252.0,159.3 253.1,159.8 254.3,160.3 255.4,160.8 256.5,161.3 257.7,161.9 258.8,162.4 259.9,162.9 261.1,163.4 262.2,163.9 263.3,164.5 264.5,165.0 265.6,165.5 266.7,166.0 267.9,166.5 269.0,167.1 270.1,167.6 271.3,168.1 272.4,168.6 273.5,169.1 274.7,169.7 275.8,170.2 276.9,170.7 278.1,171.2 279.2,171.7 280.3,172.3 281.5,172.8 282.6,173.3 283.7,173.8 284.9,174.3 286.0,174.9 287.1,175.4 288.3,175.9 289.4,176.4 290.5,176.9 291.7,177.5 292.8,178.0 293.9,178.5 295.1,179.0 296.2,179.5 297.3,180.1 298.5,180.6 299.6,181.1 300.7,181.6 301.9,182.1 303.0,182.7 304.1,183.2 305.3,183.7 306.4,184.2 307.5,184.7 308.7,185.3 309.8,185.8 310.9,186.3 312.1,186.8 313.2,187.3 314.3,187.9 315.5,188.4 316.6,188.9 317.7,189.4 318.9,189.9 320.0,190.5 321.1,191.0 322.3,191.5 323.4,192.0 324.5,192.5 325.7,193.1 326.8,193.6 327.9,194.1 329.1,194.6 330.2,195.1 331.3,195.7 332.5,196.2 333.6,196.7 334.7,197.2 335.9,197.7 337.0,198.3 338.1,198.8 339.3,199.3 340.4,199.8 341.5,200.3 342.7,200.9 343.8,201.4 344.9,201.9 346.1,202.4 347.2,202.9 348.3,203.5 349.5,204.0 350.6,204.5 351.7,205.0 352.9,205.5 354.0,206.1 355.1,206.6 356.3,207.1 357.4,207.6 358.5,208.1 359.7,208.7 360.8,209.2 361.9,209.7 363.1,210.2 364.2,210.7 365.3,211.3 366.5,211.8 367.6,212.3 368.7,212.8 369.9,213.3 371.0,213.9 372.1,214.4 373.3,214.9 374.4,215.4 375.5,215.9 376.7,216.5 377.8,217.0 378.9,217.5 380.1,218.0 381.2,218.5 382.3,219.1 383.5,219.6 384.6,220.1 385.7,220.6 386.9,221.1 388.0,221.7" style="fill:none;stroke:var(--ink-soft);stroke-width:1.2;stroke-linejoin:round;stroke-linecap:butt;stroke-dasharray:5 4;"/><polyline points="48.0,22.0 49.1,23.7 50.3,25.4 51.4,27.0 52.5,28.7 53.7,30.2 54.8,31.8 55.9,33.3 57.1,34.9 58.2,36.3 59.3,37.8 60.5,39.2 61.6,40.6 62.7,42.0 63.9,43.4 65.0,44.7 66.1,46.1 67.3,47.4 68.4,48.6 69.5,49.9 70.7,51.1 71.8,52.4 72.9,53.6 74.1,54.8 75.2,56.0 76.3,57.1 77.5,58.3 78.6,59.4 79.7,60.5 80.9,61.6 82.0,62.7 83.1,63.8 84.3,64.9 85.4,65.9 86.5,67.0 87.7,68.0 88.8,69.0 89.9,70.0 91.1,71.0 92.2,72.0 93.3,72.9 94.5,73.9 95.6,74.8 96.7,75.8 97.9,76.7 99.0,77.6 100.1,78.5 101.3,79.4 102.4,80.3 103.5,81.2 104.7,82.1 105.8,82.9 106.9,83.8 108.1,84.6 109.2,85.5 110.3,86.3 111.5,87.1 112.6,87.9 113.7,88.7 114.9,89.5 116.0,90.3 117.1,91.1 118.3,91.9 119.4,92.7 120.5,93.4 121.7,94.2 122.8,94.9 123.9,95.7 125.1,96.4 126.2,97.1 127.3,97.9 128.5,98.6 129.6,99.3 130.7,100.0 131.9,100.7 133.0,101.4 134.1,102.1 135.3,102.8 136.4,103.5 137.5,104.1 138.7,104.8 139.8,105.5 140.9,106.1 142.1,106.8 143.2,107.4 144.3,108.1 145.5,108.7 146.6,109.3 147.7,110.0 148.9,110.6 150.0,111.2 151.1,111.8 152.3,112.5 153.4,113.1 154.5,113.7 155.7,114.3 156.8,114.9 157.9,115.5 159.1,116.0 160.2,116.6 161.3,117.2 162.5,117.8 163.6,118.4 164.7,118.9 165.9,119.5 167.0,120.0 168.1,120.6 169.3,121.2 170.4,121.7 171.5,122.3 172.7,122.8 173.8,123.3 174.9,123.9 176.1,124.4 177.2,124.9 178.3,125.5 179.5,126.0 180.6,126.5 181.7,127.0 182.9,127.5 184.0,128.0 185.1,128.6 186.3,129.1 187.4,129.6 188.5,130.1 189.7,130.6 190.8,131.1 191.9,131.5 193.1,132.0 194.2,132.5 195.3,133.0 196.5,133.5 197.6,134.0 198.7,134.4 199.9,134.9 201.0,135.4 202.1,135.8 203.3,136.3 204.4,136.8 205.5,137.2 206.7,137.7 207.8,138.1 208.9,138.6 210.1,139.0 211.2,139.5 212.3,139.9 213.5,140.4 214.6,140.8 215.7,141.3 216.9,141.7 218.0,142.1 219.1,142.6 220.3,143.0 221.4,143.4 222.5,143.9 223.7,144.3 224.8,144.7 225.9,145.1 227.1,145.5 228.2,145.9 229.3,146.4 230.5,146.8 231.6,147.2 232.7,147.6 233.9,148.0 235.0,148.4 236.1,148.8 237.3,149.2 238.4,149.6 239.5,150.0 240.7,150.4 241.8,150.8 242.9,151.2 244.1,151.6 245.2,152.0 246.3,152.3 247.5,152.7 248.6,153.1 249.7,153.5 250.9,153.9 252.0,154.2 253.1,154.6 254.3,155.0 255.4,155.4 256.5,155.7 257.7,156.1 258.8,156.5 259.9,156.8 261.1,157.2 262.2,157.6 263.3,157.9 264.5,158.3 265.6,158.7 266.7,159.0 267.9,159.4 269.0,159.7 270.1,160.1 271.3,160.4 272.4,160.8 273.5,161.1 274.7,161.5 275.8,161.8 276.9,162.2 278.1,162.5 279.2,162.8 280.3,163.2 281.5,163.5 282.6,163.9 283.7,164.2 284.9,164.5 286.0,164.9 287.1,165.2 288.3,165.5 289.4,165.9 290.5,166.2 291.7,166.5 292.8,166.9 293.9,167.2 295.1,167.5 296.2,167.8 297.3,168.1 298.5,168.5 299.6,168.8 300.7,169.1 301.9,169.4 303.0,169.7 304.1,170.0 305.3,170.4 306.4,170.7 307.5,171.0 308.7,171.3 309.8,171.6 310.9,171.9 312.1,172.2 313.2,172.5 314.3,172.8 315.5,173.1 316.6,173.4 317.7,173.7 318.9,174.0 320.0,174.3 321.1,174.6 322.3,174.9 323.4,175.2 324.5,175.5 325.7,175.8 326.8,176.1 327.9,176.4 329.1,176.7 330.2,177.0 331.3,177.3 332.5,177.6 333.6,177.9 334.7,178.1 335.9,178.4 337.0,178.7 338.1,179.0 339.3,179.3 340.4,179.6 341.5,179.8 342.7,180.1 343.8,180.4 344.9,180.7 346.1,181.0 347.2,181.2 348.3,181.5 349.5,181.8 350.6,182.1 351.7,182.3 352.9,182.6 354.0,182.9 355.1,183.1 356.3,183.4 357.4,183.7 358.5,183.9 359.7,184.2 360.8,184.5 361.9,184.7 363.1,185.0 364.2,185.3 365.3,185.5 366.5,185.8 367.6,186.1 368.7,186.3 369.9,186.6 371.0,186.8 372.1,187.1 373.3,187.4 374.4,187.6 375.5,187.9 376.7,188.1 377.8,188.4 378.9,188.6 380.1,188.9 381.2,189.1 382.3,189.4 383.5,189.6 384.6,189.9 385.7,190.1 386.9,190.4 388.0,190.6" style="fill:none;stroke:var(--chart-2);stroke-width:2;stroke-linejoin:round;stroke-linecap:butt;"/><polyline points="48.0,82.7 49.1,83.9 50.3,85.0 51.4,86.1 52.5,87.2 53.7,88.3 54.8,89.4 55.9,90.4 57.1,91.4 58.2,92.3 59.3,93.3 60.5,94.2 61.6,95.1 62.7,95.9 63.9,96.8 65.0,97.6 66.1,98.4 67.3,99.2 68.4,99.9 69.5,100.7 70.7,101.4 71.8,102.1 72.9,102.8 74.1,103.5 75.2,104.2 76.3,104.8 77.5,105.4 78.6,106.0 79.7,106.6 80.9,107.2 82.0,107.8 83.1,108.3 84.3,108.9 85.4,109.4 86.5,109.9 87.7,110.4 88.8,110.9 89.9,111.4 91.1,111.9 92.2,112.3 93.3,112.8 94.5,113.2 95.6,113.7 96.7,114.1 97.9,114.5 99.0,114.9 100.1,115.3 101.3,115.6 102.4,116.0 103.5,116.4 104.7,116.7 105.8,117.1 106.9,117.4 108.1,117.7 109.2,118.0 110.3,118.4 111.5,118.7 112.6,119.0 113.7,119.2 114.9,119.5 116.0,119.8 117.1,120.1 118.3,120.3 119.4,120.6 120.5,120.8 121.7,121.0 122.8,121.3 123.9,121.5 125.1,121.7 126.2,121.9 127.3,122.1 128.5,122.3 129.6,122.5 130.7,122.7 131.9,122.9 133.0,123.1 134.1,123.2 135.3,123.4 136.4,123.6 137.5,123.7 138.7,123.9 139.8,124.0 140.9,124.1 142.1,124.3 143.2,124.4 144.3,124.5 145.5,124.7 146.6,124.8 147.7,124.9 148.9,125.0 150.0,125.1 151.1,125.2 152.3,125.3 153.4,125.4 154.5,125.5 155.7,125.5 156.8,125.6 157.9,125.7 159.1,125.7 160.2,125.8 161.3,125.9 162.5,125.9 163.6,126.0 164.7,126.0 165.9,126.1 167.0,126.1 168.1,126.1 169.3,126.2 170.4,126.2 171.5,126.2 172.7,126.3 173.8,126.3 174.9,126.3 176.1,126.3 177.2,126.3 178.3,126.3 179.5,126.3 180.6,126.3 181.7,126.3 182.9,126.3 184.0,126.3 185.1,126.3 186.3,126.3 187.4,126.3 188.5,126.3 189.7,126.2 190.8,126.2 191.9,126.2 193.1,126.1 194.2,126.1 195.3,126.1 196.5,126.0 197.6,126.0 198.7,125.9 199.9,125.9 201.0,125.8 202.1,125.8 203.3,125.7 204.4,125.7 205.5,125.6 206.7,125.6 207.8,125.5 208.9,125.4 210.1,125.4 211.2,125.3 212.3,125.2 213.5,125.1 214.6,125.1 215.7,125.0 216.9,124.9 218.0,124.8 219.1,124.7 220.3,124.6 221.4,124.5 222.5,124.4 223.7,124.3 224.8,124.2 225.9,124.1 227.1,124.0 228.2,123.9 229.3,123.8 230.5,123.7 231.6,123.6 232.7,123.5 233.9,123.4 235.0,123.3 236.1,123.2 237.3,123.0 238.4,122.9 239.5,122.8 240.7,122.7 241.8,122.5 242.9,122.4 244.1,122.3 245.2,122.1 246.3,122.0 247.5,121.9 248.6,121.7 249.7,121.6 250.9,121.5 252.0,121.3 253.1,121.2 254.3,121.0 255.4,120.9 256.5,120.7 257.7,120.6 258.8,120.4 259.9,120.3 261.1,120.1 262.2,120.0 263.3,119.8 264.5,119.6 265.6,119.5 266.7,119.3 267.9,119.2 269.0,119.0 270.1,118.8 271.3,118.7 272.4,118.5 273.5,118.3 274.7,118.1 275.8,118.0 276.9,117.8 278.1,117.6 279.2,117.4 280.3,117.3 281.5,117.1 282.6,116.9 283.7,116.7 284.9,116.5 286.0,116.3 287.1,116.2 288.3,116.0 289.4,115.8 290.5,115.6 291.7,115.4 292.8,115.2 293.9,115.0 295.1,114.8 296.2,114.6 297.3,114.4 298.5,114.2 299.6,114.0 300.7,113.8 301.9,113.6 303.0,113.4 304.1,113.2 305.3,113.0 306.4,112.8 307.5,112.6 308.7,112.4 309.8,112.2 310.9,111.9 312.1,111.7 313.2,111.5 314.3,111.3 315.5,111.1 316.6,110.9 317.7,110.6 318.9,110.4 320.0,110.2 321.1,110.0 322.3,109.8 323.4,109.5 324.5,109.3 325.7,109.1 326.8,108.9 327.9,108.6 329.1,108.4 330.2,108.2 331.3,107.9 332.5,107.7 333.6,107.5 334.7,107.2 335.9,107.0 337.0,106.8 338.1,106.5 339.3,106.3 340.4,106.1 341.5,105.8 342.7,105.6 343.8,105.3 344.9,105.1 346.1,104.9 347.2,104.6 348.3,104.4 349.5,104.1 350.6,103.9 351.7,103.6 352.9,103.4 354.0,103.1 355.1,102.9 356.3,102.6 357.4,102.4 358.5,102.1 359.7,101.9 360.8,101.6 361.9,101.4 363.1,101.1 364.2,100.9 365.3,100.6 366.5,100.3 367.6,100.1 368.7,99.8 369.9,99.6 371.0,99.3 372.1,99.0 373.3,98.8 374.4,98.5 375.5,98.3 376.7,98.0 377.8,97.7 378.9,97.5 380.1,97.2 381.2,96.9 382.3,96.7 383.5,96.4 384.6,96.1 385.7,95.8 386.9,95.6 388.0,95.3" style="fill:none;stroke:var(--chart-1);stroke-width:2;stroke-linejoin:round;stroke-linecap:butt;"/><line x1="350.2" y1="182.0" x2="350.2" y2="204.3" style="stroke:var(--ink);stroke-width:1;stroke-opacity:1;"/><line x1="347.2" y1="182.0" x2="353.2" y2="182.0" style="stroke:var(--ink);stroke-width:1;stroke-opacity:1;"/><line x1="347.2" y1="204.3" x2="353.2" y2="204.3" style="stroke:var(--ink);stroke-width:1;stroke-opacity:1;"/><text x="355.2" y="197.1" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600;">k3</text><circle cx="142.4" cy="107.0" r="3.5" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1.5;"/><circle cx="142.4" cy="124.3" r="3.5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1.5;"/><circle cx="218.0" cy="142.1" r="3.5" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1.5;"/><circle cx="218.0" cy="124.8" r="3.5" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1.5;"/><text x="149.4" y="100.0" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:400;">0.223</text><text x="211.0" y="156.1" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:400;">−0.182</text><text x="136.4" y="141.3" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:400;">0.023</text><text x="223.0" y="118.8" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:400;">0.018</text><text x="142.4" y="24.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft);font-weight:400;">push left</text><text x="218.0" y="24.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft);font-weight:400;">push right</text><text x="69.3" y="39.8" text-anchor="start" style="font-family:var(--sans);font-size:11px;fill:var(--ink);font-weight:600;dominant-baseline:hanging;">k1 = −ln r</text><text x="384.2" y="88.2" text-anchor="end" style="font-family:var(--sans);font-size:11px;fill:var(--ink);font-weight:600;">k3 = (r − 1) − ln r</text><text x="157.6" y="200.9" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft);font-weight:400;">1 − r, the tangent at r = 1</text></svg>
+          <figcaption>Fig. 1 · The two estimates against the sampled action's ratio. k3 is the gap between −ln r and its tangent at r = 1. The dots are Table 1's two pushes.</figcaption>
+        </figure>
+        <p>A working PPO therefore can't log a negative k3, and it logs exactly zero only when every sampled ratio is exactly 1.</p>
+      </section>
+
+      <section data-nb-section="logged-kl" id="logged-kl">
+        <h2>Stable-Baselines3 computes k3 from the ratios inside the loss</h2>
+        <p>How far a whole update moved the policy is the KL from π<sub>old</sub> to the policy the update ends with, averaged over the batch's states. The course's <a href="../reinforcement-learning/ppo-clipped-objective.html#ppo"><code>ppo.py</code></a> computes it exactly in <code>measure</code>, after the update, by summing over both pushes. Stable-Baselines3 (SB3) and CleanRL log an estimate of a nearby quantity, taken inside the update loop (Fig. 2).</p>
+        <figure class="nb-figure">
+          <svg viewBox="0 0 400 378" role="img" aria-label="A flow diagram of one iteration of ppo.py, in four boxes from top to bottom: the rollout, where the old policy plays 2,048 moves, its log-probabilities are stored and the critic values each state; GAE, which gives each move its advantage and its target, the advantage plus the value; the update, ten epochs of 32 minibatches, each computing the ratio of new to stored old probability and a loss from the clipped objective and the value error; and the measurement after the last step. Dashed lines connect each box to the diagnostic read there: entropy of the old policy at the rollout, explained variance of V against the targets after GAE, the logged KL from the ratios inside the update, and the exact KL from the final policy against the stored old one. Marker A, the ratio bug, sits on the ratio line, where the old policy is recomputed from the current one. Marker B, the critic bug, sits on the loss line, where a (64, 1) prediction meets (64,) targets." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"><rect x="8.0" y="8.0" width="238.0" height="62.0" rx="4" style="fill:var(--panel);fill-opacity:1;stroke:var(--ink-soft);stroke-width:1;"/><text x="18.0" y="25.0" text-anchor="start" style="font-family:var(--sans);font-size:11px;fill:var(--ink);font-weight:600;">rollout: π<tspan style="font-size:75%;" baseline-shift="sub">old</tspan> plays 2,048 moves</text><text x="18.0" y="41.0" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">stores ln π<tspan style="font-size:75%;" baseline-shift="sub">old</tspan>(·|s) for every state</text><text x="18.0" y="55.0" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">the critic gives V(s)</text><line x1="246.0" y1="39.0" x2="258.0" y2="39.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;stroke-dasharray:2 2;"/><circle cx="258.0" cy="39.0" r="2.5" style="fill:var(--ink-soft);stroke:var(--panel);stroke-width:0;"/><text x="264.0" y="24.0" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink);font-weight:600;">entropy</text><text x="264.0" y="37.0" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft);font-weight:400;">H(π<tspan style="font-size:75%;" baseline-shift="sub">old</tspan>), averaged over</text><text x="264.0" y="50.0" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft);font-weight:400;">the batch's states</text><line x1="127.0" y1="70.0" x2="127.0" y2="87.0" style="stroke:var(--ink-soft);stroke-width:1.2;stroke-opacity:1;"/><polygon points="123.0,86.0 131.0,86.0 127.0,92.0" style="fill:var(--ink-soft);"/><rect x="8.0" y="92.0" width="238.0" height="48.0" rx="4" style="fill:var(--panel);fill-opacity:1;stroke:var(--ink-soft);stroke-width:1;"/><text x="18.0" y="109.0" text-anchor="start" style="font-family:var(--sans);font-size:11px;fill:var(--ink);font-weight:600;">GAE</text><text x="18.0" y="125.0" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">advantage Â, target R̂ = Â + V</text><line x1="246.0" y1="116.0" x2="258.0" y2="116.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;stroke-dasharray:2 2;"/><circle cx="258.0" cy="116.0" r="2.5" style="fill:var(--ink-soft);stroke:var(--panel);stroke-width:0;"/><text x="264.0" y="104.0" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink);font-weight:600;">explained variance</text><text x="264.0" y="117.0" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft);font-weight:400;">V against R̂, before</text><text x="264.0" y="130.0" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft);font-weight:400;">the update</text><line x1="127.0" y1="140.0" x2="127.0" y2="157.0" style="stroke:var(--ink-soft);stroke-width:1.2;stroke-opacity:1;"/><polygon points="123.0,156.0 131.0,156.0 127.0,162.0" style="fill:var(--ink-soft);"/><rect x="8.0" y="162.0" width="238.0" height="76.0" rx="4" style="fill:var(--panel);fill-opacity:1;stroke:var(--ink-soft);stroke-width:1;"/><text x="18.0" y="179.0" text-anchor="start" style="font-family:var(--sans);font-size:11px;fill:var(--ink);font-weight:600;">update: 10 epochs of 32 minibatches</text><text x="18.0" y="195.0" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">ratio r = π<tspan style="font-size:75%;" baseline-shift="sub">θ</tspan>(a|s) / π<tspan style="font-size:75%;" baseline-shift="sub">old</tspan>(a|s)</text><text x="18.0" y="209.0" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">loss −L<tspan style="font-size:75%;" baseline-shift="sub">clip</tspan>(r) + 0.5 (V − R̂)²</text><text x="18.0" y="223.0" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">then one gradient step</text><line x1="246.0" y1="196.0" x2="258.0" y2="196.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;stroke-dasharray:2 2;"/><circle cx="258.0" cy="196.0" r="2.5" style="fill:var(--ink-soft);stroke:var(--panel);stroke-width:0;"/><text x="264.0" y="178.0" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink);font-weight:600;">logged KL (SB3)</text><text x="264.0" y="191.0" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft);font-weight:400;">mean k3 of r over the last</text><text x="264.0" y="204.0" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft);font-weight:400;">epoch, before each step</text><circle cx="232.0" cy="191.5" r="6" style="fill:var(--chart-4);stroke:var(--panel);stroke-width:1.5;"/><text x="232.0" y="195.0" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--panel);font-weight:600;">A</text><circle cx="232.0" cy="205.5" r="6" style="fill:var(--chart-4);stroke:var(--panel);stroke-width:1.5;"/><text x="232.0" y="209.0" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--panel);font-weight:600;">B</text><line x1="127.0" y1="238.0" x2="127.0" y2="255.0" style="stroke:var(--ink-soft);stroke-width:1.2;stroke-opacity:1;"/><polygon points="123.0,254.0 131.0,254.0 127.0,260.0" style="fill:var(--ink-soft);"/><rect x="8.0" y="260.0" width="238.0" height="48.0" rx="4" style="fill:var(--panel);fill-opacity:1;stroke:var(--ink-soft);stroke-width:1;"/><text x="18.0" y="277.0" text-anchor="start" style="font-family:var(--sans);font-size:11px;fill:var(--ink);font-weight:600;">measure, after the last step</text><text x="18.0" y="293.0" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">the final π against the stored π<tspan style="font-size:75%;" baseline-shift="sub">old</tspan></text><line x1="246.0" y1="284.0" x2="258.0" y2="284.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;stroke-dasharray:2 2;"/><circle cx="258.0" cy="284.0" r="2.5" style="fill:var(--ink-soft);stroke:var(--panel);stroke-width:0;"/><text x="264.0" y="272.0" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink);font-weight:600;">exact KL</text><text x="264.0" y="285.0" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft);font-weight:400;">KL(π<tspan style="font-size:75%;" baseline-shift="sub">old</tspan> ‖ π), summed over</text><text x="264.0" y="298.0" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft);font-weight:400;">both pushes</text><circle cx="16.0" cy="322.5" r="6" style="fill:var(--chart-4);stroke:var(--panel);stroke-width:1.5;"/><text x="16.0" y="326.0" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--panel);font-weight:600;">A</text><text x="28.0" y="326.0" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:400;">ratio bug: π<tspan style="font-size:75%;" baseline-shift="sub">old</tspan> recomputed from π<tspan style="font-size:75%;" baseline-shift="sub">θ</tspan></text><text x="28.0" y="338.0" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:400;">in each minibatch, so every r = 1</text><circle cx="16.0" cy="351.5" r="6" style="fill:var(--chart-4);stroke:var(--panel);stroke-width:1.5;"/><text x="16.0" y="355.0" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--panel);font-weight:600;">B</text><text x="28.0" y="355.0" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:400;">critic bug: V of shape (64, 1) against</text><text x="28.0" y="367.0" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:400;">R̂ of shape (64,) in the value loss</text></svg>
+          <figcaption>Fig. 2 · Where each diagnostic reads in one iteration of <code>ppo.py</code>, and where the two bugs planted later sit. The logged KL follows Stable-Baselines3.<sup class="nb-cite"><a href="#s2" data-nb-locator="L205, L262–265, L290" data-nb-url="https://github.com/DLR-RM/stable-baselines3/blob/v2.9.2/stable_baselines3/ppo/ppo.py#L262-L265">2</a></sup></figcaption>
+        </figure>
+        <p>SB3 2.9.2 computes k3 in each minibatch from its clipped objective's ratio, before that minibatch's gradient step. It logs the mean over the last epoch's 32 minibatches as <code>train/approx_kl</code>.<sup class="nb-cite"><a href="#s2" data-nb-locator="L205, L262–265, L290" data-nb-url="https://github.com/DLR-RM/stable-baselines3/blob/v2.9.2/stable_baselines3/ppo/ppo.py#L262-L265">2</a></sup> CleanRL's <code>ppo.py</code> logs a single 128-sample minibatch's k3, taken before the last step.<sup class="nb-cite"><a href="#s3" data-nb-locator="L255–257, L305" data-nb-url="https://github.com/vwxyzjn/cleanrl/blob/fe8d8a03c41a7ef5b523e2e354bd01c363e786bb/cleanrl/ppo.py#L255-L257">3</a></sup> Neither is the KL to the finished policy. On healthy runs of the course's code, SB3's estimate tracks <code>measure</code>'s on average: over eight seeds, the two differ by at most 0.0015 at any update. Within a single run the gap is often much wider.</p>
+        <p>The two numbers also take π<sub>old</sub> from different places. SB3's k3 uses the loss's own ratio, so a bug in the ratio reaches the diagnostic too. <code>measure</code> reads π<sub>old</sub> from the log-probabilities stored at the rollout, which the update never touches.</p>
+        <p>No definition says how large a healthy KL is, because the size of an update is a choice. The PPO paper measured about 0.02 after one update on the Hopper robot task,<sup class="nb-cite"><a href="#s4" data-nb-locator="Figure 2 caption, p. 4" data-nb-url="https://arxiv.org/pdf/1707.06347v2#page=4">4</a></sup> and Huang and colleagues "have generally found the approx_kl stays below 0.02".<sup class="nb-cite"><a href="#s5" data-nb-locator="Recommendations, &quot;Check Kullback-Leibler (KL) divergence&quot;">5</a></sup> Averaged over seeds, the course's healthy runs log 0.003 to 0.010.</p>
+        <p>The course's policy starts near uniform, so its first batch's entropy is ln 2. SB3 logs entropy with its sign flipped, as <code>train/entropy_loss</code>, so a uniform policy reads −0.693 there.<sup class="nb-cite"><a href="#s2" data-nb-locator="L248–252, L287" data-nb-url="https://github.com/DLR-RM/stable-baselines3/blob/v2.9.2/stable_baselines3/ppo/ppo.py#L248-L252">2</a></sup></p>
+      </section>
+
+      <section data-nb-section="explained-variance" id="explained-variance">
+        <h2>The best critic's explained variance is the share of variance between states</h2>
+        <p>Entropy and the KL describe the actor. The third number scores the critic. Explained variance compares the critic's values V(S<sub>t</sub>) from the rollout with the <a href="../reinforcement-learning/generalized-advantage-estimation.html#lambda-return">λ-returns</a> R̂<sub>t</sub> it is trained toward.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\mathrm{EV} = 1 - \frac{\operatorname{Var}[\htmlClass{nb-mc1}{\hat R} - \htmlClass{nb-mc2}{V}]}{\operatorname{Var}[\htmlClass{nb-mc1}{\hat R}]}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">\hat R</span><span>the targets, one λ-return for each move in the batch</span></li>
+            <li><span class="nb-math-term nb-mc2">V</span><span>the critic's values of the same states, from the rollout</span></li>
+          </ul>
+          <figcaption>Explained variance as SB3 computes it, over the batch's moves. It is NaN when every target is equal.<sup class="nb-cite"><a href="#s6" data-nb-locator="L49–65" data-nb-url="https://github.com/DLR-RM/stable-baselines3/blob/v2.9.2/stable_baselines3/common/utils.py#L49-L65">6</a></sup></figcaption>
+        </figure>
+        <p>In <code>ppo.py</code> each target is the advantage plus the value, so R̂ − V is the advantage Â. SB3 builds its targets the same way and scores the values it stored during the rollout, so its number describes the critic before the update.<sup class="nb-cite"><a href="#s7" data-nb-locator="L438" data-nb-url="https://github.com/DLR-RM/stable-baselines3/blob/v2.9.2/stable_baselines3/common/buffers.py#L438">7</a></sup><sup class="nb-cite"><a href="#s2" data-nb-locator="L284" data-nb-url="https://github.com/DLR-RM/stable-baselines3/blob/v2.9.2/stable_baselines3/ppo/ppo.py#L284">2</a></sup></p>
+        <p>A prediction that matches every target gives EV = 1. Any constant prediction c gives Var[R̂ − c] = Var[R̂] and EV = 0. Targets from the same state differ, because the pushes that follow it are random, so no critic can match them all. The best it can do is predict the mean target in each state, V(s) = E[R̂ | S = s], and the law of total variance splits the targets' variance into a part between states and a part within them.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\operatorname{Var}[\hat R] = \operatorname{Var}\bigl(\mathbb{E}[\hat R \mid S]\bigr) + \mathbb{E}\bigl[\operatorname{Var}(\hat R \mid S)\bigr]</div>
+          <figcaption>The targets' variance between states and within them.</figcaption>
+        </figure>
+        <p>That critic's error, R̂ − V(S), has mean 0 in every state, so its variance is the part within states. What the critic explains is the part between them. Any other critic's error adds Var(E[R̂ | S] − V(S)) to the part within states, so no critic explains more.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\mathrm{EV}^{*} = \frac{\operatorname{Var}\bigl(\mathbb{E}[\hat R \mid S]\bigr)}{\operatorname{Var}[\hat R]}</div>
+          <figcaption>The highest explained variance any critic can score on these targets, reached by predicting each state's mean target.</figcaption>
+        </figure>
+        <p>EV* is 0 when every state has the same value, and CartPole reaches that floor once it is solved. Every episode is then cut by the time limit, so its last move <a href="../reinforcement-learning/termination-and-truncation.html#cut-bootstraps">bootstraps</a> from the critic, and for a policy that never fails, every state's value is 1/(1 − γ) = 100. In the healthy runs below, the targets' standard deviation falls from 12.6 at update 10 to 0.07 at update 25, and explained variance falls from 0.87 to 0.05. A reading near zero is what a good critic scores there.</p>
+      </section>
+
+      <section data-nb-section="planted-bugs" id="planted-bugs">
+        <h2>Each planted bug pins one diagnostic on a value its definition singles out</h2>
+        <p>We test the three diagnostics by planting one of two one-line bugs in a copy of <code>ppo.py</code>'s update, one in the actor's ratio and one in the critic's loss. <code>diagnose.py</code> logs every diagnostic after each update, on eight seeds.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">diagnose.py · excerpt from update</span><span>python</span></div>
+          <pre><code data-language="python">logp = agent.policy(obs[i]).log_prob(action[i])
+old = logp.detach() if bug == "ratio" else logp_old[i]
+log_ratio = logp - old
+ratio = log_ratio.exp()
+k3.append(((ratio - 1) - log_ratio).mean().item())
+prediction = agent.critic(obs[i]) if bug == "critic" else agent.value(obs[i])
+value_loss = ((prediction - target[i]) ** 2).mean()</code></pre>
+          <figcaption class="nb-code-cap">The two bugs, switched on by <code>--bug</code>, and the logged KL as SB3 computes it.</figcaption>
+        </figure>
+        <p>The ratio bug recomputes π<sub>old</sub> from the current policy in each minibatch instead of reading the stored log-probabilities. Every ratio is then exactly 1, though its gradient is still that of ln π<sub>θ</sub>. Each step is a plain policy-gradient step, and the clip never acts.</p>
+        <p>The critic bug drops the squeeze from the critic's output. Predictions of shape (64, 1) minus targets of shape (64,) broadcast to a 64 × 64 matrix, so the loss scores each prediction against every target in the minibatch. Its minimum puts every prediction at the minibatch's mean target.</p>
+        <figure class="nb-figure">
+          <svg viewBox="0 0 400 22" role="img" aria-label="Legend: healthy run, solid line; ratio bug A, dashed line; critic bug B, dotted line." style="display: block; width: 100%; max-width: 34rem; margin: 0 0 0.5rem; height: auto"><polyline points="8.0,11.0 34.0,11.0" style="fill:none;stroke:var(--chart-1);stroke-width:2;stroke-linejoin:round;stroke-linecap:butt;"/><text x="40.0" y="15.0" text-anchor="start" style="font-family:var(--sans);font-size:11px;fill:var(--ink);font-weight:400;">healthy</text><polyline points="107.0,11.0 133.0,11.0" style="fill:none;stroke:var(--chart-2);stroke-width:2;stroke-linejoin:round;stroke-linecap:butt;stroke-dasharray:6 3;"/><text x="139.0" y="15.0" text-anchor="start" style="font-family:var(--sans);font-size:11px;fill:var(--ink);font-weight:400;">ratio bug (A)</text><polyline points="248.0,11.0 274.0,11.0" style="fill:none;stroke:var(--chart-3);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:1.5 3.5;"/><text x="280.0" y="15.0" text-anchor="start" style="font-family:var(--sans);font-size:11px;fill:var(--ink);font-weight:400;">critic bug (B)</text></svg><div style="display: flex; flex-wrap: wrap; gap: 1rem"><svg viewBox="0 0 320 214" role="img" aria-label="Panel A, mean return of the episodes that ended in each batch, over 25 updates. The healthy run rises from 22 to 500 by update 17 and stays there. The ratio bug rises to 410 at update 3, ten times the healthy run's 41, then falls to about 25 by update 21. The critic bug climbs more slowly, to between 230 and 380 after update 10." style="flex: 1 1 18rem; min-width: 0; height: auto"><text x="6.0" y="15.0" text-anchor="start" style="font-family:var(--sans);font-size:11.5px;fill:var(--ink);font-weight:600;">A · mean return of the batch's episodes</text><line x1="46.0" y1="178.0" x2="262.0" y2="178.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="41.0" y="181.5" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0</text><line x1="46.0" y1="148.4" x2="262.0" y2="148.4" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;"/><text x="41.0" y="151.9" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">100</text><line x1="46.0" y1="118.8" x2="262.0" y2="118.8" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;"/><text x="41.0" y="122.3" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">200</text><line x1="46.0" y1="89.2" x2="262.0" y2="89.2" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;"/><text x="41.0" y="92.7" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">300</text><line x1="46.0" y1="59.6" x2="262.0" y2="59.6" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;"/><text x="41.0" y="63.1" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">400</text><line x1="46.0" y1="30.0" x2="262.0" y2="30.0" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;"/><text x="41.0" y="33.5" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">500</text><line x1="46.0" y1="178.0" x2="46.0" y2="182.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="46.0" y="193.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">1</text><line x1="82.0" y1="178.0" x2="82.0" y2="182.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="82.0" y="193.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">5</text><line x1="127.0" y1="178.0" x2="127.0" y2="182.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="127.0" y="193.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">10</text><line x1="172.0" y1="178.0" x2="172.0" y2="182.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="172.0" y="193.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">15</text><line x1="217.0" y1="178.0" x2="217.0" y2="182.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="217.0" y="193.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">20</text><line x1="262.0" y1="178.0" x2="262.0" y2="182.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="262.0" y="193.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">25</text><line x1="46.0" y1="178.0" x2="262.0" y2="178.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="154.0" y="209.0" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft);font-weight:400;">update</text><polyline points="46.0,171.4 55.0,169.6 64.0,165.8 73.0,158.6 82.0,146.8 91.0,134.1 100.0,117.9 109.0,98.8 118.0,83.2 127.0,65.4 136.0,53.1 145.0,45.7 154.0,46.8 163.0,37.5 172.0,32.4 181.0,30.3 190.0,30.0 199.0,30.0 208.0,32.2 217.0,30.0 226.0,30.0 235.0,30.0 244.0,30.0 253.0,30.0 262.0,30.0" style="fill:none;stroke:var(--chart-1);stroke-width:2;stroke-linejoin:round;stroke-linecap:butt;"/><polyline points="46.0,171.4 55.0,148.2 64.0,56.5 73.0,82.1 82.0,87.9 91.0,73.0 100.0,85.2 109.0,110.5 118.0,117.1 127.0,137.3 136.0,140.4 145.0,155.3 154.0,155.5 163.0,156.7 172.0,150.6 181.0,151.2 190.0,157.7 199.0,160.4 208.0,155.3 217.0,169.3 226.0,170.8 235.0,171.0 244.0,170.6 253.0,170.6 262.0,168.4" style="fill:none;stroke:var(--chart-2);stroke-width:2;stroke-linejoin:round;stroke-linecap:butt;stroke-dasharray:6 3;"/><polyline points="46.0,171.4 55.0,169.5 64.0,165.3 73.0,158.1 82.0,151.0 91.0,139.0 100.0,132.4 109.0,121.7 118.0,115.9 127.0,103.2 136.0,110.0 145.0,110.2 154.0,101.2 163.0,103.0 172.0,93.2 181.0,81.4 190.0,79.5 199.0,79.6 208.0,72.5 217.0,70.0 226.0,74.1 235.0,74.1 244.0,64.8 253.0,98.9 262.0,94.9" style="fill:none;stroke:var(--chart-3);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:1.5 3.5;"/><text x="267.0" y="33.5" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:400;">healthy</text><text x="267.0" y="171.9" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:400;">ratio bug</text><text x="267.0" y="98.4" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:400;">critic bug</text></svg><svg viewBox="0 0 320 214" role="img" aria-label="Panel B, entropy of the policy that played each batch, with a dashed line at ln 2, 0.693. The healthy run starts at ln 2 and falls slowly to 0.477. The critic bug follows a little above it, ending at 0.566. The ratio bug drops from 0.693 to 0.193 after the first update and to near 0 by update 20." style="flex: 1 1 18rem; min-width: 0; height: auto"><text x="6.0" y="15.0" text-anchor="start" style="font-family:var(--sans);font-size:11.5px;fill:var(--ink);font-weight:600;">B · entropy of the policy that played the batch</text><line x1="46.0" y1="178.0" x2="312.0" y2="178.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="41.0" y="181.5" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0</text><line x1="46.0" y1="138.5" x2="312.0" y2="138.5" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;"/><text x="41.0" y="142.0" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0.2</text><line x1="46.0" y1="99.1" x2="312.0" y2="99.1" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;"/><text x="41.0" y="102.6" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0.4</text><line x1="46.0" y1="59.6" x2="312.0" y2="59.6" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;"/><text x="41.0" y="63.1" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0.6</text><line x1="46.0" y1="178.0" x2="46.0" y2="182.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="46.0" y="193.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">1</text><line x1="90.3" y1="178.0" x2="90.3" y2="182.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="90.3" y="193.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">5</text><line x1="145.8" y1="178.0" x2="145.8" y2="182.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="145.8" y="193.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">10</text><line x1="201.2" y1="178.0" x2="201.2" y2="182.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="201.2" y="193.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">15</text><line x1="256.6" y1="178.0" x2="256.6" y2="182.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="256.6" y="193.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">20</text><line x1="312.0" y1="178.0" x2="312.0" y2="182.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="312.0" y="193.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">25</text><line x1="46.0" y1="178.0" x2="312.0" y2="178.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="179.0" y="209.0" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft);font-weight:400;">update</text><line x1="46.0" y1="41.2" x2="312.0" y2="41.2" style="stroke:var(--ink);stroke-width:1;stroke-opacity:0.7;stroke-dasharray:4 3;"/><text x="312.0" y="37.2" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft);font-weight:400;">ln 2 = 0.693</text><polyline points="46.0,41.2 57.1,42.6 68.2,46.8 79.2,51.3 90.3,56.0 101.4,59.2 112.5,61.4 123.6,63.3 134.7,65.3 145.8,66.1 156.8,67.3 167.9,69.3 179.0,69.3 190.1,70.8 201.2,72.2 212.2,74.8 223.3,75.8 234.4,76.6 245.5,78.5 256.6,80.1 267.7,80.5 278.8,80.9 289.8,82.3 300.9,83.7 312.0,83.9" style="fill:none;stroke:var(--chart-1);stroke-width:2;stroke-linejoin:round;stroke-linecap:butt;"/><polyline points="46.0,41.2 57.1,139.9 68.2,149.2 79.2,137.9 90.3,160.2 101.4,159.5 112.5,159.5 123.6,156.3 134.7,156.5 145.8,171.7 156.8,172.3 167.9,173.3 179.0,172.7 190.1,173.7 201.2,173.1 212.2,174.1 223.3,174.1 234.4,174.8 245.5,174.3 256.6,177.4 267.7,177.6 278.8,177.6 289.8,177.4 300.9,177.6 312.0,177.2" style="fill:none;stroke:var(--chart-2);stroke-width:2;stroke-linejoin:round;stroke-linecap:butt;stroke-dasharray:6 3;"/><polyline points="46.0,41.2 57.1,42.8 68.2,46.8 79.2,50.7 90.3,54.5 101.4,56.6 112.5,59.2 123.6,62.2 134.7,63.3 145.8,64.7 156.8,64.5 167.9,64.3 179.0,64.5 190.1,64.9 201.2,65.9 212.2,67.1 223.3,68.3 234.4,67.5 245.5,68.5 256.6,67.7 267.7,67.5 278.8,68.5 289.8,67.9 300.9,67.7 312.0,66.3" style="fill:none;stroke:var(--chart-3);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:1.5 3.5;"/></svg><svg viewBox="0 0 320 214" role="img" aria-label="Panel C, the approximate KL as Stable-Baselines3 logs it. The healthy run stays between 0.003 and 0.010, the critic bug between 0.003 and 0.010, mostly a little below the healthy run. The ratio bug lies on zero at every update, while its exact KL is 0.035 to 8.4 nats, off this scale." style="flex: 1 1 18rem; min-width: 0; height: auto"><text x="6.0" y="15.0" text-anchor="start" style="font-family:var(--sans);font-size:11.5px;fill:var(--ink);font-weight:600;">C · logged KL, SB3's mean k3</text><line x1="46.0" y1="178.0" x2="312.0" y2="178.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="41.0" y="181.5" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0</text><line x1="46.0" y1="128.7" x2="312.0" y2="128.7" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;"/><text x="41.0" y="132.2" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0.004</text><line x1="46.0" y1="79.3" x2="312.0" y2="79.3" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;"/><text x="41.0" y="82.8" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0.008</text><line x1="46.0" y1="30.0" x2="312.0" y2="30.0" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;"/><text x="41.0" y="33.5" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0.012</text><line x1="46.0" y1="178.0" x2="46.0" y2="182.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="46.0" y="193.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">1</text><line x1="90.3" y1="178.0" x2="90.3" y2="182.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="90.3" y="193.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">5</text><line x1="145.8" y1="178.0" x2="145.8" y2="182.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="145.8" y="193.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">10</text><line x1="201.2" y1="178.0" x2="201.2" y2="182.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="201.2" y="193.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">15</text><line x1="256.6" y1="178.0" x2="256.6" y2="182.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="256.6" y="193.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">20</text><line x1="312.0" y1="178.0" x2="312.0" y2="182.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="312.0" y="193.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">25</text><line x1="46.0" y1="178.0" x2="312.0" y2="178.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="179.0" y="209.0" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft);font-weight:400;">update</text><polyline points="46.0,70.7 57.1,60.8 68.2,73.2 79.2,80.6 90.3,73.2 101.4,74.4 112.5,104.0 123.6,102.8 134.7,107.7 145.8,90.4 156.8,85.5 167.9,91.7 179.0,111.4 190.1,123.7 201.2,118.8 212.2,106.5 223.3,99.1 234.4,125.0 245.5,118.8 256.6,107.7 267.7,117.6 278.8,127.4 289.8,142.2 300.9,125.0 312.0,123.7" style="fill:none;stroke:var(--chart-1);stroke-width:2;stroke-linejoin:round;stroke-linecap:butt;"/><polyline points="46.0,178.0 57.1,178.0 68.2,178.0 79.2,178.0 90.3,178.0 101.4,178.0 112.5,178.0 123.6,178.0 134.7,178.0 145.8,178.0 156.8,178.0 167.9,178.0 179.0,178.0 190.1,178.0 201.2,178.0 212.2,178.0 223.3,178.0 234.4,178.0 245.5,178.0 256.6,178.0 267.7,178.0 278.8,178.0 289.8,178.0 300.9,178.0 312.0,178.0" style="fill:none;stroke:var(--chart-2);stroke-width:2;stroke-linejoin:round;stroke-linecap:butt;stroke-dasharray:6 3;"/><polyline points="46.0,65.8 57.1,59.6 68.2,94.1 79.2,108.9 90.3,121.3 101.4,108.9 112.5,126.2 123.6,112.6 134.7,99.1 145.8,122.5 156.8,113.9 167.9,121.3 179.0,143.5 190.1,122.5 201.2,123.7 212.2,141.0 223.3,134.8 234.4,132.4 245.5,128.7 256.6,131.1 267.7,139.8 278.8,126.2 289.8,129.9 300.9,127.4 312.0,137.3" style="fill:none;stroke:var(--chart-3);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:1.5 3.5;"/><text x="52.0" y="156.0" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft);font-weight:400;">ratio bug: 0.0000 at every update;</text><text x="52.0" y="168.0" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft);font-weight:400;">its exact KL is 0.035 to 8.4 nats</text></svg><svg viewBox="0 0 320 214" role="img" aria-label="Panel D, explained variance of the critic that valued each batch. The healthy run rises to 0.87 at update 10, then falls to about 0 once every episode lasts 500 steps. The critic bug stays between 0.00 and 0.02 throughout. The ratio bug wanders below 0.4 for 13 updates, then climbs to 0.96 while its entropy falls to near 0." style="flex: 1 1 18rem; min-width: 0; height: auto"><text x="6.0" y="15.0" text-anchor="start" style="font-family:var(--sans);font-size:11.5px;fill:var(--ink);font-weight:600;">D · explained variance</text><line x1="46.0" y1="164.5" x2="312.0" y2="164.5" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="41.0" y="168.0" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0</text><line x1="46.0" y1="130.9" x2="312.0" y2="130.9" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;"/><text x="41.0" y="134.4" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0.25</text><line x1="46.0" y1="97.3" x2="312.0" y2="97.3" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;"/><text x="41.0" y="100.8" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0.5</text><line x1="46.0" y1="63.6" x2="312.0" y2="63.6" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;"/><text x="41.0" y="67.1" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">0.75</text><line x1="46.0" y1="30.0" x2="312.0" y2="30.0" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;"/><text x="41.0" y="33.5" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">1</text><line x1="46.0" y1="178.0" x2="46.0" y2="182.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="46.0" y="193.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">1</text><line x1="90.3" y1="178.0" x2="90.3" y2="182.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="90.3" y="193.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">5</text><line x1="145.8" y1="178.0" x2="145.8" y2="182.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="145.8" y="193.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">10</text><line x1="201.2" y1="178.0" x2="201.2" y2="182.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="201.2" y="193.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">15</text><line x1="256.6" y1="178.0" x2="256.6" y2="182.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="256.6" y="193.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">20</text><line x1="312.0" y1="178.0" x2="312.0" y2="182.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="312.0" y="193.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-weight:400;">25</text><line x1="46.0" y1="178.0" x2="312.0" y2="178.0" style="stroke:var(--ink-soft);stroke-width:1;stroke-opacity:1;"/><text x="179.0" y="209.0" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft);font-weight:400;">update</text><polyline points="46.0,164.5 57.1,152.4 68.2,136.3 79.2,124.2 90.3,108.0 101.4,81.1 112.5,74.4 123.6,62.3 134.7,63.6 145.8,47.5 156.8,71.7 167.9,118.8 179.0,128.2 190.1,114.8 201.2,106.7 212.2,147.1 223.3,129.6 234.4,140.3 245.5,157.8 256.6,167.2 267.7,161.9 278.8,161.9 289.8,163.2 300.9,163.2 312.0,157.8" style="fill:none;stroke:var(--chart-1);stroke-width:2;stroke-linejoin:round;stroke-linecap:butt;"/><polyline points="46.0,164.5 57.1,147.1 68.2,125.5 79.2,159.2 90.3,140.3 101.4,148.4 112.5,144.4 123.6,151.1 134.7,112.1 145.8,151.1 156.8,156.5 167.9,114.8 179.0,139.0 190.1,47.5 201.2,52.9 212.2,54.2 223.3,58.3 234.4,43.5 245.5,39.4 256.6,46.1 267.7,43.5 278.8,34.0 289.8,36.7 300.9,35.4 312.0,35.4" style="fill:none;stroke:var(--chart-2);stroke-width:2;stroke-linejoin:round;stroke-linecap:butt;stroke-dasharray:6 3;"/><polyline points="46.0,164.5 57.1,161.9 68.2,163.2 79.2,161.9 90.3,163.2 101.4,163.2 112.5,163.2 123.6,164.5 134.7,164.5 145.8,164.5 156.8,164.5 167.9,164.5 179.0,164.5 190.1,164.5 201.2,164.5 212.2,164.5 223.3,164.5 234.4,164.5 245.5,164.5 256.6,164.5 267.7,164.5 278.8,164.5 289.8,164.5 300.9,164.5 312.0,164.5" style="fill:none;stroke:var(--chart-3);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;stroke-dasharray:1.5 3.5;"/></svg></div>
+          <figcaption>Fig. 3 · Four of <code>diagnose.py</code>'s columns after each update, as means over seeds 0 to 7. From the three outputs below.</figcaption>
+        </figure>
+        <p>The return curves show both bugged runs going wrong without saying where. The ratio bug's return reaches 410 at update 3, ten times the healthy run's, then falls to about 25 by update 21. The critic bug's climbs more slowly than the healthy run's.</p>
+        <p>Under the ratio bug the logged KL reads 0.0000 at every update, which k3 allows only if every sampled ratio is exactly 1. Yet entropy falls from 0.693 to 0.193 over the first update, so the policy moved, and <code>measure</code>, reading the stored log-probabilities, finds a KL of 5.0 nats. The logged KL contradicts both, and the contradiction points at the ratio.</p>
+        <p>Under the critic bug, explained variance never exceeds 0.02, though the targets' standard deviation runs from 4 to 13, as wide as in the healthy run while its critic reached 0.87. Zero is the score of a constant prediction.</p>
+        <p>Andy Jones doubts that a bug stays in one diagnostic. "Errors aren't local", he writes, because a numerical error "gets smeared throughout the system", so that "most numerical errors manifest as all your metrics going weird at the same time".<sup class="nb-cite"><a href="#s8" data-nb-locator="Theory, &quot;Why is debugging RL so hard?&quot;, &quot;Errors aren't local&quot;">8</a></sup> The ratio bug bears him out: by update 25 its entropy is 0.004 and its explained variance 0.96.</p>
+        <p>The critic bug moved the other diagnostics less: its logged KL ran mostly a little below the healthy run's, and its entropy fell more slowly. So most readings moved, as Jones says, but only two sat on a value the definitions single out. The logged KL read exactly zero, which needs every ratio to equal 1, and explained variance stayed within 0.02 of a constant prediction's score. Each names the variable to check, the ratio's π<sub>old</sub> for the first and the critic's predictions for the second.</p>
+        <details>
+          <summary><code>diagnose.py</code>, complete, and its output</summary>
+          <p>It imports <a href="../reinforcement-learning/ppo-clipped-objective.html#ppo"><code>ppo.py</code></a>, which imports <a href="../reinforcement-learning/vector-environments-and-autoreset.html"><code>vector_gae.py</code></a>, which imports <a href="../reinforcement-learning/one-step-actor-critic.html"><code>hallway.py</code></a>, so the four files share a folder. Each command takes about a minute on four cores.</p>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">diagnose.py · complete</span><span>python</span></div>
+            <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.5.5", "torch==2.15.0"]
+#
+# [[tool.uv.index]]
+# name = "pytorch-cpu"
+# url = "https://download.pytorch.org/whl/cpu"
+# explicit = true
+#
+# [tool.uv.sources]
+# torch = { index = "pytorch-cpu", marker = "sys_platform == 'linux'" }
+# ///
+"""Train ppo.py's agent on CartPole-v1, with one planted bug or none, and print
+PPO's three diagnostics after each update, averaged over seeds: the entropy of
+the policy that played the batch, the approximate KL as Stable-Baselines3 logs
+it beside the exact KL from ppo.measure, and the explained variance of the
+critic that valued the batch, with the standard deviation of its targets.
+
+--bug ratio recomputes the old log-probabilities from the current policy in
+every minibatch. --bug critic drops the squeeze from the critic's output, so
+its (64, 1) predictions broadcast against the (64,) targets in the loss.
+"""
+import argparse
+from multiprocessing import Pool
+
+import gymnasium as gym
+import numpy as np
+import torch
+from gymnasium.vector import SyncVectorEnv
+from torch import nn
+
+import ppo
+
+
+def explained_variance(prediction, target):
+    """1 - Var[target - prediction] / Var[target], as SB3 and CleanRL compute it."""
+    return (1 - (target - prediction).var() / target.var()).item()
+
+
+def update(agent, opt, batch, rng, bug):
+    """ppo.update with an optional planted bug. Returns the approximate KL as
+    SB3 logs it: the mean k3 over the last epoch's minibatches, each taken
+    before that minibatch's step."""
+    obs, action, logp_old, adv, target = batch
+    logp_old = logp_old.gather(1, action[:, None]).squeeze(1)
+    for _ in range(ppo.EPOCHS):
+        k3 = []  # SB3 empties this list at the start of every epoch
+        order = rng.permutation(len(adv))
+        for start in range(0, len(adv), ppo.MINIBATCH):
+            i = order[start:start + ppo.MINIBATCH]
+            a = (adv[i] - adv[i].mean()) / (adv[i].std() + 1e-8)
+            logp = agent.policy(obs[i]).log_prob(action[i])
+            old = logp.detach() if bug == "ratio" else logp_old[i]
+            log_ratio = logp - old
+            ratio = log_ratio.exp()
+            k3.append(((ratio - 1) - log_ratio).mean().item())
+            prediction = agent.critic(obs[i]) if bug == "critic" else agent.value(obs[i])
+            value_loss = ((prediction - target[i]) ** 2).mean()
+            policy_loss = -ppo.clipped_objective(ratio, a, ppo.EPS).mean()
+            opt.zero_grad()
+            (policy_loss + ppo.VALUE_WEIGHT * value_loss).backward()
+            nn.utils.clip_grad_norm_(agent.parameters(), ppo.MAX_GRAD_NORM)
+            opt.step()
+    return np.mean(k3)
+
+
+def run(job):
+    """One training run. Returns a row of measurements for each update."""
+    seed, bug, batches = job
+    torch.manual_seed(seed)
+    rng = np.random.default_rng(seed)
+    envs = SyncVectorEnv([lambda: gym.make("CartPole-v1")])
+    obs, _ = envs.reset(seed=seed)
+    state = (obs, np.zeros(1, bool), np.zeros(1), 0)
+    agent = ppo.Agent()
+    opt = torch.optim.Adam(agent.parameters(), lr=ppo.LR, eps=1e-5)
+    rows = []
+    for _ in range(batches):
+        batch, ended, state = ppo.rollout(envs, agent, state)
+        obs, _, _, adv, target = batch
+        with torch.no_grad():
+            entropy = agent.policy(obs).entropy().mean().item()
+        ev = explained_variance(target - adv, target)  # target - adv: the critic's values
+        logged_kl = update(agent, opt, batch, rng, bug)
+        exact_kl = ppo.measure(agent, batch, adv)[3]  # KL(old || new) over every state
+        mean_return = np.mean([g for _, g in ended])
+        rows.append((mean_return, entropy, logged_kl, exact_kl, ev, target.std().item()))
+    return rows
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--bug", choices=("none", "ratio", "critic"), default="none")
+    parser.add_argument("--seeds", type=int, nargs=2, default=(0, 8), help="first, end")
+    parser.add_argument("--batches", type=int, default=25)
+    args = parser.parse_args()
+    seeds = range(*args.seeds)
+    with Pool(4) as pool:
+        runs = np.array(pool.map(run, [(s, args.bug, args.batches) for s in seeds]))
+    print(f"bug: {args.bug}. After each update, the mean over seeds {seeds.start} to"
+          f" {seeds.stop - 1}. The last row averages the updates.")
+    print(f"{'update':&gt;6} {'return':&gt;6} {'entropy':&gt;7} {'logged KL':&gt;9} {'exact KL':&gt;8}"
+          f" {'EV':&gt;6} {'target sd':&gt;9}")
+    rows = runs.mean(axis=0)  # one row per update
+    labels = [*range(1, len(rows) + 1), "mean"]
+    for label, (ret, h, logged, exact, ev, sd) in zip(labels, [*rows, rows.mean(axis=0)]):
+        print(f"{label:&gt;6} {ret:6.1f} {h:7.3f} {logged:9.4f} {exact:8.4f} {ev:6.2f} {sd:9.2f}")</code></pre>
+          </figure>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">output of uv run diagnose.py</span><span>text</span></div>
+            <pre><code data-language="text">bug: none. After each update, the mean over seeds 0 to 7. The last row averages the updates.
+update return entropy logged KL exact KL     EV target sd
+     1   22.4   0.693    0.0087   0.0090  -0.00      4.18
+     2   28.4   0.686    0.0095   0.0101   0.09      6.52
+     3   41.3   0.665    0.0085   0.0086   0.21      8.37
+     4   65.5   0.642    0.0079   0.0080   0.30      9.44
+     5  105.5   0.618    0.0085   0.0084   0.42     10.06
+     6  148.2   0.602    0.0084   0.0092   0.62     11.07
+     7  203.2   0.591    0.0060   0.0057   0.67     11.48
+     8  267.5   0.581    0.0061   0.0054   0.76     12.30
+     9  320.2   0.571    0.0057   0.0049   0.75     12.51
+    10  380.5   0.567    0.0071   0.0069   0.87     12.64
+    11  422.0   0.561    0.0075   0.0081   0.69      9.72
+    12  446.8   0.551    0.0070   0.0067   0.34      7.14
+    13  443.4   0.551    0.0054   0.0053   0.27      6.48
+    14  474.6   0.543    0.0044   0.0036   0.37      4.85
+    15  492.0   0.536    0.0048   0.0049   0.43      2.76
+    16  499.1   0.523    0.0058   0.0049   0.13      1.33
+    17  500.0   0.518    0.0064   0.0057   0.26      0.57
+    18  500.0   0.514    0.0043   0.0041   0.18      0.39
+    19  492.7   0.504    0.0048   0.0044   0.05      0.93
+    20  500.0   0.496    0.0057   0.0042  -0.02      0.18
+    21  500.0   0.494    0.0049   0.0044   0.02      0.14
+    22  500.0   0.492    0.0041   0.0042   0.02      0.12
+    23  500.0   0.485    0.0029   0.0029   0.01      0.10
+    24  500.0   0.478    0.0043   0.0047   0.01      0.08
+    25  500.0   0.477    0.0044   0.0048   0.05      0.07
+  mean  354.1   0.558    0.0061   0.0060   0.30      5.34</code></pre>
+          </figure>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">output of uv run diagnose.py --bug ratio</span><span>text</span></div>
+            <pre><code data-language="text">bug: ratio. After each update, the mean over seeds 0 to 7. The last row averages the updates.
+update return entropy logged KL exact KL     EV target sd
+     1   22.4   0.693    0.0000   4.9998  -0.00      4.18
+     2  100.8   0.193    0.0000   3.1092   0.13      5.75
+     3  410.5   0.146    0.0000   1.7304   0.29      4.44
+     4  323.9   0.203    0.0000   3.0318   0.04      5.41
+     5  304.5   0.090    0.0000   0.2740   0.18      6.17
+     6  354.6   0.094    0.0000   0.5026   0.12      4.15
+     7  313.4   0.094    0.0000   8.3884   0.15      4.59
+     8  228.2   0.110    0.0000   4.4919   0.10      7.99
+     9  205.6   0.109    0.0000   3.5628   0.39     10.85
+    10  137.4   0.032    0.0000   4.2571   0.10     10.04
+    11  127.1   0.029    0.0000   7.1639   0.06      7.05
+    12   76.7   0.024    0.0000   8.0926   0.37      7.59
+    13   76.0   0.027    0.0000   4.8766   0.19      5.26
+    14   71.8   0.022    0.0000   3.0707   0.87      6.32
+    15   92.5   0.025    0.0000   3.2596   0.83      6.11
+    16   90.6   0.020    0.0000   3.6298   0.82      5.81
+    17   68.5   0.020    0.0000   3.6478   0.79      6.15
+    18   59.6   0.016    0.0000   3.0927   0.90      7.13
+    19   76.6   0.019    0.0000   6.3336   0.93      6.88
+    20   29.4   0.003    0.0000   2.9064   0.88      8.20
+    21   24.3   0.002    0.0000   0.4099   0.90      8.43
+    22   23.5   0.002    0.0000   1.4029   0.97      8.38
+    23   25.1   0.003    0.0000   0.0350   0.95      8.07
+    24   25.1   0.002    0.0000   2.8063   0.96      7.76
+    25   32.3   0.004    0.0000   1.2719   0.96      7.61
+  mean  132.0   0.079    0.0000   3.4539   0.51      6.81</code></pre>
+          </figure>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">output of uv run diagnose.py --bug critic</span><span>text</span></div>
+            <pre><code data-language="text">bug: critic. After each update, the mean over seeds 0 to 7. The last row averages the updates.
+update return entropy logged KL exact KL     EV target sd
+     1   22.4   0.693    0.0091   0.0092  -0.00      4.18
+     2   28.6   0.685    0.0096   0.0105   0.02      6.38
+     3   42.8   0.665    0.0068   0.0065   0.01      7.77
+     4   67.1   0.645    0.0056   0.0054   0.02      8.53
+     5   91.3   0.626    0.0046   0.0044   0.01      9.17
+     6  131.9   0.615    0.0056   0.0054   0.01      9.19
+     7  154.0   0.602    0.0042   0.0049   0.01      9.79
+     8  190.3   0.587    0.0053   0.0048   0.00      9.81
+     9  209.7   0.581    0.0064   0.0071   0.00     10.25
+    10  252.8   0.574    0.0045   0.0047   0.00      9.61
+    11  229.8   0.575    0.0052   0.0050   0.00     11.19
+    12  229.2   0.576    0.0046   0.0055   0.00     11.53
+    13  259.3   0.575    0.0028   0.0033   0.00     10.89
+    14  253.3   0.573    0.0045   0.0044   0.00     11.33
+    15  286.5   0.568    0.0044   0.0043   0.00     11.21
+    16  326.4   0.562    0.0030   0.0028   0.00     10.13
+    17  332.9   0.556    0.0035   0.0042   0.00      8.86
+    18  332.6   0.560    0.0037   0.0034   0.00     10.50
+    19  356.5   0.555    0.0040   0.0033   0.00      8.36
+    20  365.0   0.559    0.0038   0.0042   0.00      8.02
+    21  351.0   0.560    0.0031   0.0034   0.00      9.47
+    22  350.9   0.555    0.0042   0.0035   0.00      9.25
+    23  382.4   0.558    0.0039   0.0038  -0.00      7.38
+    24  267.3   0.559    0.0041   0.0041   0.00     12.92
+    25  280.9   0.566    0.0033   0.0028   0.00     12.54
+  mean  231.8   0.589    0.0048   0.0048   0.00      9.53</code></pre>
+          </figure>
+        </details>
+        <aside class="nb-note">
+          <span class="nb-note-label">Problems</span>
+          <p>1. A one-step <a href="../reinforcement-learning/probe-environments-for-dqn.html#ladder">probe</a> has a single start state. Pushing right pays 1 and pushing left pays 0, and the policy is uniform. What explained variance does the best possible critic score? What does SB3 log if both pushes pay 1?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>Each target is the reward, since the episode ends after one move. The best critic predicts 0.5, its errors are ±0.5, and Var[R̂ − V] = 0.25 = Var[R̂], so EV = 0, as EV* says for one state. If both pushes pay 1, every target is 1, Var[R̂] = 0, and SB3 logs NaN. A probe for the critic needs several start states with different values.</p>
+          </details>
+          <p>2. The <a href="../reinforcement-learning/the-surrogate-objective.html#kl-limit">surrogate objective lesson</a> stopped its climb once the KL passed 0.01. Suppose an implementation checks that limit on the mean k1 of 64 sampled pushes, in this lesson's one-state example, where the KL is 0.0204. How often does the check let the update continue? How often with k3?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>With n<sub>L</sub> pushes left, the mean k1 is (0.223 n<sub>L</sub> − 0.182 (64 − n<sub>L</sub>))/64, which is below 0.01 when n<sub>L</sub> ≤ 30. That happens in 35% of minibatches. The mean k3 is at least 0.0177, so the check stops it every time.</p>
+          </details>
+        </aside>
+      </section>
+
+      <section class="nb-bookend" data-nb-section="takeaway" id="takeaway">
+        <p class="nb-bookend-name">The takeaway</p>
+        <div class="nb-bookend-rule"></div>
+        <p>Each of PPO's three diagnostics has limits that follow from its definition. Entropy is at most ln 2 for two actions. The approximate KL that SB3 and CleanRL log is k3, which averages to the KL from the old policy and can't be negative, because the ratio averages to 1 and ln x ≤ x − 1. Even the best critic's explained variance reaches only the share of its targets' variance that lies between states. In a copy of the course's PPO, most readings moved under two planted bugs, but each bug pinned one on a value its definition singles out. The logged KL sat at exactly zero while entropy fell, and explained variance stayed near zero while the targets varied.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Go deeper</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="https://web.archive.org/web/20261121142537/http://joschu.net/blog/kl-approx.html">John Schulman, Approximating KL Divergence</a>: the f-divergence argument for why k2 has low bias, the control-variate construction of k3, and the two tables that compare all three.</dd>
+          <dt>02</dt>
+          <dd><a href="https://andyljones.com/posts/rl-debugging.html">Andy Jones, Debugging RL, Without the Agonizing Pain</a>: the "Log excessively" section for how relative entropy, KL and residual variance, which is 1 minus explained variance, usually move over a healthy run.</dd>
+          <dt>03</dt>
+          <dd><a href="https://iclr-blog-track.github.io/2022/03/25/ppo-implementation-details/">Huang and colleagues, The 37 Implementation Details of Proximal Policy Optimization</a>: "Debug variables" and the Recommendations, including the check that every ratio is 1 on the first minibatch.</dd>
+          <dt>04</dt>
+          <dd><a href="https://arxiv.org/abs/2504.10637v3">Amini, Vieira and Cotterell, Better Estimation of the Kullback–Leibler Divergence Between Language Models</a>: §2.3 for k3 as a control variate, and when its coefficient of 1 raises the variance.</dd>
+        </dl>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1">
+            <a data-nb-source data-nb-kind="primary" data-nb-note="Posted 2020-03-07 at http://joschu.net/blog/kl-approx.html, which is not served over https; this is the Internet Archive's capture of 2026-11-21. Paragraphs are counted in the post's prose, not its display equations." href="https://web.archive.org/web/20261121142537/http://joschu.net/blog/kl-approx.html">John Schulman · Approximating KL Divergence, 2020</a>
+          </li>
+          <li id="s2">
+            <a data-nb-source data-nb-kind="primary" data-nb-note="The file at tag v2.9.2 (0cdcd20), byte-identical to the one in the stable-baselines3 2.9.2 wheel." href="https://github.com/DLR-RM/stable-baselines3/blob/v2.9.2/stable_baselines3/ppo/ppo.py">GitHub · DLR-RM, Stable-Baselines3 v2.9.2 source, stable_baselines3/ppo/ppo.py</a>
+          </li>
+          <li id="s3">
+            <a data-nb-source data-nb-kind="primary" data-nb-note="CleanRL publishes no versioned release of its scripts; this is master at fe8d8a0 (2026-04-20), read but not run." href="https://github.com/vwxyzjn/cleanrl/blob/fe8d8a03c41a7ef5b523e2e354bd01c363e786bb/cleanrl/ppo.py">GitHub · vwxyzjn, CleanRL source at fe8d8a0, cleanrl/ppo.py</a>
+          </li>
+          <li id="s4">
+            <a data-nb-source data-nb-kind="primary" href="https://arxiv.org/abs/1707.06347v2">arXiv · John Schulman, Filip Wolski, Prafulla Dhariwal, Alec Radford and Oleg Klimov, Proximal Policy Optimization Algorithms, 2017</a>
+          </li>
+          <li id="s5">
+            <a data-nb-source data-nb-kind="primary" href="https://iclr-blog-track.github.io/2022/03/25/ppo-implementation-details/">ICLR Blog Track · Shengyi Huang, Rousslan Fernand Julien Dossa, Antonin Raffin, Anssi Kanervisto and Weixun Wang, The 37 Implementation Details of Proximal Policy Optimization, 2022</a>
+          </li>
+          <li id="s6">
+            <a data-nb-source data-nb-kind="primary" href="https://github.com/DLR-RM/stable-baselines3/blob/v2.9.2/stable_baselines3/common/utils.py">GitHub · DLR-RM, Stable-Baselines3 v2.9.2 source, stable_baselines3/common/utils.py</a>
+          </li>
+          <li id="s7">
+            <a data-nb-source data-nb-kind="primary" href="https://github.com/DLR-RM/stable-baselines3/blob/v2.9.2/stable_baselines3/common/buffers.py">GitHub · DLR-RM, Stable-Baselines3 v2.9.2 source, stable_baselines3/common/buffers.py</a>
+          </li>
+          <li id="s8">
+            <a data-nb-source data-nb-kind="primary" href="https://andyljones.com/posts/rl-debugging.html">Andy Jones · Debugging RL, Without the Agonizing Pain, 2021</a>
+          </li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
