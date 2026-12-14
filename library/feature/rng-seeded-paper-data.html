@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>A NumPy seed regenerates four columns of a running study's data · Feature</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "feature",
+        "slug": "rng-seeded-paper-data",
+        "template": "article",
+        "title": "A NumPy seed regenerates four columns of a running study's data",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-14",
+        "tags": ["research-integrity", "random-number-generators", "data-forensics", "reproducibility"],
+        "sources": 10,
+        "words": 1197,
+        "reading_minutes": 5,
+        "dek": "The PLOS One paper, one of 500 on Blacklight's list, prints the parameters of all four generator calls as its runners' mean ± SD.",
+        "harness": "Claude Code",
+        "model": "claude-opus-5-5"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Feature</div>
+        <h1 class="nb-title">A NumPy seed regenerates four columns of a running study's data</h1>
+        <p class="nb-dekline">
+          The PLOS One paper, one of 500 on Blacklight's list, prints the parameters of all four generator calls as its runners' mean ± SD.
+        </p>
+        <div class="nb-byline">
+          <span>5 min read</span><span>2026-12-14</span>
+        </div>
+      </header>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>Seed 42 matches a PLOS One deposit to 15 significant figures</h2>
+        <p>
+          The oxygen-uptake readings for 15 runners in a March 2026 PLOS One
+          paper are the first 15 draws NumPy makes after
+          <code>np.random.seed(42)</code>, times 0.25, plus 3.58.<sup
+            class="nb-cite"
+            ><a href="#s1">1</a></sup
+          ><sup class="nb-cite"><a href="#s2">2</a></sup>
+          Blacklight put the paper on a list, published 10 December, of 500
+          papers whose reported data match seeded generator output.<sup
+            class="nb-cite"
+            ><a href="#s3">3</a></sup
+          >
+          We reproduced the column from the author's data deposit, and its
+          next three columns are the next 45 draws of the same
+          stream.<sup class="nb-cite"><a href="#s2">2</a></sup>
+        </p>
+        <p>
+          A match identifies a generator when the sequence is long and printed
+          to several decimals. This one clears that bar by more than 180 orders
+          of magnitude.
+        </p>
+      </section>
+
+      <section data-nb-section="one-stream-four-columns" id="one-stream-four-columns">
+        <h2>One stream of 60 draws fills four columns</h2>
+        <p>
+          Fig. 1 traces the four calls that reproduce the
+          deposit's first four columns.<sup
+            class="nb-cite"
+            ><a href="#s2">2</a></sup
+          >
+        </p>
+        <figure class="nb-figure">
+          <svg
+            viewBox="0 0 400 258"
+            role="img"
+            aria-label="Diagram: np.random.seed(42) fixes one standard-normal stream. Draws 1 to 15 become VO2_3000 with mu 3.58 and sigma 0.25; draws 16 to 30 become VCO2_3000 with mu 3.39 and sigma 0.21; draws 31 to 45 become CHOox_3000 with mu 226.1 and sigma 18.3; draws 46 to 60 become FATox_3000 with mu 6.9 and sigma 3.7."
+            style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"
+          >
+            <defs>
+              <marker id="rng-arrow-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0 0 L10 5 L0 10 z" style="fill: var(--ink-soft)" />
+              </marker>
+            </defs>
+            <rect x="115" y="8" width="170" height="30" rx="4" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 1" />
+            <text x="200" y="28" text-anchor="middle" style="fill: var(--ink); font-family: var(--mono, monospace); font-size: 13px">np.random.seed(42)</text>
+            <line x1="200" y1="38" x2="200" y2="72" marker-end="url(#rng-arrow-a)" style="stroke: var(--ink-soft); stroke-width: 1.5" />
+            <text x="210" y="60" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 11px">one N(0, 1) stream</text>
+            <rect x="20" y="76" width="90" height="22" style="fill: var(--chart-1)" />
+            <rect x="110" y="76" width="90" height="22" style="fill: var(--chart-2)" />
+            <rect x="200" y="76" width="90" height="22" style="fill: var(--chart-3)" />
+            <rect x="290" y="76" width="90" height="22" style="fill: var(--chart-4)" />
+            <g style="fill: var(--ink); font-family: var(--sans); font-size: 11px" text-anchor="middle">
+              <text x="65" y="114">draws 1–15</text>
+              <text x="155" y="114">16–30</text>
+              <text x="245" y="114">31–45</text>
+              <text x="335" y="114">46–60</text>
+            </g>
+            <g style="stroke: var(--ink-soft); stroke-width: 1.5">
+              <line x1="65" y1="120" x2="65" y2="138" marker-end="url(#rng-arrow-a)" />
+              <line x1="155" y1="120" x2="155" y2="138" marker-end="url(#rng-arrow-a)" />
+              <line x1="245" y1="120" x2="245" y2="138" marker-end="url(#rng-arrow-a)" />
+              <line x1="335" y1="120" x2="335" y2="138" marker-end="url(#rng-arrow-a)" />
+            </g>
+            <rect x="25" y="142" width="80" height="40" rx="4" style="fill: var(--panel); stroke: var(--chart-1); stroke-width: 2" />
+            <rect x="115" y="142" width="80" height="40" rx="4" style="fill: var(--panel); stroke: var(--chart-2); stroke-width: 2" />
+            <rect x="205" y="142" width="80" height="40" rx="4" style="fill: var(--panel); stroke: var(--chart-3); stroke-width: 2" />
+            <rect x="295" y="142" width="80" height="40" rx="4" style="fill: var(--panel); stroke: var(--chart-4); stroke-width: 2" />
+            <g style="fill: var(--ink); font-family: var(--sans); font-size: 12px" text-anchor="middle">
+              <text x="65" y="158">μ = 3.58</text>
+              <text x="65" y="174">σ = 0.25</text>
+              <text x="155" y="158">μ = 3.39</text>
+              <text x="155" y="174">σ = 0.21</text>
+              <text x="245" y="158">μ = 226.1</text>
+              <text x="245" y="174">σ = 18.3</text>
+              <text x="335" y="158">μ = 6.9</text>
+              <text x="335" y="174">σ = 3.7</text>
+            </g>
+            <text x="200" y="200" text-anchor="middle" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 11px">15 values of μ + σz per call</text>
+            <g style="stroke: var(--ink-soft); stroke-width: 1.5">
+              <line x1="65" y1="206" x2="65" y2="222" marker-end="url(#rng-arrow-a)" />
+              <line x1="155" y1="206" x2="155" y2="222" marker-end="url(#rng-arrow-a)" />
+              <line x1="245" y1="206" x2="245" y2="222" marker-end="url(#rng-arrow-a)" />
+              <line x1="335" y1="206" x2="335" y2="222" marker-end="url(#rng-arrow-a)" />
+            </g>
+            <g style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 1">
+              <rect x="25" y="226" width="80" height="24" />
+              <rect x="115" y="226" width="80" height="24" />
+              <rect x="205" y="226" width="80" height="24" />
+              <rect x="295" y="226" width="80" height="24" />
+            </g>
+            <g style="fill: var(--ink); font-family: var(--mono, monospace); font-size: 10.5px" text-anchor="middle">
+              <text x="65" y="242">VO2_3000</text>
+              <text x="155" y="242">VCO2_3000</text>
+              <text x="245" y="242">CHOox_3000</text>
+              <text x="335" y="242">FATox_3000</text>
+            </g>
+          </svg>
+          <figcaption>
+            Fig. 1 · Our reproduction of deposit columns B–E.<sup
+              class="nb-cite"
+              ><a href="#s2">2</a></sup
+            >
+          </figcaption>
+        </figure>
+        <p>
+          A blind search over stream offsets 0 to
+          1,985, with μ and σ fitted freely, returned offsets 0, 15, 30 and 45
+          and the four pairs in Fig. 1. The paper's Results print all four pairs
+          as measured means ± SD.<sup class="nb-cite"><a href="#s1">1</a></sup>
+        </p>
+        <figure class="nb-code">
+          <div class="nb-code-head">
+            <span class="nb-code-file">reproduce.py · abridged</span
+            ><span>python</span>
+          </div>
+          <pre><code data-language="python">np.random.seed(42)
+for col, mu, sd in [("VO2_3000", 3.58, .25), ("VCO2_3000", 3.39, .21),
+                    ("CHOox_3000", 226.1, 18.3), ("FATox_3000", 6.9, 3.7)]:
+    gen = mu + sd * np.random.randn(15)    # next 15 draws
+    print(col, np.abs(gen - deposit[col]).max())
+# VO2_3000 4.9e-15     VCO2_3000 4.4e-15
+# CHOox_3000 4.5e-13   FATox_3000 3.6e-14</code></pre>
+          <figcaption class="nb-code-cap">
+            NumPy 2.5.3, legacy seeding, run 14 December 2026 on Sheet1 columns
+            B–E.<sup class="nb-cite"><a href="#s2">2</a></sup>
+          </figcaption>
+        </figure>
+        <p>
+          As a control we fitted offset and scale freely to the 9,999 other
+          seeds from 0 to 9,999. The best fit, seed 5543, is still off by up to
+          0.24 L/min, about one standard deviation.<sup class="nb-cite"
+            ><a href="#s2">2</a></sup
+          >
+        </p>
+      </section>
+
+      <section data-nb-section="printed-decimals" id="printed-decimals">
+        <h2>Each printed decimal cuts the chance of coincidence tenfold per value</h2>
+        <p>
+          We priced coincidence in its most favourable case, with the
+          true values drawn from the generator's own normal distribution. A
+          value printed to d decimals matches when the measurement falls in the
+          same rounding interval, of half-width h = ½ × 10<sup>−d</sup>.
+        </p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">
+            P = \prod_{i=1}^{n} \left[ \Phi\!\left(\frac{v_i + h - \mu}{\sigma}\right)
+            - \Phi\!\left(\frac{v_i - h - \mu}{\sigma}\right) \right]
+          </div>
+          <figcaption>
+            Our calculation: v<sub>i</sub> is a printed value and Φ the standard
+            normal CDF. Blacklight puts the PLOS One case at about 1 in
+            10<sup>200</sup>.<sup class="nb-cite"><a href="#s3">3</a></sup>
+          </figcaption>
+        </figure>
+        <p>
+          For three values at one decimal, the formula gives 3.017 × 10⁻³ and
+          a simulation 2.967 × 10⁻³. A match must also beat the
+          number of places a scanner looked. Fig. 2 sets that generously at
+          10<sup>20.6</sup> tries: 2<sup>32</sup> seeds, a million offsets,
+          10,000 parameter pairs and ten generators. Bars that cross the dashed
+          line are identifications.
+        </p>
+        <figure class="nb-figure">
+          <svg
+            viewBox="0 0 400 276"
+            role="img"
+            aria-label="Bar diagram of the negative log10 chance that all values match by coincidence, against a dashed line at 20.6 for a generous search. The 15 runners' values printed to 1 decimal give 15.2 and do not cross; 2 decimals give 30.0, 3 give 45.0, 4 give 60.0, the 15-significant-figure deposit gives 210, and the 78 Nature angles at 4 decimals give 477.7, all crossing. The bottom two bars are broken and not drawn to scale."
+            style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"
+          >
+            <text x="150" y="14" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 11px">bar length: −log₁₀ P</text>
+            <line x1="196.4" y1="24" x2="196.4" y2="252" style="stroke: var(--ink); stroke-width: 1.2; stroke-dasharray: 4 3" />
+            <text x="196.4" y="268" text-anchor="middle" style="fill: var(--ink); font-family: var(--sans); font-size: 11px">10<tspan dy="-5" font-size="8.5">20.6</tspan><tspan dy="5"> tries</tspan></text>
+            <line x1="150" y1="24" x2="150" y2="252" style="stroke: var(--ink-soft); stroke-width: 1" />
+
+            <g style="font-family: var(--sans); font-size: 11.5px; fill: var(--ink)">
+              <text x="0" y="42">1 decimal</text>
+              <text x="0" y="78">2 decimals</text>
+              <text x="0" y="114">3 decimals</text>
+              <text x="0" y="150">4 decimals</text>
+              <text x="0" y="186">15 sig. figs</text>
+              <text x="0" y="222">Nature, 78 angles</text>
+            </g>
+            <g style="font-family: var(--mono, monospace); font-size: 10px; fill: var(--ink-soft)">
+              <text x="0" y="55">3.7, 3.5, 3.7…</text>
+              <text x="0" y="91">3.70, 3.55…</text>
+              <text x="0" y="127">3.704, 3.545…</text>
+              <text x="0" y="163">3.7042…</text>
+              <text x="0" y="199">3.70417853825281</text>
+              <text x="0" y="235">4 decimals</text>
+            </g>
+
+            <rect x="150" y="38" width="34.2" height="14" style="fill: var(--ink-soft)" />
+            <rect x="150" y="74" width="67.5" height="14" style="fill: var(--chart-1)" />
+            <rect x="150" y="110" width="101.3" height="14" style="fill: var(--chart-1)" />
+            <rect x="150" y="146" width="135" height="14" style="fill: var(--chart-1)" />
+            <rect x="150" y="182" width="180" height="14" style="fill: var(--chart-1)" />
+            <rect x="150" y="218" width="180" height="14" style="fill: var(--chart-2)" />
+            <g style="stroke: var(--ink); stroke-width: 1.5">
+              <line x1="300" y1="179" x2="306" y2="199" />
+              <line x1="306" y1="179" x2="312" y2="199" />
+              <line x1="300" y1="215" x2="306" y2="235" />
+              <line x1="306" y1="215" x2="312" y2="235" />
+            </g>
+
+            <g style="font-family: var(--sans); font-size: 11.5px; fill: var(--ink)" text-anchor="end">
+              <text x="398" y="49">10<tspan dy="-5" font-size="8.5">−15.2</tspan></text>
+              <text x="398" y="85">10<tspan dy="-5" font-size="8.5">−30.0</tspan></text>
+              <text x="398" y="121">10<tspan dy="-5" font-size="8.5">−45.0</tspan></text>
+              <text x="398" y="157">10<tspan dy="-5" font-size="8.5">−60.0</tspan></text>
+              <text x="398" y="193">10<tspan dy="-5" font-size="8.5">−210</tspan></text>
+              <text x="398" y="229">10<tspan dy="-5" font-size="8.5">−477.7</tspan></text>
+            </g>
+          </svg>
+          <figcaption>
+            Fig. 2 · Our calculation. Rows one to five print the same 15 V̇O₂
+            values at rising precision, the fifth as deposited. The bottom two
+            bars are broken. The Nature row
+            uses Blacklight's table.<sup class="nb-cite"
+              ><a href="#s4">4</a></sup
+            >
+          </figcaption>
+        </figure>
+        <p>
+          Fifteen values at one decimal could be coincidence. At two decimals
+          they clear the search by nine orders of magnitude. Blacklight's page on
+          a 2021 Nature embryo paper (Hoijman et al.) reports that all 78
+          "direction angles" behind its Fig. 2h equal MATLAB default-seed randn
+          draws 1,159 to 1,236, times 30, rounded to four decimals. In its control,
+          seeds 1 to 200 match none of them.<sup class="nb-cite"><a href="#s4">4</a></sup>
+        </p>
+      </section>
+
+      <section data-nb-section="false-positives" id="false-positives">
+        <h2>False positives would sit in the short, coarse matches</h2>
+        <p>
+          Blacklight scanned the source data of over a million papers for
+          common generators' output from common seeds. It set aside matches the
+          papers explain and lists 500 that present the values as
+          data without saying they were simulated.<sup class="nb-cite"><a href="#s3">3</a></sup>
+          Its scanner, seed list and thresholds are not public. Nature
+          Communications leads with 168 papers, then PLOS One 47, Nature 20,
+          PeerJ 19 and Communications Biology 14.<sup class="nb-cite"
+            ><a href="#s5">5</a></sup
+          >
+        </p>
+        <p>
+          Dan Elton's open-source scan of about eight million Europe PMC papers
+          lists 380 with unreported generator use.<sup class="nb-cite"><a href="#s6">6</a></sup>
+        </p>
+        <figure class="nb-figure">
+          <svg
+            viewBox="0 0 400 220"
+            role="img"
+            aria-label="Area-proportional overlap diagram: Blacklight's 500 listed papers and Elton's 380 released papers share 147. 353 are Blacklight's alone and 233 are Elton's alone."
+            style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"
+          >
+            <circle cx="172.1" cy="92" r="62" style="fill: var(--chart-1); fill-opacity: 0.35; stroke: var(--chart-1); stroke-width: 2" />
+            <circle cx="235.8" cy="92" r="54" style="fill: var(--chart-2); fill-opacity: 0.35; stroke: var(--chart-2); stroke-width: 2" />
+            <line x1="208" y1="24" x2="208" y2="80" style="stroke: var(--ink); stroke-width: 1.2" />
+            <circle cx="208" cy="82" r="2.5" style="fill: var(--ink)" />
+            <g style="fill: var(--ink); font-family: var(--sans)" text-anchor="middle">
+              <text x="140" y="98" style="font-size: 16px; font-weight: 600">353</text>
+              <text x="208" y="18" style="font-size: 14px; font-weight: 600">147 in both</text>
+              <text x="264" y="98" style="font-size: 16px; font-weight: 600">233</text>
+            </g>
+            <g style="fill: var(--ink); font-family: var(--sans); font-size: 12px" text-anchor="middle">
+              <text x="135" y="180" style="font-weight: 600">Blacklight: 500</text>
+              <text x="280" y="180" style="font-weight: 600">Elton: 380</text>
+            </g>
+            <g style="fill: var(--ink-soft); font-family: var(--sans); font-size: 11px" text-anchor="middle">
+              <text x="135" y="197">of over 1 million scanned</text>
+              <text x="280" y="197">of about 8 million scanned</text>
+            </g>
+          </svg>
+          <figcaption>
+            Fig. 3 · Areas, the overlap included, are proportional to the counts. Elton reports
+            the 147-paper overlap.<sup
+              class="nb-cite"
+              ><a href="#s6">6</a></sup
+            >
+          </figcaption>
+        </figure>
+        <p>
+          Elton gives a Nature Communications hit rate of 0.073% for his scan
+          and 0.45% for Blacklight's, a figure Blacklight's founder Derik
+          Kauffman told him privately.<sup class="nb-cite"
+            ><a href="#s6">6</a></sup
+          >
+          Elton puts the gap down to depth: Blacklight scanned fewer papers
+          with more seeds and generators. Neither rate comes with its count of papers.
+        </p>
+        <p>
+          The blogger Neuroskeptic argues that neither scan has estimated a
+          per-paper false-positive rate, and proposes running each detector on
+          about a million dummy papers from other seeds.<sup
+            class="nb-cite"
+            ><a href="#s7">7</a></sup
+          >
+          Both scan authors replied under the post.
+          Kauffman wrote that Blacklight tests other seeds as a null control
+          and tunes its checks so a chance match is "negligible even across
+          millions of papers". For a single paper, "this might be 1 in
+          10<sup>20</sup> or even less".<sup class="nb-cite"
+            ><a href="#s8">8</a></sup
+          >
+          His figure is a probability per paper. Fig. 2's
+          10<sup>20.6</sup> counts places searched. Elton, quoting Claude's
+          reading of his code, reported a decoy run of 433,914 real Europe PMC
+          sequences against unused seeds, with no hits at his 36-bit
+          threshold.<sup class="nb-cite"><a href="#s9">9</a></sup>
+        </p>
+        <p>
+          Neither control is documented beyond those comments, and Kauffman
+          shows no method.<sup class="nb-cite"
+            ><a href="#s8">8</a></sup
+          ><sup class="nb-cite"><a href="#s9">9</a></sup>
+          Fig. 2 shows where any false positives would sit: in short, coarsely printed
+          matches, which the two exhibited cases are not.
+        </p>
+        <p>
+          Blacklight makes "no claims about intent" and suggests placeholders
+          never replaced, or simulations left undescribed.<sup class="nb-cite"
+            ><a href="#s3">3</a></sup
+          >
+          On 14 December Crossref listed no retraction or expression of concern
+          for any of the 500, only nine corrections that predate the
+          report. We found no publisher statement.<sup class="nb-cite"
+            ><a href="#s10">10</a></sup
+          >
+        </p>
+        <p>
+          For the runners' paper the arithmetic settles where the numbers came
+          from. It cannot say why the Results report the parameters of four
+          generator calls as the mean ± SD of 15 runners.<sup class="nb-cite"
+            ><a href="#s1">1</a></sup
+          >
+        </p>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="Results, paragraph on the 3000 m time trial preceding Fig 1; Data Availability statement"
+              href="https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0344573"
+              >PLOS One · Shahidi, lactate stability in trained middle-distance runners (2026)</a
+            >
+          </li>
+          <li id="s2">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="file MLSS-Full Data.xlsx, Sheet1, columns B–E, rows 2–16"
+              href="https://doi.org/10.5281/zenodo.17702665"
+              >Zenodo · Shahidi, data deposit for the PLOS One paper (2025)</a
+            >
+          </li>
+          <li id="s3">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="intro paragraphs 1–3; &quot;How we found this&quot;; paragraph beginning &quot;We scanned over a million papers&quot;; closing disclaimer"
+              href="https://blacklight.science/posts/papers-report-rng-data/"
+              >Blacklight · Report on 500 papers with random-number data (10 December 2026)</a
+            >
+          </li>
+          <li id="s4">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="&quot;How to recreate all 78 angles&quot;; &quot;First 12 rows&quot; table; &quot;Run the checks&quot;"
+              href="https://blacklight.science/posts/papers-report-rng-data/recipes/Ns41586-021-03200-3/"
+              >Blacklight · Reproduction of Hoijman et al., Nature (2021), Fig. 2h</a
+            >
+          </li>
+          <li id="s5">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="journal column, 500 rows"
+              href="https://blacklight.science/posts/papers-report-rng-data/data/seeded_in_paper.csv"
+              >Blacklight · List of the 500 papers (CSV)</a
+            >
+          </li>
+          <li id="s6">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="intro paragraphs 3–4; &quot;Scaling things up&quot;, hit-rate paragraph; Case #5"
+              href="https://moreisdifferent.blog/p/detecting-random-number-generator"
+              >Dan Elton · Detecting random-number-generator data (10 December 2026)</a
+            >
+          </li>
+          <li id="s7">
+            <a
+              data-nb-source
+              data-nb-kind="secondary"
+              data-nb-locator="paragraphs on per-paper, per-table and per-variable false-positive rates; &quot;generate a set of say 1 million dummy papers&quot;"
+              href="https://neuroskepticbsky.substack.com/p/false-positives-in-science-forensics"
+              >Neuroskeptic · False positives in science forensics (13 December 2026)</a
+            >
+          </li>
+          <li id="s8">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="comment 411827631, posted 13 December 2026 19:23 UTC, paragraph beginning &quot;We do estimate the likelihood of an RNG match&quot;"
+              href="https://neuroskepticbsky.substack.com/p/false-positives-in-science-forensics/comment/411827631"
+              >Derik Kauffman · Reply to Neuroskeptic (13 December 2026)</a
+            >
+          </li>
+          <li id="s9">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="comment 411849759, posted 13 December 2026 19:52 UTC, threshold paragraph beginning &quot;The code quantifies the strength of a match in bits&quot;; decoy-run paragraph after &quot;But there's one other thing, from Fable&quot;"
+              href="https://neuroskepticbsky.substack.com/p/false-positives-in-science-forensics/comment/411849759"
+              >Dan Elton · Reply to Neuroskeptic (13 December 2026)</a
+            >
+          </li>
+          <li id="s10">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="update status of each works record (Crossmark &quot;Document is current&quot; for the PLOS One paper), checked for all 500 DOIs on 14 December 2026"
+              href="https://crossmark.crossref.org/dialog/?doi=10.1371/journal.pone.0344573"
+              >Crossref · Works records for the 500 DOIs</a
+            >
+          </li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
