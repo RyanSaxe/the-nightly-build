@@ -1,0 +1,614 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>The seeds that pick a setting can't also score it · Reinforcement Learning</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "reinforcement-learning",
+        "slug": "tuning-and-evaluation-seeds",
+        "template": "lesson",
+        "title": "The seeds that pick a setting can't also score it",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-16",
+        "tags": [],
+        "sources": 5,
+        "words": 4102,
+        "reading_minutes": 18,
+        "dek": "Fifty seeds that a grid search never touched score its winning Q-learning setting a full start below the 10.9 its five tuning seeds promised.",
+        "harness": "Claude Code",
+        "model": "Claude Opus 5.5"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Reinforcement Learning</div>
+        <h1 class="nb-title">The seeds that pick a setting can't also score it</h1>
+        <p class="nb-dekline">Fifty seeds that a grid search never touched score its winning Q-learning setting a full start below the 10.9 its five tuning seeds promised.</p>
+        <div class="nb-byline">
+          <span>18 min read</span><span>2026-12-16</span>
+        </div>
+      </header>
+
+      <section class="nb-bookend" data-nb-section="why" id="why">
+        <p class="nb-bookend-name">Why this matters</p>
+        <div class="nb-bookend-rule"></div>
+        <p>Every Q-learner in this course ran with settings somebody chose, such as ε = 0.1. Choosing them well means trying several settings on a few seeds and keeping the one with the best mean. That best mean is the wrong number to report. The largest of several noisy means favors the setting whose seeds came out lucky, the same maximization bias that lifts Q-learning's target. The fix is the one Double Q-learning uses. Tuning seeds pick the setting, and separate evaluation seeds score it. You will be able to predict a search's overstatement from the number of settings, the seeds per setting and the spread of one run. You will also know which reuses of seeds bring it back.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Background</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="../reinforcement-learning/double-q-learning.html">A second table removes Q-learning's upward bias only if it learns from other samples</a>: maximization bias, and the double estimator that picks with one table and values with another.</dd>
+          <dt>02</dt>
+          <dd><a href="../reinforcement-learning/reporting-results-across-seeds.html">Three-seed 95% bootstrap intervals on Key and Door miss the true mean more than a third of the time</a>: <code>runs.py</code>, its 4,000 baseline runs, and the standard error of a mean over seeds.</dd>
+          <dt>03</dt>
+          <dd><a href="../reinforcement-learning/one-change-at-a-time.html">New seeds move the baseline's score further than removing its useless move</a>: Key and Door, <code>keydoor.py</code>, and the Q-learner this lesson tunes.</dd>
+        </dl>
+      </section>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>One learner under three names</h2>
+        <p>Let's give the course's Q-learner on <a href="../reinforcement-learning/one-change-at-a-time.html#orientation">Key and Door</a> three names, A, B and C. The settings behind the names are identical: ε = 0.1, a step size of count(s, a)<sup>−0.7</sup>, and 60 episodes. A run's score is the number of start cells, of 22, from which its greedy route reaches the exit. A search scores each name on five seeds of its own and keeps the name with the best mean.</p>
+        <p>B wins with a mean of 10.6 starts, against 8.8 for A and 8.4 for C (Fig.&nbsp;1). B can't be better than A or C, because all three are one learner. Over the 4,000 seeds that the lesson on <a href="../reinforcement-learning/reporting-results-across-seeds.html#coverage">reporting results across seeds</a> trained, that learner averages 9.55. B's five seeds held no run that solved nothing, while A's and C's each held one. The search kept B because its seeds were lucky, so its 10.6 overstates it by about a start.</p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 236" role="img" aria-label="Three copies of one Q-learner, five runs each. Copy A scores 0, 11, 9, 12 and 12, mean 8.8. Copy B scores 12, 11, 12, 12 and 6, mean 10.6, and is picked. Copy C scores 12, 9, 0, 11 and 10, mean 8.4. A dashed line marks the learner's mean over 4,000 seeds, 9.55." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto">
+  <g style="font-family: var(--sans); font-size: 11px; fill: var(--ink)">
+    <rect x="4" y="84" width="392" height="52" rx="4" style="fill: var(--panel)"></rect>
+    <line x1="316.7" y1="22" x2="316.7" y2="196" style="stroke: var(--ink-soft); stroke-width: 1; stroke-dasharray: 4 3"></line>
+    <text x="316.7" y="15" text-anchor="middle" style="fill: var(--ink-soft)">true mean of every copy, 9.55</text>
+    <text x="8" y="56">copy A</text>
+    <text x="8" y="70" style="fill: var(--ink-soft); font-size: 10px">mean 8.8</text>
+    <text x="8" y="106" style="font-weight: 600">copy B</text>
+    <text x="8" y="120" style="fill: var(--ink-soft); font-size: 10px">mean 10.6, picked</text>
+    <text x="8" y="166">copy C</text>
+    <text x="8" y="180" style="fill: var(--ink-soft); font-size: 10px">mean 8.4</text>
+    <g style="fill: var(--chart-2)">
+      <circle cx="70" cy="60" r="4.5"></circle>
+      <circle cx="354.2" cy="60" r="4.5"></circle>
+      <circle cx="302.5" cy="60" r="4.5"></circle>
+      <circle cx="380" cy="54" r="4.5"></circle>
+      <circle cx="380" cy="66" r="4.5"></circle>
+    </g>
+    <g style="fill: var(--chart-1)">
+      <circle cx="380" cy="98" r="4.5"></circle>
+      <circle cx="380" cy="110" r="4.5"></circle>
+      <circle cx="380" cy="122" r="4.5"></circle>
+      <circle cx="354.2" cy="110" r="4.5"></circle>
+      <circle cx="225" cy="110" r="4.5"></circle>
+    </g>
+    <g style="fill: var(--chart-2)">
+      <circle cx="380" cy="170" r="4.5"></circle>
+      <circle cx="302.5" cy="170" r="4.5"></circle>
+      <circle cx="70" cy="170" r="4.5"></circle>
+      <circle cx="354.2" cy="170" r="4.5"></circle>
+      <circle cx="328.3" cy="170" r="4.5"></circle>
+    </g>
+    <g style="stroke: var(--ink); stroke-width: 2.5">
+      <line x1="297.3" y1="46" x2="297.3" y2="74"></line>
+      <line x1="343.8" y1="92" x2="343.8" y2="128"></line>
+      <line x1="287.0" y1="156" x2="287.0" y2="184"></line>
+    </g>
+    <line x1="70" y1="198" x2="380" y2="198" style="stroke: var(--ink-soft); stroke-width: 1"></line>
+    <g style="fill: var(--ink-soft)" text-anchor="middle">
+      <text x="70" y="212">0</text>
+      <text x="147.5" y="212">3</text>
+      <text x="225" y="212">6</text>
+      <text x="302.5" y="212">9</text>
+      <text x="380" y="212">12</text>
+      <text x="225" y="230">starts solved, of 22, by one run</text>
+    </g>
+  </g>
+</svg>
+          <figcaption>Fig.&nbsp;1 · Three copies of one learner on five seeds each. Each dot is one run, and a bar marks each copy's mean. The runs are seeds 0 to 14 of the baseline in <code>runs.py</code>, as <code>copies.py</code> prints them.</figcaption>
+        </figure>
+        <p>A real search tries settings that do differ, and part of its winner's lead is the same luck. How large is that part on average, and what should a report give instead?</p>
+      </section>
+
+      <section data-nb-section="best-of-k" id="best-of-k">
+        <h2>How far the best of k means overshoots</h2>
+        <p>The derivation gives the winner's expected lead over its true mean when no setting is better than another. Suppose k settings share a true mean μ, and each is scored on n seeds of its own. One run's score has standard deviation σ, so a mean of n runs has standard error σ/√n. If the means are close to normal, each is μ plus σ/√n times a standard normal draw Z<sub>i</sub>, independent because no two settings share a seed.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{gathered} \bar X_i = \mu + \htmlClass{nb-mc1}{\frac{\sigma}{\sqrt n}}\, Z_i \\ \Downarrow \\ \mathbb{E}\Bigl[\max_{i} \bar X_i\Bigr] = \mu + \htmlClass{nb-mc1}{\frac{\sigma}{\sqrt n}}\, \htmlClass{nb-mc2}{e_k} \end{gathered}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">\frac{\sigma}{\sqrt n}</span><span>the standard error of one setting's mean over n seeds</span></li>
+            <li><span class="nb-math-term nb-mc2">e_k</span><span>the expected largest of k independent standard normal draws</span></li>
+          </ul>
+          <figcaption>The winner's expected score when k settings share a true mean μ and have independent, normal means.</figcaption>
+        </figure>
+        <p>That leaves e<sub>k</sub> to compute. The largest of k independent draws is below z only when every draw is, so its distribution function is Φ(z)<sup>k</sup>. Its density is the derivative, and e<sub>k</sub> is that density's mean.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">e_k = \int_{-\infty}^{\infty} z \cdot \htmlClass{nb-mc3}{k\,\Phi(z)^{k-1}\,\varphi(z)}\; dz</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc3">k\,\Phi(z)^{k-1}\varphi(z)</span><span>the density of the largest of k draws, where φ and Φ are the standard normal density and distribution function</span></li>
+          </ul>
+          <figcaption>The expected maximum of k standard normals, which <code>expected_max</code> in <code>copies.py</code> integrates numerically.</figcaption>
+        </figure>
+        <p>For k = 2 the integral is 1/√π ≈ 0.56, the value a problem in the lesson on <a href="../reinforcement-learning/double-q-learning.html#double-dqn">Double Q-learning</a> reached. Harter's table gives 0.85 at k = 3, 1.49 at k = 9 and 2.00 at k = 27, so each tripling of k adds less than the last.<sup class="nb-cite"><a href="#s1" data-nb-locator="Table 1, the largest order statistic (k = 1 in Harter's notation, where k counts down from the top), sample sizes 3, 9 and 27, pp. 158-164">1</a></sup> For copies A, B and C, k = 3, n = 5 and σ = 3.17 give an expected lead of 3.17/√5 × 0.85 = 1.20 starts. B's lead of about a start is one draw from that distribution.</p>
+        <p>The inequality is the one behind Q-learning's maximization bias, with the settings' means in place of a state's action estimates. Each mean is unbiased for its own setting, and the largest is still biased upward, because the maximum favors whichever mean's noise came out high. Smith and Winkler named this the optimizer's curse, a relative of the winner's curse in auctions.<sup class="nb-cite"><a href="#s2" data-nb-locator="Abstract and §1, p. 311; §2.1 and the Figure 2 table, pp. 312-313">2</a></sup></p>
+        <p>A search can remove the bias the way Double Q-learning did, with seeds in place of tables (Fig.&nbsp;2). Tuning seeds pick the setting, and evaluation seeds, which the search never used, score the setting it picked. Supervised learning makes the same split when it chooses hyperparameters on a validation set and reports the chosen model's score on a separate test set.<sup class="nb-cite"><a href="#s3" data-nb-locator="§1, Eq. 1-4 and the cross-validation sentence, p. 282; §2.1, p. 285">3</a></sup></p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 262" role="img" aria-label="The two-stage search. Tuning seeds score all k settings. The best mean picks a setting, as the first table picks the action in Double Q-learning. Evaluation seeds the search never used score the picked setting, as the second table values the action, and that mean is the one to report. The winner's mean on its tuning seeds is not reported." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto">
+  <defs>
+    <marker id="fig2-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" style="fill: var(--ink-soft)"></path>
+    </marker>
+  </defs>
+  <g style="font-family: var(--sans); font-size: 11px; fill: var(--ink)">
+    <text x="100" y="14" text-anchor="middle" style="font-weight: 600; fill: var(--chart-1)">picks, like Q₁</text>
+    <text x="300" y="14" text-anchor="middle" style="font-weight: 600; fill: var(--chart-3)">values, like Q₂</text>
+    <rect x="10" y="24" width="180" height="50" rx="5" style="fill: var(--panel); stroke: var(--chart-1); stroke-width: 1.5"></rect>
+    <text x="100" y="45" text-anchor="middle" style="font-weight: 600">n tuning seeds</text>
+    <text x="100" y="62" text-anchor="middle">score each of k settings</text>
+    <rect x="10" y="110" width="180" height="50" rx="5" style="fill: var(--panel); stroke: var(--chart-1); stroke-width: 1.5"></rect>
+    <text x="100" y="131" text-anchor="middle" style="font-weight: 600">keep the best mean</text>
+    <text x="100" y="148" text-anchor="middle">this picks setting i*</text>
+    <rect x="210" y="110" width="180" height="50" rx="5" style="fill: var(--panel); stroke: var(--chart-3); stroke-width: 1.5"></rect>
+    <text x="300" y="131" text-anchor="middle" style="font-weight: 600">m evaluation seeds</text>
+    <text x="300" y="148" text-anchor="middle">score setting i* only</text>
+    <rect x="210" y="196" width="180" height="50" rx="5" style="fill: var(--panel); stroke: var(--chart-3); stroke-width: 1.5"></rect>
+    <text x="300" y="217" text-anchor="middle" style="font-weight: 600">report this mean</text>
+    <text x="300" y="234" text-anchor="middle">unbiased for setting i*</text>
+    <text x="100" y="212" text-anchor="middle" style="fill: var(--ink-soft)">its tuning mean holds</text>
+    <text x="100" y="228" text-anchor="middle" style="fill: var(--ink-soft)">the luck that won:</text>
+    <text x="100" y="244" text-anchor="middle" style="fill: var(--ink-soft)">don't report it</text>
+    <g style="stroke: var(--ink-soft); stroke-width: 1.5; fill: none">
+      <line x1="100" y1="74" x2="100" y2="107" marker-end="url(#fig2-arrow)"></line>
+      <line x1="190" y1="135" x2="207" y2="135" marker-end="url(#fig2-arrow)"></line>
+      <line x1="300" y1="160" x2="300" y2="193" marker-end="url(#fig2-arrow)"></line>
+      <line x1="100" y1="160" x2="100" y2="196" style="stroke-dasharray: 3 3" marker-end="url(#fig2-arrow)"></line>
+    </g>
+  </g>
+</svg>
+          <figcaption>Fig.&nbsp;2 · The two-stage search, set against Double Q-learning's two tables. Diagram is conceptual.</figcaption>
+        </figure>
+        <p>Let i* be the picked setting and Ȳ<sub>i*</sub> its mean on m evaluation seeds. Those seeds are independent of the tuning seeds that chose i*, so among the searches that pick setting j, the evaluation mean still averages μ<sub>j</sub>. Averaging over the pick gives the following.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\mathbb{E}\bigl[\bar Y_{i^*}\bigr] = \sum_j \htmlClass{nb-mc1}{P(i^* = j)}\, \mu_j = \mathbb{E}\bigl[\mu_{i^*}\bigr] \le \max_j \mu_j</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">P(i^* = j)</span><span>how often the tuning seeds pick setting j</span></li>
+          </ul>
+          <figcaption>The evaluation mean averages the true mean of whichever setting the search picked.</figcaption>
+        </figure>
+        <p>The evaluation mean is unbiased for the setting the search picked, and it doesn't estimate the best setting's score. When the settings differ, noise sometimes picks a worse one, and the inequality is strict. Patterson and colleagues call this two-stage procedure, with far more evaluation seeds than tuning seeds, a reasonable place to start, and warn that it is likely to underestimate the best setting's performance.<sup class="nb-cite"><a href="#s4" data-nb-locator="§3.2, paragraphs &quot;Maximization bias&quot; and &quot;Issues with the typical two-stage approach&quot;, pp. 21-22">4</a></sup></p>
+        <p>Two departures from the derivation's case shrink the overshoot. When true means differ, the best setting often wins on its merits, and that part of its lead is real. When settings share tuning seeds, their means move together. If every pair of means has correlation ρ, each Z<sub>i</sub> splits into a shared part √ρ·W and a private part √(1 − ρ)·Z′<sub>i</sub>. The shared part lifts every mean equally and can't change which is largest, so with equal true means the overshoot becomes √(1 − ρ)·σ/√n·e<sub>k</sub>. Smith and Winkler show both effects, and their 2007 correction kept the direction of the separation result.<sup class="nb-cite"><a href="#s2" data-nb-locator="Figure 3, p. 313; correlation discussion and Table 2, pp. 313-314">2</a></sup><sup class="nb-cite"><a href="#s5" data-nb-locator="single page, corrected table for Figure 3">5</a></sup></p>
+      </section>
+
+      <section data-nb-section="copies" id="copies">
+        <h2>Copies of the course's learner test the formula</h2>
+        <p>The derivation assumed normal means, and Key and Door's scores are far from normal. Of the 4,000 baseline runs, 310 solve nothing, and none solves more than 12. <code>copies.py</code> repeats the search over identical copies 20,000 times for each k and n, giving every copy n seeds of its own from the 4,000 runs that <code>runs.py</code> keeps. Their mean, 9.55, is every copy's true mean, so the winner's lead over it is the selection bias.</p>
+        <details>
+          <summary><code>copies.py</code>, complete, and its output</summary>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">copies.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.10"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.4.6"]
+# ///
+"""A search over k copies of one setting. Every copy is the course's learner,
+scored on n seeds that no other copy uses, drawn from the baseline's 4,000 runs
+in runs.py. The search keeps the copy with the best mean. Each copy's true mean
+is the mean of all 4,000 runs, so the winner's mean minus it is the selection
+bias. The formula column is sigma / sqrt(n) * E[max of k standard normals].
+--normal swaps the 4,000 scores for 4,000 normal draws with the same mean and
+standard deviation.
+"""
+import sys
+from math import erf, sqrt
+import numpy as np
+from runs import scores
+
+SEARCHES = 20_000
+
+
+def expected_max(k):
+    """E[max of k independent standard normals]: z integrated against the
+    maximum's density, k * Phi(z)**(k - 1) * phi(z)."""
+    z = np.linspace(-9, 9, 18_001)
+    phi = np.exp(-z**2 / 2) / sqrt(2 * np.pi)
+    Phi = np.array([0.5 * (1 + erf(x / sqrt(2))) for x in z])
+    return np.trapezoid(z * k * Phi ** (k - 1) * phi, z)
+
+
+def winners_lead(population, k, n, rng):
+    """The best of k copies' n-seed means, minus the true mean, averaged over
+    SEARCHES searches."""
+    best = np.empty(SEARCHES)
+    for i in range(SEARCHES):
+        seeds = rng.choice(len(population), size=(k, n), replace=False)
+        best[i] = population[seeds].mean(axis=1).max()
+    return best.mean() - population.mean()
+
+
+def tidy(x):
+    """x to two decimals, printing -0.00 as 0.00."""
+    return f"{round(x, 2) + 0.0:.2f}"
+
+
+if __name__ == "__main__":
+    population = scores()["baseline"].astype(float)
+    mu, sigma = population.mean(), population.std()
+    print(f"true mean {mu:.2f}, sd of one run {sigma:.2f}")
+    for i, runs in enumerate(population[:15].reshape(3, 5)):
+        print(f"copy {'ABC'[i]}, seeds {5 * i:2d}-{5 * i + 4:2d}:"
+              + "".join(f"{x:3.0f}" for x in runs)
+              + f"   mean {runs.mean():.1f}")
+    rng = np.random.default_rng(0)
+    if "--normal" in sys.argv:
+        z = rng.standard_normal(len(population))
+        population = mu + sigma * (z - z.mean()) / z.std()
+        print("scores replaced by normal draws with that mean and sd")
+    print("E[max of k standard normals]:",
+          ", ".join(f"k={k} {expected_max(k):.3f}" for k in (2, 3, 4, 9, 27)))
+    print("   k   n   winner's lead   formula")
+    for n in (3, 5, 10, 30):
+        for k in (1, 3, 9, 30):
+            lead = winners_lead(population, k, n, rng)
+            formula = sigma / sqrt(n) * expected_max(k)
+            print(f"{k:4d}{n:4d}{tidy(lead):&gt;16}{tidy(formula):&gt;10}")</code></pre>
+          <figcaption class="nb-code-cap"><code>uv run copies.py</code> needs <a href="../reinforcement-learning/one-change-at-a-time.html#switches"><code>keydoor.py</code></a> and <a href="../reinforcement-learning/reporting-results-across-seeds.html#orientation"><code>runs.py</code></a> in the same folder. Its first run trains the 8,000 runs of <code>runs.py</code>, about four minutes on four cores.</figcaption>
+        </figure>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run copies.py</span><span>text</span></div>
+          <pre><code data-language="text">true mean 9.55, sd of one run 3.17
+copy A, seeds  0- 4:  0 11  9 12 12   mean 8.8
+copy B, seeds  5- 9: 12 11 12 12  6   mean 10.6
+copy C, seeds 10-14: 12  9  0 11 10   mean 8.4
+E[max of k standard normals]: k=2 0.564, k=3 0.846, k=4 1.029, k=9 1.485, k=27 1.998
+   k   n   winner's lead   formula
+   1   3            0.02      0.00
+   3   3            1.34      1.55
+   9   3            1.90      2.72
+  30   3            2.24      3.74
+   1   5            0.00      0.00
+   3   5            1.09      1.20
+   9   5            1.63      2.11
+  30   5            1.95      2.90
+   1  10            0.00      0.00
+   3  10            0.81      0.85
+   9  10            1.28      1.49
+  30  10            1.58      2.05
+   1  30            0.00      0.00
+   3  30            0.47      0.49
+   9  30            0.80      0.86
+  30  30            1.05      1.18</code></pre>
+        </figure>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run copies.py --normal</span><span>text</span></div>
+          <pre><code data-language="text">true mean 9.55, sd of one run 3.17
+copy A, seeds  0- 4:  0 11  9 12 12   mean 8.8
+copy B, seeds  5- 9: 12 11 12 12  6   mean 10.6
+copy C, seeds 10-14: 12  9  0 11 10   mean 8.4
+scores replaced by normal draws with that mean and sd
+E[max of k standard normals]: k=2 0.564, k=3 0.846, k=4 1.029, k=9 1.485, k=27 1.998
+   k   n   winner's lead   formula
+   1   3           -0.01      0.00
+   3   3            1.55      1.55
+   9   3            2.74      2.72
+  30   3            3.76      3.74
+   1   5           -0.01      0.00
+   3   5            1.20      1.20
+   9   5            2.11      2.11
+  30   5            2.91      2.90
+   1  10            0.00      0.00
+   3  10            0.85      0.85
+   9  10            1.50      1.49
+  30  10            2.05      2.05
+   1  30           -0.01      0.00
+   3  30            0.49      0.49
+   9  30            0.87      0.86
+  30  30            1.18      1.18</code></pre>
+        </figure>
+        </details>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 270" role="img" aria-label="Winner's lead over its true mean against the number of copies searched, k equals 1, 3, 9 and 30, for 3, 5 and 30 seeds per copy. Measured leads: with 3 seeds 0.02, 1.34, 1.90 and 2.24; with 5 seeds 0, 1.09, 1.63 and 1.95; with 30 seeds 0, 0.47, 0.80 and 1.05. The formula predicts 0, 1.55, 2.72 and 3.74 with 3 seeds; 0, 1.20, 2.11 and 2.90 with 5; and 0, 0.49, 0.86 and 1.18 with 30. A dotted line at 2.45 marks the most any mean can lead, since no score passes 12." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto">
+  <g style="font-family: var(--sans); font-size: 11px; fill: var(--ink)">
+    <g style="stroke: var(--ink-soft); stroke-width: 0.5; opacity: 0.5">
+      <line x1="50" y1="165" x2="338" y2="165"></line>
+      <line x1="50" y1="120" x2="338" y2="120"></line>
+      <line x1="50" y1="75" x2="338" y2="75"></line>
+      <line x1="50" y1="30" x2="338" y2="30"></line>
+    </g>
+    <line x1="50" y1="210" x2="338" y2="210" style="stroke: var(--ink-soft); stroke-width: 1"></line>
+    <line x1="50" y1="30" x2="50" y2="210" style="stroke: var(--ink-soft); stroke-width: 1"></line>
+    <g style="fill: var(--ink-soft)" text-anchor="end">
+      <text x="44" y="214">0</text>
+      <text x="44" y="169">1</text>
+      <text x="44" y="124">2</text>
+      <text x="44" y="79">3</text>
+      <text x="44" y="34">4</text>
+    </g>
+    <g style="fill: var(--ink-soft)" text-anchor="middle">
+      <text x="50" y="226">1</text>
+      <text x="143" y="226">3</text>
+      <text x="236" y="226">9</text>
+      <text x="338" y="226">30</text>
+      <text x="194" y="244">settings searched, k (log scale)</text>
+    </g>
+    <text x="14" y="120" transform="rotate(-90 14 120)" text-anchor="middle" style="fill: var(--ink-soft)">winner's lead, starts</text>
+    <line x1="50" y1="99.75" x2="338" y2="99.75" style="stroke: var(--ink); stroke-width: 1; stroke-dasharray: 1 3"></line>
+    <text x="56" y="94" style="fill: var(--ink-soft)">ceiling: no mean passes 12 starts</text>
+    <g style="fill: none; stroke-width: 1.5; stroke-dasharray: 5 3">
+      <polyline points="50,210 143,140.25 236,87.6 338,41.7" style="stroke: var(--chart-1)"></polyline>
+      <polyline points="50,210 143,156 236,115.05 338,79.5" style="stroke: var(--chart-2)"></polyline>
+      <polyline points="50,210 143,187.95 236,171.3 338,156.9" style="stroke: var(--chart-3)"></polyline>
+    </g>
+    <g style="fill: none; stroke-width: 2">
+      <polyline points="50,209.1 143,149.7 236,124.5 338,109.2" style="stroke: var(--chart-1)"></polyline>
+      <polyline points="50,210 143,160.95 236,136.65 338,122.25" style="stroke: var(--chart-2)"></polyline>
+      <polyline points="50,210 143,188.85 236,174 338,162.75" style="stroke: var(--chart-3)"></polyline>
+    </g>
+    <g style="fill: var(--chart-1)">
+      <circle cx="50" cy="209.1" r="3.5"></circle><circle cx="143" cy="149.7" r="3.5"></circle><circle cx="236" cy="124.5" r="3.5"></circle><circle cx="338" cy="109.2" r="3.5"></circle>
+    </g>
+    <g style="fill: var(--chart-2)">
+      <circle cx="143" cy="160.95" r="3.5"></circle><circle cx="236" cy="136.65" r="3.5"></circle><circle cx="338" cy="122.25" r="3.5"></circle>
+    </g>
+    <g style="fill: var(--chart-3)">
+      <circle cx="143" cy="188.85" r="3.5"></circle><circle cx="236" cy="174" r="3.5"></circle><circle cx="338" cy="162.75" r="3.5"></circle>
+    </g>
+    <text x="343" y="113" style="fill: var(--chart-1); font-weight: 600">n = 3</text>
+    <text x="343" y="128" style="fill: var(--chart-2); font-weight: 600">n = 5</text>
+    <text x="343" y="166" style="fill: var(--chart-3); font-weight: 600">n = 30</text>
+    <line x1="60" y1="256" x2="84" y2="256" style="stroke: var(--ink); stroke-width: 2"></line>
+    <text x="90" y="260">measured</text>
+    <line x1="160" y1="256" x2="184" y2="256" style="stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 5 3"></line>
+    <text x="190" y="260">formula σ/√n · eₖ</text>
+  </g>
+</svg>
+          <figcaption>Fig.&nbsp;3 · The winner's average lead over its true mean in 20,000 searches over identical copies, with 3, 5 or 30 seeds per copy. From the output of <code>copies.py</code>.</figcaption>
+        </figure>
+        <p>With one copy there is nothing to choose, and the lead is 0.02 or less at every n, so the bias comes from the choice. With 30 seeds per copy the formula holds to within 0.13 starts. With fewer seeds it predicts too much, most of all at large k. At n = 3 and k = 30 it predicts 3.74, and the copies lead by 2.24.</p>
+        <p>The shortfall comes from the shape of the scores. A winner's lead comes from the upper tail of a mean's distribution. σ = 3.17 measures spread on both sides, and much of it comes from runs that fail, far below the mean. Above the mean the scores stop at 12, only 2.45 starts up, and no mean can lead by more (Fig.&nbsp;3). With <code>--normal</code>, <code>copies.py</code> swaps the scores for normal draws with the same mean and standard deviation, and every lead then matches the formula to within 0.02.</p>
+      </section>
+
+      <section data-nb-section="grid" id="grid">
+        <h2>Nine real settings share their tuning seeds</h2>
+        <p>A real search varies settings that matter. <code>search.py</code> searches ε over 0.05, 0.1 and 0.2, and the power p in the step size count(s, a)<sup>−p</sup> over 0.5, 0.7 and 0.9. A larger p shrinks a pair's step faster as its count grows. It trains each of the nine settings on seeds 0 to 599 and treats those 600 runs as the setting's whole distribution. The true means run from 7.67 to 10.61 starts (Table&nbsp;1).</p>
+        <table class="nb-table">
+          <caption>Table&nbsp;1 · Each setting's true mean by its ε and its step-size power p, in starts solved of 22, with the standard deviation of one run below it in brackets, over seeds 0 to 599. The course's learner is ε = 0.1, p = 0.7.</caption>
+          <thead>
+            <tr><th>Exploration</th><th>Power 0.5</th><th>Power 0.7</th><th>Power 0.9</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>0.05</td><td>8.76<br><span style="color: var(--ink-soft)">(3.90)</span></td><td>9.78<br><span style="color: var(--ink-soft)">(2.49)</span></td><td>10.18<br><span style="color: var(--ink-soft)">(1.61)</span></td></tr>
+            <tr><td>0.1</td><td>8.53<br><span style="color: var(--ink-soft)">(4.24)</span></td><td>9.42<br><span style="color: var(--ink-soft)">(3.37)</span></td><td>10.22<br><span style="color: var(--ink-soft)">(1.81)</span></td></tr>
+            <tr><td>0.2</td><td>7.67<br><span style="color: var(--ink-soft)">(4.96)</span></td><td>9.34<br><span style="color: var(--ink-soft)">(3.72)</span></td><td>10.61<br><span style="color: var(--ink-soft)">(1.61)</span></td></tr>
+          </tbody>
+        </table>
+        <p>Each search draws five tuning seeds, scores all nine settings on them, keeps the best mean, and scores the winner on 50 evaluation seeds it didn't use. By default the nine settings share the tuning seeds, as the designs in <code>runs.py</code> share theirs, so a seed with hard start cells lowers every setting's mean at once.</p>
+        <details>
+          <summary><code>search.py</code>, complete, and its output</summary>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">search.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.10"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.4.6"]
+# ///
+"""A grid search over Q-learning's eps and the power p in its step size
+count**-p, repeated SEARCHES times. Each search scores the nine settings on
+TUNE tuning seeds, keeps the setting with the best mean, and scores the winner
+on EVAL evaluation seeds that the search never used. The nine settings share
+their tuning seeds, as runs.py's designs share theirs; --separate gives each
+setting its own. table() trains each setting on seeds 0 to POOL - 1 once and
+keeps the scores in grid.npz.
+"""
+import sys
+from multiprocessing import Pool
+from pathlib import Path
+import numpy as np
+from keydoor import GAMMA, STARTS, make
+from runs import solved
+
+EPISODES, POOL = 60, 600
+GRID = [(eps, p) for eps in (0.05, 0.1, 0.2) for p in (0.5, 0.7, 0.9)]
+TUNE, EVAL, SEARCHES = 5, 50, 20_000
+
+
+def q_learning(env, seed, eps, p):
+    """runs.py's learner with eps and the step size's power as arguments.
+    eps = 0.1 and p = 0.7 give runs.py's runs exactly."""
+    Q = np.zeros((env.observation_space.n, env.action_space.n))
+    count = np.zeros_like(Q)
+    rng = np.random.default_rng((seed, 1))  # the agent's stream; reset seeds the env's
+    for k in range(EPISODES):
+        s, _ = env.reset(seed=seed if k == 0 else None)
+        while True:
+            best = np.flatnonzero(Q[s] == Q[s].max())
+            explore = rng.random() &lt; eps
+            a = rng.integers(env.action_space.n) if explore else rng.choice(best)
+            s_next, reward, terminated, truncated, _ = env.step(a)
+            target = reward + GAMMA * (not terminated) * Q[s_next].max()
+            count[s, a] += 1
+            Q[s, a] += count[s, a] ** -p * (target - Q[s, a])
+            if terminated or truncated:
+                break
+            s = s_next
+    return Q
+
+
+def score(job):
+    """One run: train a setting on a seed, score its greedy routes."""
+    (eps, p), seed = job
+    return solved(make(), q_learning(make(), seed, eps, p), STARTS)
+
+
+def table(path=Path("grid.npz")):
+    """scores[setting, seed] on seeds 0 to POOL - 1, trained on the first call only."""
+    if not path.exists():
+        with Pool() as pool:
+            runs = pool.map(score, [(s, seed) for s in GRID for seed in range(POOL)])
+        np.savez(path, scores=np.reshape(runs, (len(GRID), POOL)))
+    return np.load(path)["scores"].astype(float)
+
+
+if __name__ == "__main__":
+    separate = "--separate" in sys.argv
+    scores = table()
+    true = scores.mean(axis=1)  # each setting's POOL runs stand for all its seeds
+    print("  eps    p  true mean  sd of one run")
+    for (eps, p), mean, sd in zip(GRID, true, scores.std(axis=1)):
+        print(f"{eps:5.2f}{p:5.1f}{mean:11.2f}{sd:15.2f}")
+    rng = np.random.default_rng(0)
+    k = len(GRID)
+    tuned, fresh, picked = np.empty(SEARCHES), np.empty(SEARCHES), np.empty(SEARCHES, int)
+    means = np.empty((SEARCHES, k))
+    for i in range(SEARCHES):
+        seeds = rng.permutation(POOL)
+        if separate:
+            tune, rest = seeds[:k * TUNE].reshape(k, TUNE), seeds[k * TUNE:]
+        else:
+            tune, rest = np.tile(seeds[:TUNE], (k, 1)), seeds[TUNE:]
+        means[i] = np.take_along_axis(scores, tune, axis=1).mean(axis=1)
+        w = rng.choice(np.flatnonzero(means[i] == means[i].max()))  # ties at random
+        tuned[i], fresh[i], picked[i] = means[i, w], scores[w, rest[:EVAL]].mean(), w
+    corr = np.corrcoef(means.T)[~np.eye(k, dtype=bool)].mean()
+    print(f"{'separate' if separate else 'shared'} tuning seeds, {TUNE} per setting, "
+          f"{SEARCHES:,} searches")
+    print(f"mean correlation between two settings' tuning means {corr:.2f}")
+    print(f"winner's mean on its tuning seeds      {tuned.mean():.2f}")
+    print(f"winner's mean on {EVAL} evaluation seeds   {fresh.mean():.2f}")
+    print(f"winner's true mean                     {true[picked].mean():.2f}")
+    print(f"best setting's true mean               {true.max():.2f}, "
+          f"picked in {np.mean(picked == true.argmax()):.0%} of searches")</code></pre>
+          <figcaption class="nb-code-cap"><code>uv run search.py</code> needs <code>keydoor.py</code> and <code>runs.py</code> in the same folder. Its first run trains 5,400 runs, about three minutes on four cores.</figcaption>
+        </figure>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run search.py</span><span>text</span></div>
+          <pre><code data-language="text">  eps    p  true mean  sd of one run
+ 0.05  0.5       8.76           3.90
+ 0.05  0.7       9.78           2.49
+ 0.05  0.9      10.18           1.61
+ 0.10  0.5       8.53           4.24
+ 0.10  0.7       9.42           3.37
+ 0.10  0.9      10.22           1.81
+ 0.20  0.5       7.67           4.96
+ 0.20  0.7       9.34           3.72
+ 0.20  0.9      10.61           1.61
+shared tuning seeds, 5 per setting, 20,000 searches
+mean correlation between two settings' tuning means 0.31
+winner's mean on its tuning seeds      10.94
+winner's mean on 50 evaluation seeds   9.87
+winner's true mean                     9.88
+best setting's true mean               10.61, picked in 37% of searches</code></pre>
+        </figure>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run search.py --separate, after the table</span><span>text</span></div>
+          <pre><code data-language="text">separate tuning seeds, 5 per setting, 20,000 searches
+mean correlation between two settings' tuning means -0.00
+winner's mean on its tuning seeds      11.20
+winner's mean on 50 evaluation seeds   9.80
+winner's true mean                     9.80
+best setting's true mean               10.61, picked in 29% of searches</code></pre>
+        </figure>
+        </details>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 214" role="img" aria-label="Averages over 20,000 searches. With shared tuning seeds the winner scores 10.94 on its tuning seeds and 9.87 on its evaluation seeds. With separate tuning seeds it scores 11.20 and 9.80. A dashed line marks the best setting's true mean, 10.61." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto">
+  <defs>
+    <marker id="fig4-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" style="fill: var(--ink-soft)"></path>
+    </marker>
+  </defs>
+  <g style="font-family: var(--sans); font-size: 11px; fill: var(--ink)">
+    <line x1="228.7" y1="20" x2="228.7" y2="28" style="stroke: var(--ink-soft); stroke-width: 1; stroke-dasharray: 4 3"></line>
+    <line x1="228.7" y1="48" x2="228.7" y2="100" style="stroke: var(--ink-soft); stroke-width: 1; stroke-dasharray: 4 3"></line>
+    <line x1="228.7" y1="122" x2="228.7" y2="172" style="stroke: var(--ink-soft); stroke-width: 1; stroke-dasharray: 4 3"></line>
+    <text x="228.7" y="14" text-anchor="middle" style="fill: var(--ink-soft)">best setting's true mean, 10.61</text>
+    <text x="20" y="40" style="font-weight: 600">nine settings share five tuning seeds</text>
+    <line x1="280" y1="64" x2="108" y2="64" style="stroke: var(--ink-soft); stroke-width: 1.5" marker-end="url(#fig4-arrow)"></line>
+    <circle cx="102.9" cy="64" r="5.5" style="fill: var(--panel); stroke: var(--chart-3); stroke-width: 2"></circle>
+    <circle cx="284.8" cy="64" r="5.5" style="fill: var(--chart-1)"></circle>
+    <text x="102.9" y="86" text-anchor="middle">9.87</text>
+    <text x="284.8" y="86" text-anchor="middle">10.94</text>
+    <text x="20" y="114" style="font-weight: 600">each setting has five tuning seeds of its own</text>
+    <line x1="324" y1="138" x2="96" y2="138" style="stroke: var(--ink-soft); stroke-width: 1.5" marker-end="url(#fig4-arrow)"></line>
+    <circle cx="91" cy="138" r="5.5" style="fill: var(--panel); stroke: var(--chart-3); stroke-width: 2"></circle>
+    <circle cx="329" cy="138" r="5.5" style="fill: var(--chart-1)"></circle>
+    <text x="91" y="160" text-anchor="middle">9.80</text>
+    <text x="329" y="160" text-anchor="middle">11.20</text>
+    <line x1="40" y1="176" x2="380" y2="176" style="stroke: var(--ink-soft); stroke-width: 1"></line>
+    <g style="fill: var(--ink-soft)" text-anchor="middle">
+      <text x="40" y="190">9.5</text>
+      <text x="125" y="190">10</text>
+      <text x="210" y="190">10.5</text>
+      <text x="295" y="190">11</text>
+      <text x="380" y="190">11.5</text>
+    </g>
+    <circle cx="48" cy="205" r="4.5" style="fill: var(--chart-1)"></circle>
+    <text x="57" y="209">winner on its tuning seeds</text>
+    <circle cx="222" cy="205" r="4.5" style="fill: var(--panel); stroke: var(--chart-3); stroke-width: 2"></circle>
+    <text x="231" y="209">winner on evaluation seeds</text>
+  </g>
+</svg>
+          <figcaption>Fig.&nbsp;4 · The winner's mean score, averaged over 20,000 searches, on its five tuning seeds and on 50 evaluation seeds. From the output of <code>search.py</code>, with and without <code style="white-space: nowrap">--separate</code>.</figcaption>
+        </figure>
+        <p>On its tuning seeds the winner averages 10.94 starts, and on its evaluation seeds 9.87 (Fig.&nbsp;4). The evaluation mean matches the winner's true mean, 9.88, to within 0.01, as the derivation promised. It falls short of the best setting's 10.61, because the search picks that setting in only 37% of searches. The tuning mean is higher than any of the nine settings' true means.</p>
+        <p>The gap of 1.07 starts is smaller than the 1.63 that nine identical copies on five seeds each produced. Part of the difference comes from the settings themselves. The winner is often a setting with a high true mean, and the three settings with power 0.9 vary less from run to run, about 1.7 starts against 3.17 (Table&nbsp;1). The rest comes from the shared seeds, which give two settings' tuning means an average correlation of 0.31. With <code>--separate</code> each setting gets its own tuning seeds, the correlation falls to 0, and the gap grows to 1.40.</p>
+      </section>
+
+      <section data-nb-section="leaks" id="leaks">
+        <h2>A second look turns evaluation seeds into tuning seeds</h2>
+        <p>The evaluation mean stays unbiased only while the evaluation seeds play no part in the choice. Reporting the winner's tuning mean, or pooling the tuning seeds into the evaluation, brings the lucky seeds back into the report. Re-tuning after seeing evaluation results does it in two steps. If the winner's evaluation score disappoints and you score the runner-up on the same seeds and keep the better, the evaluation seeds have picked a setting.</p>
+        <p>Patterson and colleagues list re-running an experiment until an algorithm wins among the common errors in RL experiments, and they warn that the seed is not a hyperparameter to tune.<sup class="nb-cite"><a href="#s4" data-nb-locator="§7 &quot;Common errors&quot;, HARK'ing, p. 43; &quot;Key insights: comparing the performance of multiple algorithms&quot;, item 1, p. 33">4</a></sup> Any look at the evaluation seeds that changes the choice turns them into tuning seeds, and an unbiased report then needs fresh ones.</p>
+        <aside class="nb-note">
+          <span class="nb-note-label">Problems</span>
+          <p>1. A search compares four settings with equal true means, each on ten seeds of its own. One run's standard deviation is 3.17 and the means are close to normal. How far should the winner's tuning mean overshoot on average, and how many seeds per setting would bring the expected overshoot down to 0.5 starts?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>Harter's table gives e<sub>4</sub> = 1.03, so the overshoot is 3.17/√10 × 1.03 ≈ 1.03 starts. Setting 3.17 × 1.03/√n = 0.5 gives √n = 6.53 and n ≈ 42.6, so 43 seeds per setting.</p>
+          </details>
+          <p>2. After the search, you score the winner and the runner-up on 50 fresh seeds each, never shared, and report the higher of the two means. Suppose both settings have the same true mean, and one run's standard deviation is 3.17. How far does the report overshoot on average?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>The two means are independent, each with standard error 3.17/√50 = 0.45, and the report is the larger. This is the k = 2 case worked in the lesson on <a href="../reinforcement-learning/double-q-learning.html#double-dqn">Double Q-learning</a>, so the report overshoots by about 0.45 × 0.56 = 0.25 starts. The evaluation seeds have picked a setting.</p>
+          </details>
+        </aside>
+      </section>
+
+      <section class="nb-bookend" data-nb-section="takeaway" id="takeaway">
+        <p class="nb-bookend-name">The takeaway</p>
+        <div class="nb-bookend-rule"></div>
+        <p>Keeping the best of k settings by their mean on tuning seeds favors the setting whose seeds came out lucky. With equal true means and independent normal means, the winner overshoots by σ/√n·e<sub>k</sub>, where e<sub>k</sub> is the expected largest of k standard normals. On Key and Door the formula held at 30 seeds and ran high at 3, because scores stop at 12. A real nine-setting search on five shared seeds reported 10.94 starts for a winner that scored 9.87 on fresh seeds. Report the picked setting's score on evaluation seeds the search never touched.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Go deeper</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="https://jmlr.org/papers/v25/23-0183.html">Patterson, Neumann, White and White, Empirical Design in Reinforcement Learning</a>: Section 3.2 (pp. 21-23) on maximization bias in tuning, the two-stage procedure, and a bootstrapped version that repeats the search to estimate the best setting's score.</dd>
+          <dt>02</dt>
+          <dd><a href="https://doi.org/10.1287/mnsc.1050.0451">Smith and Winkler, The Optimizer's Curse</a>: Section 2 (pp. 312-315) with Figure 2 and Table 2, on the overshoot for k equal alternatives and how separation and correlation shrink it. Read Figure 3 beside the 2007 correction.</dd>
+          <dt>03</dt>
+          <dd><a href="https://www.jmlr.org/papers/v13/bergstra12a.html">Bergstra and Bengio, Random Search for Hyper-Parameter Optimization</a>: Figure 1 (pp. 283-284) on why random trials test more values of the setting that matters, and Section 2.1 (p. 285) on which test score to report when several trials nearly tie on validation.</dd>
+          <dt>04</dt>
+          <dd><a href="https://arxiv.org/abs/2108.13264">Agarwal et al., Deep Reinforcement Learning at the Edge of the Statistical Precipice</a>: Appendix A.4 (pp. 20-21) and Figure 5 (p. 6), on a maximum over eight settings that inflated a published Atari 100k comparison.</dd>
+        </dl>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1"><a data-nb-source data-nb-kind="primary" data-nb-note="Biometrika 48(1/2):151-165, 1961; also at https://www.jstor.org/stable/2333139. The publisher's page is gated; read from an OCR scan of the journal pages. The expected-maximum values used here were re-checked by numerical integration." href="https://doi.org/10.1093/biomet/48.1-2.151">Biometrika · H. Leon Harter, Expected Values of Normal Order Statistics, 1961</a></li>
+          <li id="s2"><a data-nb-source data-nb-kind="primary" data-nb-note="Management Science 52(3):311-322, March 2006. The publisher's page is gated; read from a scan of the journal pages." href="https://doi.org/10.1287/mnsc.1050.0451">Management Science · James E. Smith and Robert L. Winkler, The Optimizer's Curse: Skepticism and Postdecision Surprise in Decision Analysis, 2006</a></li>
+          <li id="s3"><a data-nb-source data-nb-kind="primary" data-nb-note="Journal of Machine Learning Research 13:281-305, 2012." href="https://www.jmlr.org/papers/v13/bergstra12a.html">JMLR · James Bergstra and Yoshua Bengio, Random Search for Hyper-Parameter Optimization, 2012</a></li>
+          <li id="s4"><a data-nb-source data-nb-kind="primary" data-nb-note="Journal of Machine Learning Research 25:1-63, 2024." href="https://jmlr.org/papers/v25/23-0183.html">JMLR · Andrew Patterson, Samuel Neumann, Martha White and Adam White, Empirical Design in Reinforcement Learning, 2024</a></li>
+          <li id="s5"><a data-nb-source data-nb-kind="primary" data-nb-note="Dated 9 February 2007; corrects the expected-disappointment column of Figure 3 in the 2006 paper. Hosted on Smith's faculty site." href="https://jimsmith.host.dartmouth.edu/wp-content/uploads/2022/04/pds_correction.pdf">Dartmouth · James E. Smith and Robert L. Winkler, Correction to The Optimizer's Curse, 2007</a></li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
