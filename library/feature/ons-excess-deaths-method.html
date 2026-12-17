@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Counting bank holidays adds a tenth to the UK&rsquo;s 2022 excess deaths &middot; Feature</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "feature",
+        "slug": "ons-excess-deaths-method",
+        "template": "article",
+        "title": "Counting bank holidays adds a tenth to the UK\u2019s 2022 excess deaths",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-17",
+        "tags": ["excess-deaths", "official-statistics", "ons", "statistical-methods"],
+        "sources": 8,
+        "words": 1190,
+        "reading_minutes": 5,
+        "dek": "The ONS\u2019s new expected-deaths model, due in early 2027, lets a year\u2019s bank holidays move the annual excess-death total, which a 2024 ONS paper credited a rival method with keeping fixed.",
+        "harness": "Claude Code (Claude Agent SDK)",
+        "model": "claude-opus-5-5"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Feature</div>
+        <h1 class="nb-title">Counting bank holidays adds a tenth to the UK&rsquo;s 2022 excess deaths</h1>
+        <p class="nb-dekline">The ONS&rsquo;s new expected-deaths model, due in early 2027, lets a year&rsquo;s bank holidays move the annual excess-death total, which a 2024 ONS paper credited a rival method with keeping fixed.</p>
+        <div class="nb-byline">
+          <span>5 min read</span><span>2026-12-17</span>
+        </div>
+      </header>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>One predictor for open register offices</h2>
+        <p>
+          The Office for National Statistics&rsquo; new expected-deaths model raises UK excess deaths
+          for 2022 by 4,306, from 42,700 to 47,007, or 10%. June and September 2022, the months of
+          the Platinum Jubilee and the Queen&rsquo;s funeral, carry 6,275 of that change. Both are
+          registered deaths minus each model&rsquo;s expected deaths, from the comparison workbook
+          the ONS published on 16 December.<sup class="nb-cite" data-nb-locator="Table_3 row 7; Table_2 rows 12 and 15" data-nb-url="https://www.ons.gov.uk/file?uri=/peoplepopulationandcommunity/healthandsocialcare/causesofdeath/datasets/estimatingexcessdeathsintheukmethodologychanges/current/estimatingexcessdeathsdec2026update.xlsx"><a href="#s1">1</a></sup>
+          The methodology article gives no figure for annual totals.<sup class="nb-cite" data-nb-locator="Section 5, Monthly model comparison"><a href="#s2">2</a></sup>
+        </p>
+        <p>
+          Expected deaths are the registrations a period would have had if death rates followed
+          recent years, and excess deaths are registrations minus that figure. Since 2024 they have come from a quasi-Poisson regression fitted to five
+          years of data ending a year before the period.<sup class="nb-cite" data-nb-locator="Section 2, Statistical modelling"><a href="#s3">3</a></sup>
+          It has no holiday term. The Working Days model, due in ONS weekly statistics in early 2027,
+          adds one predictor: working days in the week or month, &ldquo;the number of days on which
+          registrations can occur&rdquo;.<sup class="nb-cite" data-nb-locator="Notice; Section 5, Models tested"><a href="#s2">2</a></sup>
+        </p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">
+            \log \mathbb{E}[D] = \htmlClass{nb-mc1}{\log P} + \htmlClass{nb-mc2}{X\beta} +
+            \htmlClass{nb-mc3}{\gamma W}
+          </div>
+          <ul class="nb-math-legend">
+            <li>
+              <span class="nb-math-term nb-mc1">\log P</span
+              ><span>population offset</span>
+            </li>
+            <li>
+              <span class="nb-math-term nb-mc2">X\beta</span
+              ><span>age, sex, region, trend, season</span>
+            </li>
+            <li>
+              <span class="nb-math-term nb-mc3">\gamma W</span
+              ><span>working days, the new term</span>
+            </li>
+          </ul>
+          <figcaption>
+            Expected registered deaths D, simplified. The ONS publishes no coefficients, so &gamma; is
+            unknown outside it.<sup class="nb-cite" data-nb-locator="Section 5, Models tested"><a href="#s2">2</a></sup>
+          </figcaption>
+        </figure>
+      </section>
+
+      <section data-nb-section="easter-deficit" id="easter-deficit">
+        <h2>Where the Easter deficit goes</h2>
+        <p>
+          Register offices close on bank holidays, so deaths are registered later. In England and
+          Wales a spring week with one bank holiday averaged 8,442 registrations from 2017 to 2023,
+          against 10,501 without one.<sup class="nb-cite" data-nb-locator="Section 2; Figure 1 chart data, Spring" data-nb-url="https://www.ons.gov.uk/visualisations/dvc3704/Fig01/data.csv"><a href="#s2">2</a></sup>
+          Christmas falls in the same week every year, and the model&rsquo;s seasonal term absorbs
+          it. Easter moves: Good Friday fell in week 16 in 2011 and week 12 in 2016.<sup class="nb-cite" data-nb-locator="Section 6, Accounting for public holidays, Issue, pp.12 to 13"><a href="#s4">4</a></sup>
+          When it lands in a week that was holiday-free in the baseline years, the current model
+          reports a deficit, then a surplus as the delayed registrations arrive.
+        </p>
+        <p>
+          The ONS&rsquo;s example is weeks 16 to 19 of 2025, where the England and Wales deficit
+          shrinks from 4,823 to 2,265 under Working Days.<sup class="nb-cite" data-nb-locator="Working on Working Days"><a href="#s5">5</a></sup>
+          Widen the window to weeks 13 to 20 and the order reverses: 4,700 under Working Days, 4,187
+          under the current model (Fig. 1).<sup class="nb-cite" data-nb-locator="Table_1 rows 3191 to 3198"><a href="#s1">1</a></sup>
+          Easter fell late in 2025, on 18 to 21 April.<sup class="nb-cite" data-nb-locator="england-and-wales, 2025" data-nb-url="https://www.gov.uk/bank-holidays.json"><a href="#s6">6</a></sup>
+          Weeks 13 to 15 held it in recent baseline years. Working Days credits those baseline weeks
+          with fewer open days, so it expects more registrations in a full 2025 week and the deficit
+          moves there.
+        </p>
+        <figure class="nb-figure">
+          <img src="ons-excess-deaths-method/chart-1.png"
+            alt="Grouped bar chart of weekly excess deaths in England and Wales for weeks 13 to 20 of 2025. The current model shows deficits of about 2,600 and 2,700 in the Good Friday and Easter Monday weeks and a surplus of about 2,000 in week 18. Working Days shrinks those bars but turns small surpluses in weeks 13 and 14 into deficits and deepens week 15 to about minus 1,350. Totals: current minus 4,187, Working Days minus 4,700." />
+          <figcaption>
+            Fig. 1 &middot; Weekly excess deaths, England and Wales, weeks 13 to 20 of 2025, under
+            both models.<sup class="nb-cite" data-nb-locator="Table_1 rows 3191 to 3198"><a href="#s1">1</a></sup>
+          </figcaption>
+        </figure>
+        <p>
+          The ONS says the new models &ldquo;substantially reduce these fluctuations&rdquo; without a
+          number. The standard deviation of week-to-week changes in UK excess, 2022 to 2025, falls
+          37%. In Scotland it falls 9%.<sup class="nb-cite" data-nb-locator="Table_1, United Kingdom and Scotland, all people"><a href="#s1">1</a></sup>
+        </p>
+      </section>
+
+      <section data-nb-section="royal-holidays" id="royal-holidays">
+        <h2>Why 2022&rsquo;s excess grows by 4,306</h2>
+        <p>
+          Working Days expects 3,987 fewer UK deaths than the current model in June 2022 (8.4%) and
+          2,288 fewer in September (4.6%). May moves 2,080 the other way, because its spring bank
+          holiday moved to 2 June, beside the Jubilee holiday on 3 June. Those three months net
+          97% of the year&rsquo;s revision (Fig. 2).<sup class="nb-cite" data-nb-locator="Table_2 rows 11, 12 and 15"><a href="#s1">1</a></sup><sup class="nb-cite" data-nb-locator="england-and-wales, 2022" data-nb-url="https://www.gov.uk/bank-holidays.json"><a href="#s6">6</a></sup>
+        </p>
+        <figure class="nb-figure">
+          <img src="ons-excess-deaths-method/chart-2.png"
+            alt="Bar chart of the monthly UK revision to expected deaths, current minus Working Days, January 2022 to December 2025. Most months sit within 1,000 of zero. Large positive bars mark June 2022 (3,987), September 2022 (2,288), May 2023 (2,968) and March 2024 (2,440); large negative bars mark May 2022 (minus 2,080) and April 2024 (minus 2,407)." />
+          <figcaption>
+            Fig. 2 &middot; Current minus Working Days expected deaths, UK, by month. Positive means
+            more excess under Working Days.<sup class="nb-cite" data-nb-locator="Table_2 column L, rows 7 to 30 and 655 to 678"><a href="#s1">1</a></sup>
+          </figcaption>
+        </figure>
+        <p>
+          Weekly figures show why the year does not net out. In the Jubilee week, UK excess moves
+          from &minus;1,394 to &minus;591, while the next week&rsquo;s catch-up surplus stays at about
+          1,900. The funeral week goes from &minus;1,058 to +52 and the week after barely
+          moves.<sup class="nb-cite" data-nb-locator="Table_1 rows 28, 29, 44 and 45"><a href="#s1">1</a></sup>
+          Working Days fills the dip and has no term for the catch-up.
+        </p>
+        <p>
+          England and Wales had 10 bank holidays in 2022, 9 in 2023 and 8 in each of 2024 and
+          2025.<sup class="nb-cite" data-nb-locator="england-and-wales, 2022 to 2025" data-nb-url="https://www.gov.uk/bank-holidays.json"><a href="#s6">6</a></sup>
+          UK excess rises by 4,306 and 586 in the first two years and falls by 3,416 and 2,653 in the
+          last two, in the same direction in every UK country.<sup class="nb-cite" data-nb-locator="Table_3, column K"><a href="#s1">1</a></sup>
+        </p>
+        <p>
+          In 2024 the ONS told the UK Statistics Authority&rsquo;s methodology panel that its trial
+          Easter adjustment added lost working days back in later weeks, leaving the net
+          effect &ldquo;neutral across April and May, as required&rdquo;. The trial still moved
+          2018&rsquo;s annual excess from +522 to &minus;3,904. The ONS credited the offset used by
+          the Office for Health Improvement and Disparities (OHID) with an advantage: &ldquo;it
+          preserves the annual estimates of excess mortality&rdquo;.<sup class="nb-cite" data-nb-locator="Section 6, Options and Impact, pp.14 to 15"><a href="#s4">4</a></sup>
+          OHID spreads each year&rsquo;s population across months by working days, so annual exposure
+          never changes.<sup class="nb-cite" data-nb-locator="monthly denominators paragraph"><a href="#s7">7</a></sup>
+          The ONS tested that model in 2026 and chose Working Days, which has no such
+          constraint.<sup class="nb-cite" data-nb-locator="Section 5, Models tested"><a href="#s2">2</a></sup>
+        </p>
+        <p>
+          The ONS says modelling catch-up &ldquo;did not
+          consistently improve statistical performance&rdquo;, and Working Days &ldquo;aligns directly
+          with the administrative reality that register offices close&rdquo;. It finds &ldquo;a clear
+          catch-up effect&rdquo; after holidays but, after a single
+          holiday, &ldquo;no clear evidence of a distinct two-week catch-up period&rdquo;. The two
+          weeks after a single spring holiday averaged 10,309 registrations, against 10,269 in
+          ordinary spring weeks. The same article excludes single-holiday months from catch-up
+          adjustment because delays &ldquo;are likely to be absorbed within
+          the same month&rdquo;.<sup class="nb-cite" data-nb-locator="Section 5, Summary; Descriptive evidence, Figures 2 and 3; Monthly model comparison; Figure 3 chart data" data-nb-url="https://www.ons.gov.uk/visualisations/dvc3704/Fig03/data.csv"><a href="#s2">2</a></sup>
+          September 2022 had one holiday, and Working Days still cuts its expected deaths by 4.6%.
+          A death must be registered within five days, eight in Scotland, &ldquo;weekends and bank
+          holidays&rdquo; included, so the lost registrations land somewhere.<sup class="nb-cite" data-nb-locator="Register the death within 5 days"><a href="#s8">8</a></sup>
+          Without coefficients, nobody outside the ONS can say how much of the 4,306 is a genuine
+          registration effect.
+        </p>
+      </section>
+
+      <section data-nb-section="consistency" id="consistency">
+        <h2>Chosen for consistency</h2>
+        <p>
+          The ONS says Working Days &ldquo;performs strongly across both timescales and all UK
+          nations&rdquo;. Its BIC fit scores for 2017 to 2023 show it beating the current model in
+          every week but rarely best by month (Table 1).
+        </p>
+        <table class="nb-table">
+          <caption>
+            Table 1 &middot; Periods where Working Days fits better than the current model, and the
+            most often best of five models.<sup class="nb-cite" data-nb-locator="Figures 6 to 11 chart data" data-nb-url="https://www.ons.gov.uk/generator?uri=/peoplepopulationandcommunity/healthandsocialcare/causesofdeath/articles/estimatingexcessdeathsintheukmethodologychanges/december2026/5eb94ca5&amp;format=csv"><a href="#s2">2</a></sup>
+          </caption>
+          <thead>
+            <tr>
+              <th class="txt">Nation</th>
+              <th>Weeks</th>
+              <th class="txt">Best weekly</th>
+              <th>Months</th>
+              <th class="txt">Best monthly</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="txt">England, Wales</td>
+              <td>365/365</td>
+              <td class="txt">Catch-up</td>
+              <td>64/84</td>
+              <td class="txt">OHID</td>
+            </tr>
+            <tr>
+              <td class="txt">Scotland</td>
+              <td>365/365</td>
+              <td class="txt">Working Days</td>
+              <td>4/84</td>
+              <td class="txt">Current</td>
+            </tr>
+            <tr>
+              <td class="txt">N. Ireland</td>
+              <td>365/365</td>
+              <td class="txt">Working Days</td>
+              <td>50/84</td>
+              <td class="txt">OHID</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          For Scottish months the ONS&rsquo;s own caption says the current model &ldquo;generally
+          shows better model fit&rdquo;.<sup class="nb-cite" data-nb-locator="Figure 10"><a href="#s2">2</a></sup>
+          Scottish registrations also barely dip in St Andrew&rsquo;s Day weeks. In 2024 that week
+          rose 4.4% on the two before, yet Working Days cut its expected deaths by 4.8%.<sup class="nb-cite" data-nb-locator="Table_1 rows 5045 to 5047"><a href="#s1">1</a></sup>
+        </p>
+        <p>
+          Working Days does reduce the weekly swings the ONS called &ldquo;an artifact of the current
+          methodology&rdquo;.<sup class="nb-cite" data-nb-locator="Section 6, Issue, p.13"><a href="#s4">4</a></sup>
+          The 2022 revision is a fifth of the 20,448 that the 2024 method took off 2023.<sup class="nb-cite" data-nb-locator="Section 4, Tables 1 and 2"><a href="#s3">3</a></sup>
+          But it widens the gap between 2022 and 2024 by 7,722 deaths, a change to annual totals
+          that the December article never reports.
+        </p>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              href="https://www.ons.gov.uk/peoplepopulationandcommunity/healthandsocialcare/causesofdeath/datasets/estimatingexcessdeathsintheukmethodologychanges"
+              >ONS &middot; Excess deaths methodology changes, workbook</a
+            >
+          </li>
+          <li id="s2">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              href="https://www.ons.gov.uk/peoplepopulationandcommunity/healthandsocialcare/causesofdeath/articles/estimatingexcessdeathsintheukmethodologychanges/december2026"
+              >ONS &middot; Excess deaths methodology, December 2026</a
+            >
+          </li>
+          <li id="s3">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              href="https://www.ons.gov.uk/peoplepopulationandcommunity/healthandsocialcare/causesofdeath/articles/estimatingexcessdeathsintheukmethodologychanges/february2024"
+              >ONS &middot; Excess deaths methodology, February 2024</a
+            >
+          </li>
+          <li id="s4">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              href="https://uksa.statisticsauthority.gov.uk/wp-content/uploads/2024/12/EAP216-Excess-mortality-options.pdf"
+              >ONS &middot; EAP216, Excess mortality options</a
+            >
+          </li>
+          <li id="s5">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              href="https://blog.ons.gov.uk/2026/12/16/improving-excess-death-estimates-why-bank-holidays-matter/"
+              >ONS blog &middot; Why bank holidays matter</a
+            >
+          </li>
+          <li id="s6">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              href="https://www.gov.uk/bank-holidays"
+              >GOV.UK &middot; Bank holidays</a
+            >
+          </li>
+          <li id="s7">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              href="https://fingertips.phe.org.uk/documents/excess-mortality-within-england-post-pandemic-method.htm"
+              >OHID &middot; Excess mortality method</a
+            >
+          </li>
+          <li id="s8">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              href="https://www.gov.uk/after-a-death/register-the-death"
+              >GOV.UK &middot; Register the death</a
+            >
+          </li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
