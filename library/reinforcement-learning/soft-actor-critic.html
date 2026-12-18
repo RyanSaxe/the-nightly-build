@@ -1,0 +1,756 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Why soft actor-critic never computes the Boltzmann policy's normalizer · Reinforcement Learning</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "reinforcement-learning",
+        "slug": "soft-actor-critic",
+        "template": "lesson",
+        "title": "Why soft actor-critic never computes the Boltzmann policy's normalizer",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-18",
+        "tags": ["soft-actor-critic", "maximum-entropy-rl", "kl-divergence", "reparameterization", "continuous-actions", "pendulum"],
+        "sources": 5,
+        "words": 5121,
+        "reading_minutes": 22,
+        "dek": "SAC trains its actor on a KL divergence in which log Z is only an added constant, and a grid over Pendulum-v1's single torque shows the trained actor, at its median state, trailing the closest squashed Gaussian until its critics hold still.",
+        "harness": "Claude Code",
+        "model": "claude-opus-5-5"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Reinforcement Learning</div>
+        <h1 class="nb-title">Why soft actor-critic never computes the Boltzmann policy's normalizer</h1>
+        <p class="nb-dekline">SAC trains its actor on a KL divergence in which log Z is only an added constant, and a grid over Pendulum-v1's single torque shows the trained actor, at its median state, trailing the closest squashed Gaussian until its critics hold still.</p>
+        <div class="nb-byline">
+          <span>22 min read</span><span>2026-12-18</span>
+        </div>
+      </header>
+
+      <section class="nb-bookend" data-nb-section="why" id="why">
+        <p class="nb-bookend-name">Why this matters</p>
+        <div class="nb-bookend-rule"></div>
+        <p>The soft-optimal policy picks each action with probability exp(Q/α)/Z, where the normalizer Z sums exp(Q/α) over every action. For a torque, Z is an integral over every value, and in general an agent can neither compute it nor draw actions from the policy it normalizes. Soft actor-critic (SAC) trains a Gaussian policy, squashed into the torque's range, to minimize D<sub>KL</sub>(π ‖ exp(Q/α)/Z). In that divergence log Z adds the same amount for every policy, so the actor's loss leaves it out. The reparameterization, which writes each torque as a function of standard normal noise, carries the critics' slope in the torque into the actor's weights. Pendulum-v1 has a single torque, so you can tabulate the policy a trained agent's critics imply and measure how far its actor sits from it.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Background</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="../reinforcement-learning/maximum-entropy-rl.html">Paying for entropy turns the Bellman max into a log-sum-exp</a>: the Boltzmann policy exp(Q/α)/Z, the worth identity with its KL divergence, and a fixed policy's soft values.</dd>
+          <dt>02</dt>
+          <dd><a href="../reinforcement-learning/gaussian-policies.html">Pendulum-v1's torque clip drops out of a Gaussian policy's gradient</a>: Pendulum-v1's torque, the Gaussian policy over it, and the clip the squash replaces.</dd>
+          <dt>03</dt>
+          <dd><a href="../reinforcement-learning/dqn-replay-and-target-networks.html">Each step on a Q-network moves the target it aims at</a>: the replay buffer and target network that SAC's critics reuse.</dd>
+          <dt>04</dt>
+          <dd><a href="../reinforcement-learning/double-q-learning.html">A second table removes Q-learning's upward bias only if it learns from other samples</a>: why a target built on the largest of noisy estimates runs high.</dd>
+          <dt>05</dt>
+          <dd><a href="../reinforcement-learning/one-step-actor-critic.html">A critic that overrates every cell by 50 misleads its actor only beside the door</a>: the actor and the critic, and how a critic's errors reach the actor.</dd>
+          <dt>06</dt>
+          <dd><a href="../reinforcement-learning/baselines-for-reinforce.html">Any baseline fixed before the action leaves REINFORCE's estimate unbiased</a>: the identity Problem 2 uses on log Z.</dd>
+        </dl>
+      </section>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>One state where the critic wants full torque</h2>
+        <p>Pendulum-v1's torque runs from −2 to 2, as in <a href="../reinforcement-learning/gaussian-policies.html">the Gaussian-policy lesson</a>. At one of its states we write the <a href="../reinforcement-learning/one-step-actor-critic.html">critic</a> by hand, Q(a) = −(a − 2)²/2, which prefers the full counter-clockwise torque. At temperature α = 0.5, the <a href="../reinforcement-learning/maximum-entropy-rl.html#one-cell">Boltzmann policy</a> gives each torque a density proportional to exp(Q(a)/α), and its normalizer becomes an integral.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\pi^*(a) = \frac{e^{Q(a)/\alpha}}{Z}, \qquad Z = \int_{-2}^{2} e^{Q(a)/\alpha} \, da</div>
+          <figcaption>The Boltzmann policy at one state.</figcaption>
+        </figure>
+        <p>Here exp(Q/α) = exp(−(a − 2)²), so π* has the shape of the half of a normal density, with mean 2 and standard deviation 0.71, that lies below 2 (Fig. 1). The trapezoid rule puts log Z at −0.1208. SAC would need Z(s) at every state of every minibatch, and with six action dimensions a grid of 100 points per dimension costs 10<sup>12</sup> critic evaluations per state. Haarnoja and colleagues call Z "intractable in general".<sup class="nb-cite"><a href="#s1" data-nb-locator="§4.1, sentence after Eq. 4, p. 4">1</a></sup> Acting would also need draws from π*.</p>
+        <p>SAC instead restricts the policy to a family it can sample and score. Here the family is the squashed Gaussian. Each member draws u from a normal distribution with mean μ and standard deviation σ and applies the torque a = 2 tanh u, which lies strictly between −2 and 2. To pick the member, we reuse the <a href="../reinforcement-learning/maximum-entropy-rl.html#one-cell">worth identity behind the Boltzmann policy</a>, with an integral in place of the sum.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} \mathbb{E}_{a \sim \pi}\bigl[\, Q(a) - \alpha \log \pi(a) \,\bigr] &amp;= \alpha \log Z \\ &amp;\quad - \alpha \, D_{\mathrm{KL}}(\pi \,\|\, \pi^*) \end{aligned}</div>
+          <figcaption>A policy's worth at one state: its expected Q plus α times its entropy.</figcaption>
+        </figure>
+        <p>Only the KL term depends on π, so the member with the highest worth has the smallest D<sub>KL</sub>(π ‖ π*), the divergence that averages log(π/π*) over the policy's own draws. A grid search over μ and σ, with that divergence computed by quadrature, finds μ = 1.06 and σ = 0.49, at 0.066 nats. The divergence can't reach zero, because a squashed density always falls to zero at the bound, where π* is highest (Fig. 1).</p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 236" role="img" aria-label="Density over torques from −2 to 2. The Boltzmann policy for the hand-written critic rises from almost zero at torque −1 to its highest value, about 1.1, at the bound 2, like the lower half of a normal curve. The closest squashed Gaussian, μ 1.06 and σ 0.49 at a KL of 0.066, follows it up to torque 1.5, peaks at about 1.5 near torque 1.8, and falls to zero at the bound." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto">
+<line x1="46" y1="196" x2="384" y2="196" style="stroke: var(--ink-soft); stroke-width: 1"/>
+<line x1="46.0" y1="196" x2="46.0" y2="200" style="stroke: var(--ink-soft); stroke-width: 1"/>
+<text x="46.0" y="212.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11px; font-weight: 400; fill: var(--ink-soft)">−2</text>
+<line x1="130.5" y1="196" x2="130.5" y2="200" style="stroke: var(--ink-soft); stroke-width: 1"/>
+<text x="130.5" y="212.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11px; font-weight: 400; fill: var(--ink-soft)">−1</text>
+<line x1="215.0" y1="196" x2="215.0" y2="200" style="stroke: var(--ink-soft); stroke-width: 1"/>
+<text x="215.0" y="212.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11px; font-weight: 400; fill: var(--ink-soft)">0</text>
+<line x1="299.5" y1="196" x2="299.5" y2="200" style="stroke: var(--ink-soft); stroke-width: 1"/>
+<text x="299.5" y="212.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11px; font-weight: 400; fill: var(--ink-soft)">1</text>
+<line x1="384.0" y1="196" x2="384.0" y2="200" style="stroke: var(--ink-soft); stroke-width: 1"/>
+<text x="384.0" y="212.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11px; font-weight: 400; fill: var(--ink-soft)">2</text>
+<text x="215.0" y="228.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11px; font-weight: 400; fill: var(--ink-soft)">torque a</text>
+<line x1="46" y1="196.0" x2="384" y2="196.0" style="stroke: var(--line); stroke-width: 0.75"/>
+<text x="40.0" y="200.0" text-anchor="end" style="font-family: var(--sans); font-size: 11px; font-weight: 400; fill: var(--ink-soft)">0</text>
+<line x1="46" y1="147.2" x2="384" y2="147.2" style="stroke: var(--line); stroke-width: 0.75"/>
+<text x="40.0" y="151.2" text-anchor="end" style="font-family: var(--sans); font-size: 11px; font-weight: 400; fill: var(--ink-soft)">0.5</text>
+<line x1="46" y1="98.5" x2="384" y2="98.5" style="stroke: var(--line); stroke-width: 0.75"/>
+<text x="40.0" y="102.5" text-anchor="end" style="font-family: var(--sans); font-size: 11px; font-weight: 400; fill: var(--ink-soft)">1</text>
+<line x1="46" y1="49.8" x2="384" y2="49.8" style="stroke: var(--line); stroke-width: 0.75"/>
+<text x="40.0" y="53.8" text-anchor="end" style="font-family: var(--sans); font-size: 11px; font-weight: 400; fill: var(--ink-soft)">1.5</text>
+<text x="14" y="118.0" text-anchor="middle" transform="rotate(-90 14 118.0)" style="font-family: var(--sans); font-size: 11px; fill: var(--ink-soft)">density</text>
+<path d="M46.1,196.0 L47.8,196.0 L49.5,196.0 L51.2,196.0 L52.8,196.0 L54.5,196.0 L56.2,196.0 L57.9,196.0 L59.6,196.0 L61.3,196.0 L63.0,196.0 L64.7,196.0 L66.4,196.0 L68.0,196.0 L69.7,196.0 L71.4,196.0 L73.1,196.0 L74.8,196.0 L76.5,196.0 L78.2,196.0 L79.9,196.0 L81.6,196.0 L83.2,196.0 L84.9,196.0 L86.6,196.0 L88.3,196.0 L90.0,196.0 L91.7,196.0 L93.4,196.0 L95.1,196.0 L96.8,196.0 L98.4,196.0 L100.1,196.0 L101.8,196.0 L103.5,196.0 L105.2,196.0 L106.9,196.0 L108.6,196.0 L110.3,196.0 L112.0,196.0 L113.7,196.0 L115.3,196.0 L117.0,196.0 L118.7,196.0 L120.4,196.0 L122.1,196.0 L123.8,196.0 L125.5,196.0 L127.2,196.0 L128.9,196.0 L130.5,196.0 L132.2,196.0 L133.9,196.0 L135.6,196.0 L137.3,196.0 L139.0,196.0 L140.7,196.0 L142.4,196.0 L144.1,196.0 L145.7,196.0 L147.4,196.0 L149.1,196.0 L150.8,195.9 L152.5,195.9 L154.2,195.9 L155.9,195.9 L157.6,195.9 L159.3,195.9 L160.9,195.9 L162.6,195.9 L164.3,195.9 L166.0,195.9 L167.7,195.8 L169.4,195.8 L171.1,195.8 L172.8,195.8 L174.5,195.8 L176.1,195.7 L177.8,195.7 L179.5,195.7 L181.2,195.7 L182.9,195.6 L184.6,195.6 L186.3,195.5 L188.0,195.5 L189.7,195.4 L191.4,195.4 L193.0,195.3 L194.7,195.3 L196.4,195.2 L198.1,195.1 L199.8,195.1 L201.5,195.0 L203.2,194.9 L204.9,194.8 L206.6,194.7 L208.2,194.5 L209.9,194.4 L211.6,194.3 L213.3,194.1 L215.0,194.0 L216.7,193.8 L218.4,193.6 L220.1,193.4 L221.8,193.2 L223.4,193.0 L225.1,192.8 L226.8,192.5 L228.5,192.3 L230.2,192.0 L231.9,191.7 L233.6,191.4 L235.3,191.0 L237.0,190.7 L238.6,190.3 L240.3,189.9 L242.0,189.5 L243.7,189.0 L245.4,188.5 L247.1,188.0 L248.8,187.5 L250.5,186.9 L252.2,186.4 L253.9,185.7 L255.5,185.1 L257.2,184.4 L258.9,183.7 L260.6,183.0 L262.3,182.2 L264.0,181.4 L265.7,180.5 L267.4,179.6 L269.1,178.7 L270.7,177.8 L272.4,176.8 L274.1,175.7 L275.8,174.6 L277.5,173.5 L279.2,172.4 L280.9,171.2 L282.6,170.0 L284.3,168.7 L285.9,167.4 L287.6,166.0 L289.3,164.6 L291.0,163.2 L292.7,161.8 L294.4,160.3 L296.1,158.7 L297.8,157.2 L299.5,155.6 L301.1,153.9 L302.8,152.3 L304.5,150.6 L306.2,148.9 L307.9,147.1 L309.6,145.3 L311.3,143.5 L313.0,141.7 L314.7,139.9 L316.3,138.0 L318.0,136.2 L319.7,134.3 L321.4,132.4 L323.1,130.5 L324.8,128.7 L326.5,126.8 L328.2,124.9 L329.9,123.0 L331.6,121.2 L333.2,119.3 L334.9,117.5 L336.6,115.7 L338.3,113.9 L340.0,112.1 L341.7,110.4 L343.4,108.7 L345.1,107.0 L346.8,105.4 L348.4,103.8 L350.1,102.3 L351.8,100.8 L353.5,99.4 L355.2,98.0 L356.9,96.7 L358.6,95.5 L360.3,94.3 L362.0,93.2 L363.6,92.2 L365.3,91.2 L367.0,90.3 L368.7,89.5 L370.4,88.8 L372.1,88.1 L373.8,87.6 L375.5,87.1 L377.2,86.7 L378.8,86.4 L380.5,86.2 L382.2,86.0 L383.9,86.0 L383.9,86.0 L383.9,196 L46.1,196 Z" style="fill: var(--chart-1); fill-opacity: 0.22; stroke: none"/><path d="M46.1,196.0 L47.8,196.0 L49.5,196.0 L51.2,196.0 L52.8,196.0 L54.5,196.0 L56.2,196.0 L57.9,196.0 L59.6,196.0 L61.3,196.0 L63.0,196.0 L64.7,196.0 L66.4,196.0 L68.0,196.0 L69.7,196.0 L71.4,196.0 L73.1,196.0 L74.8,196.0 L76.5,196.0 L78.2,196.0 L79.9,196.0 L81.6,196.0 L83.2,196.0 L84.9,196.0 L86.6,196.0 L88.3,196.0 L90.0,196.0 L91.7,196.0 L93.4,196.0 L95.1,196.0 L96.8,196.0 L98.4,196.0 L100.1,196.0 L101.8,196.0 L103.5,196.0 L105.2,196.0 L106.9,196.0 L108.6,196.0 L110.3,196.0 L112.0,196.0 L113.7,196.0 L115.3,196.0 L117.0,196.0 L118.7,196.0 L120.4,196.0 L122.1,196.0 L123.8,196.0 L125.5,196.0 L127.2,196.0 L128.9,196.0 L130.5,196.0 L132.2,196.0 L133.9,196.0 L135.6,196.0 L137.3,196.0 L139.0,196.0 L140.7,196.0 L142.4,196.0 L144.1,196.0 L145.7,196.0 L147.4,196.0 L149.1,196.0 L150.8,195.9 L152.5,195.9 L154.2,195.9 L155.9,195.9 L157.6,195.9 L159.3,195.9 L160.9,195.9 L162.6,195.9 L164.3,195.9 L166.0,195.9 L167.7,195.8 L169.4,195.8 L171.1,195.8 L172.8,195.8 L174.5,195.8 L176.1,195.7 L177.8,195.7 L179.5,195.7 L181.2,195.7 L182.9,195.6 L184.6,195.6 L186.3,195.5 L188.0,195.5 L189.7,195.4 L191.4,195.4 L193.0,195.3 L194.7,195.3 L196.4,195.2 L198.1,195.1 L199.8,195.1 L201.5,195.0 L203.2,194.9 L204.9,194.8 L206.6,194.7 L208.2,194.5 L209.9,194.4 L211.6,194.3 L213.3,194.1 L215.0,194.0 L216.7,193.8 L218.4,193.6 L220.1,193.4 L221.8,193.2 L223.4,193.0 L225.1,192.8 L226.8,192.5 L228.5,192.3 L230.2,192.0 L231.9,191.7 L233.6,191.4 L235.3,191.0 L237.0,190.7 L238.6,190.3 L240.3,189.9 L242.0,189.5 L243.7,189.0 L245.4,188.5 L247.1,188.0 L248.8,187.5 L250.5,186.9 L252.2,186.4 L253.9,185.7 L255.5,185.1 L257.2,184.4 L258.9,183.7 L260.6,183.0 L262.3,182.2 L264.0,181.4 L265.7,180.5 L267.4,179.6 L269.1,178.7 L270.7,177.8 L272.4,176.8 L274.1,175.7 L275.8,174.6 L277.5,173.5 L279.2,172.4 L280.9,171.2 L282.6,170.0 L284.3,168.7 L285.9,167.4 L287.6,166.0 L289.3,164.6 L291.0,163.2 L292.7,161.8 L294.4,160.3 L296.1,158.7 L297.8,157.2 L299.5,155.6 L301.1,153.9 L302.8,152.3 L304.5,150.6 L306.2,148.9 L307.9,147.1 L309.6,145.3 L311.3,143.5 L313.0,141.7 L314.7,139.9 L316.3,138.0 L318.0,136.2 L319.7,134.3 L321.4,132.4 L323.1,130.5 L324.8,128.7 L326.5,126.8 L328.2,124.9 L329.9,123.0 L331.6,121.2 L333.2,119.3 L334.9,117.5 L336.6,115.7 L338.3,113.9 L340.0,112.1 L341.7,110.4 L343.4,108.7 L345.1,107.0 L346.8,105.4 L348.4,103.8 L350.1,102.3 L351.8,100.8 L353.5,99.4 L355.2,98.0 L356.9,96.7 L358.6,95.5 L360.3,94.3 L362.0,93.2 L363.6,92.2 L365.3,91.2 L367.0,90.3 L368.7,89.5 L370.4,88.8 L372.1,88.1 L373.8,87.6 L375.5,87.1 L377.2,86.7 L378.8,86.4 L380.5,86.2 L382.2,86.0 L383.9,86.0 L383.9,86.0" style="fill: none; stroke: var(--chart-1); stroke-width: 1.5"/>
+<path d="M46.1,196.0 L47.8,196.0 L49.5,196.0 L51.2,196.0 L52.8,196.0 L54.5,196.0 L56.2,196.0 L57.9,196.0 L59.6,196.0 L61.3,196.0 L63.0,196.0 L64.7,196.0 L66.4,196.0 L68.0,196.0 L69.7,196.0 L71.4,196.0 L73.1,196.0 L74.8,196.0 L76.5,196.0 L78.2,196.0 L79.9,196.0 L81.6,196.0 L83.2,196.0 L84.9,196.0 L86.6,196.0 L88.3,196.0 L90.0,196.0 L91.7,196.0 L93.4,196.0 L95.1,196.0 L96.8,196.0 L98.4,196.0 L100.1,196.0 L101.8,195.9 L103.5,195.9 L105.2,195.9 L106.9,195.9 L108.6,195.9 L110.3,195.9 L112.0,195.9 L113.7,195.9 L115.3,195.9 L117.0,195.9 L118.7,195.9 L120.4,195.8 L122.1,195.8 L123.8,195.8 L125.5,195.8 L127.2,195.8 L128.9,195.8 L130.5,195.7 L132.2,195.7 L133.9,195.7 L135.6,195.7 L137.3,195.7 L139.0,195.6 L140.7,195.6 L142.4,195.6 L144.1,195.5 L145.7,195.5 L147.4,195.5 L149.1,195.4 L150.8,195.4 L152.5,195.4 L154.2,195.3 L155.9,195.3 L157.6,195.3 L159.3,195.2 L160.9,195.2 L162.6,195.1 L164.3,195.1 L166.0,195.0 L167.7,195.0 L169.4,194.9 L171.1,194.8 L172.8,194.8 L174.5,194.7 L176.1,194.6 L177.8,194.6 L179.5,194.5 L181.2,194.4 L182.9,194.3 L184.6,194.3 L186.3,194.2 L188.0,194.1 L189.7,194.0 L191.4,193.9 L193.0,193.8 L194.7,193.7 L196.4,193.6 L198.1,193.5 L199.8,193.3 L201.5,193.2 L203.2,193.1 L204.9,193.0 L206.6,192.8 L208.2,192.7 L209.9,192.5 L211.6,192.4 L213.3,192.2 L215.0,192.0 L216.7,191.9 L218.4,191.7 L220.1,191.5 L221.8,191.3 L223.4,191.1 L225.1,190.9 L226.8,190.7 L228.5,190.4 L230.2,190.2 L231.9,189.9 L233.6,189.7 L235.3,189.4 L237.0,189.1 L238.6,188.8 L240.3,188.5 L242.0,188.2 L243.7,187.9 L245.4,187.6 L247.1,187.2 L248.8,186.9 L250.5,186.5 L252.2,186.1 L253.9,185.7 L255.5,185.2 L257.2,184.8 L258.9,184.3 L260.6,183.9 L262.3,183.4 L264.0,182.8 L265.7,182.3 L267.4,181.7 L269.1,181.1 L270.7,180.5 L272.4,179.9 L274.1,179.2 L275.8,178.5 L277.5,177.8 L279.2,177.1 L280.9,176.3 L282.6,175.5 L284.3,174.6 L285.9,173.7 L287.6,172.8 L289.3,171.9 L291.0,170.9 L292.7,169.8 L294.4,168.7 L296.1,167.6 L297.8,166.4 L299.5,165.1 L301.1,163.8 L302.8,162.5 L304.5,161.1 L306.2,159.6 L307.9,158.0 L309.6,156.4 L311.3,154.7 L313.0,153.0 L314.7,151.1 L316.3,149.2 L318.0,147.2 L319.7,145.1 L321.4,142.9 L323.1,140.6 L324.8,138.2 L326.5,135.7 L328.2,133.0 L329.9,130.3 L331.6,127.4 L333.2,124.4 L334.9,121.3 L336.6,118.0 L338.3,114.6 L340.0,111.1 L341.7,107.4 L343.4,103.6 L345.1,99.7 L346.8,95.6 L348.4,91.4 L350.1,87.1 L351.8,82.7 L353.5,78.3 L355.2,73.9 L356.9,69.5 L358.6,65.2 L360.3,61.1 L362.0,57.4 L363.6,54.2 L365.3,51.7 L367.0,50.2 L368.7,50.2 L370.4,52.0 L372.1,56.5 L373.8,64.5 L375.5,77.0 L377.2,95.3 L378.8,120.4 L380.5,151.9 L382.2,183.6 L383.9,196.0 L383.9,196.0" style="fill: none; stroke: var(--chart-2); stroke-width: 2;"/>
+<rect x="60" y="46" width="14" height="9" style="fill: var(--chart-1); fill-opacity: 0.35; stroke: var(--chart-1)"/>
+<text x="80.0" y="55.0" text-anchor="start" style="font-family: var(--sans); font-size: 11px; font-weight: 600; fill: var(--chart-1)">Boltzmann policy exp(Q/α)/Z</text>
+<line x1="60" y1="72" x2="74" y2="72" style="stroke: var(--chart-2); stroke-width: 2"/>
+<text x="80.0" y="76.0" text-anchor="start" style="font-family: var(--sans); font-size: 11px; font-weight: 600; fill: var(--chart-2)">closest squashed Gaussian</text>
+<text x="80.0" y="91.0" text-anchor="start" style="font-family: var(--sans); font-size: 11px; font-weight: 400; fill: var(--chart-2)">μ = 1.06, σ = 0.49, KL 0.066</text>
+<text x="384.0" y="24.0" text-anchor="end" style="font-family: var(--sans); font-size: 11px; font-weight: 400; fill: var(--ink-soft)">Q(a) = −(a − 2)²/2, α = 0.5</text>
+</svg>
+          <figcaption>Fig. 1 · The hand-written critic's Boltzmann policy and the closest squashed Gaussian. From the output of <code>squashed_gaussian.py</code>.</figcaption>
+        </figure>
+      </section>
+
+      <section data-nb-section="actor-loss" id="actor-loss">
+        <h2>Fitting the squashed Gaussian without Z</h2>
+        <p>The grid search needed log Z, and a training loss has to do without it. Haarnoja and colleagues write SAC's policy step as a projection onto the family Π at each state.<sup class="nb-cite"><a href="#s2" data-nb-locator="§4.1, Eq. 4, p. 5">2</a></sup></p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} &amp;\pi_{\text{new}}(\cdot \mid s) \\ &amp;\quad = \arg\min_{\pi' \in \Pi} \, D_{\mathrm{KL}}\Bigl( \pi'(\cdot \mid s) \,\Big\|\, \frac{\exp\bigl(Q(s, \cdot)/\alpha\bigr)}{Z(s)} \Bigr) \end{aligned}</div>
+          <figcaption>SAC's policy step, with Q the current policy's soft action values.<sup class="nb-cite"><a href="#s2" data-nb-locator="§4.1, Eq. 4, p. 5">2</a></sup></figcaption>
+        </figure>
+        <p>Substitute log π*(a | s) = Q(s, a)/α − log Z(s) into the divergence and multiply by α.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} &amp;\alpha \, D_{\mathrm{KL}}\bigl( \pi_\phi(\cdot \mid s) \,\|\, \pi^*(\cdot \mid s) \bigr) \\ &amp;\quad = \htmlClass{nb-mc1}{\mathbb{E}_{a \sim \pi_\phi}\bigl[\, \alpha \log \pi_\phi(a \mid s) - Q(s, a) \,\bigr]} \\ &amp;\qquad + \htmlClass{nb-mc2}{\alpha \log Z(s)} \end{aligned}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">\mathbb{E}_{a \sim \pi_\phi}[\cdots]</span><span>the actor's loss at s, which needs the actor's draws, their log-densities and Q, but not Z</span></li>
+            <li><span class="nb-math-term nb-mc2">\alpha \log Z(s)</span><span>a number for each state, the same for every φ</span></li>
+          </ul>
+          <figcaption>The divergence, split into a sampled loss and log Z.</figcaption>
+        </figure>
+        <p>The actor's weights φ change π<sub>φ</sub> and nothing else. Z(s) depends only on the state, so it has no gradient with respect to φ and the loss leaves it out.<sup class="nb-cite"><a href="#s1" data-nb-locator="§4.1, p. 4; §4.2, after Eq. 12, p. 5">1</a></sup> Averaged over replayed states, the first term is SAC's actor loss.<sup class="nb-cite"><a href="#s2" data-nb-locator="§4.2, Eq. 7, p. 6">2</a></sup></p>
+        <p>The expectation is still under π<sub>φ</sub>, so the weights decide where the torques fall as well as how they are scored. SAC writes each draw as a function of noise the weights don't touch, a = f<sub>φ</sub>(ε; s) = 2 tanh(μ<sub>φ</sub>(s) + σ<sub>φ</sub>(s)ε), with ε standard normal. This is the reparameterization. The expectation is now over ε, so the gradient can move inside it.<sup class="nb-cite"><a href="#s2" data-nb-locator="§4.2, Eq. 9, p. 6">2</a></sup> By the chain rule, one draw contributes the following.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} &amp;\nabla_\phi \bigl[ \alpha \log \pi_\phi(a \mid s) - Q(s, a) \bigr] \\ &amp;\quad = \alpha \, \nabla_\phi \log \pi_\phi(a \mid s) \\ &amp;\qquad + \bigl( \alpha \, \nabla_a \log \pi_\phi(a \mid s) - \htmlClass{nb-mc1}{\nabla_a Q(s, a)} \bigr) \\ &amp;\qquad\quad \times \htmlClass{nb-mc2}{\nabla_\phi f_\phi(\varepsilon; s)} \end{aligned}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">\nabla_a Q(s, a)</span><span>the critic's slope in the torque, the only place Q enters</span></li>
+            <li><span class="nb-math-term nb-mc2">\nabla_\phi f_\phi(\varepsilon; s)</span><span>how the drawn torque moves with the weights</span></li>
+          </ul>
+          <figcaption>The gradient of one draw's loss, with a = f<sub>φ</sub>(ε; s). The first term holds a fixed.</figcaption>
+        </figure>
+        <p>Z left the loss before the reparameterization entered, so the score-function estimator of <a href="../reinforcement-learning/reinforce-and-the-policy-gradient.html">REINFORCE</a> would also do without it (Problem 2). Haarnoja and colleagues chose the reparameterization over that estimator for its lower variance.<sup class="nb-cite"><a href="#s1" data-nb-locator="§4.2, p. 5">1</a></sup></p>
+        <p>The loss also needs the torque's log-density. The normal density belongs to u, and tanh squeezes a wide range of u into torques near ±2, so the density of a is the density of u divided by da/du.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} \log \pi_\phi(a \mid s) &amp;= \log \mathcal{N}\bigl(u; \, \mu_\phi(s), \, \sigma_\phi(s)^2\bigr) \\ &amp;\quad - \log \bigl( 2 \, (1 - \tanh^2 u) \bigr) \end{aligned}</div>
+          <figcaption>The log-density of the torque a = 2 tanh u. Haarnoja and colleagues give it for a = tanh u, and the factor 2 is Pendulum-v1's bound.<sup class="nb-cite"><a href="#s1" data-nb-locator="Appendix C, Eqs. 20–21, p. 12">1</a></sup></figcaption>
+        </figure>
+        <p>Since |a| &lt; 2, the clip that <a href="../reinforcement-learning/gaussian-policies.html">the Gaussian-policy lesson</a> analyzed never changes a torque. Fig. 2 lays out the computation of one draw's loss.</p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 272" role="img" aria-label="The actor's loss as a computation. The state s enters the actor network, which outputs μ(s) and log σ(s). Noise ε from a standard normal combines with them into u = μ + σε, and the torque is a = 2 tanh u. The torque goes into the two critics, whose minimum gives Q(s, a), and u goes into log π(a | s), the normal log-density minus log 2(1 − tanh² u). The loss is α log π minus Q. A colored path runs back from the loss through Q, along ∂Q/∂a to the torque, then to u and the actor's weights. A bar on the edge from the torque into the critics marks where --detach stops the gradient. No box holds Z." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto">
+<defs>
+<marker id="sac-fwd" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" style="fill: var(--ink-soft)"/></marker>
+<marker id="sac-grad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" style="fill: var(--chart-2)"/></marker>
+</defs>
+<rect x="2" y="22" width="52" height="32" rx="4" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 1"/>
+<text x="28" y="43" text-anchor="middle" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink)">state s</text>
+<rect x="72" y="14" width="110" height="48" rx="4" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 1"/>
+<text x="127" y="34" text-anchor="middle" style="font-family: var(--sans); font-size: 12.5px; font-weight: 600; fill: var(--ink)">actor network</text>
+<text x="127" y="51" text-anchor="middle" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink)">μ(s), log σ(s)</text>
+<rect x="72" y="88" width="110" height="32" rx="4" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 1"/>
+<text x="127" y="109" text-anchor="middle" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink)">ε ∼ N(0, 1)</text>
+<rect x="200" y="52" width="86" height="32" rx="4" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 1"/>
+<text x="243" y="73" text-anchor="middle" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink)">u = μ + σε</text>
+<rect x="304" y="52" width="94" height="32" rx="4" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 1"/>
+<text x="351" y="73" text-anchor="middle" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink)">a = 2 tanh u</text>
+<rect x="286" y="146" width="112" height="48" rx="4" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 1"/>
+<text x="342" y="166" text-anchor="middle" style="font-family: var(--sans); font-size: 12.5px; font-weight: 600; fill: var(--ink)">two critics, min</text>
+<text x="342" y="184" text-anchor="middle" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink)">Q(s, a)</text>
+<rect x="34" y="146" width="236" height="48" rx="4" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 1"/>
+<text x="152" y="166" text-anchor="middle" style="font-family: var(--sans); font-size: 12.5px; font-weight: 600; fill: var(--ink)">log π(a | s)</text>
+<text x="152" y="184" text-anchor="middle" style="font-family: var(--sans); font-size: 12px; font-weight: 400; fill: var(--ink)">log N(u; μ, σ²) − log 2(1 − tanh² u)</text>
+<rect x="164" y="226" width="162" height="36" rx="4" style="fill: var(--wash); stroke: var(--ink); stroke-width: 1.25"/>
+<text x="245" y="249" text-anchor="middle" style="font-family: var(--sans); font-size: 12.5px; font-weight: 600; fill: var(--ink)">loss: α log π − Q</text>
+<line x1="54" y1="38" x2="70" y2="38" style="stroke: var(--ink-soft); stroke-width: 1.25" marker-end="url(#sac-fwd)"/>
+<line x1="182" y1="48" x2="198" y2="62" style="stroke: var(--ink-soft); stroke-width: 1.25" marker-end="url(#sac-fwd)"/>
+<line x1="182" y1="100" x2="198" y2="78" style="stroke: var(--ink-soft); stroke-width: 1.25" marker-end="url(#sac-fwd)"/>
+<line x1="286" y1="68" x2="302" y2="68" style="stroke: var(--ink-soft); stroke-width: 1.25" marker-end="url(#sac-fwd)"/>
+<line x1="336" y1="84" x2="336" y2="144" style="stroke: var(--ink-soft); stroke-width: 1.25" marker-end="url(#sac-fwd)"/>
+<line x1="228" y1="84" x2="196" y2="144" style="stroke: var(--ink-soft); stroke-width: 1.25" marker-end="url(#sac-fwd)"/>
+<line x1="184" y1="194" x2="216" y2="224" style="stroke: var(--ink-soft); stroke-width: 1.25" marker-end="url(#sac-fwd)"/>
+<line x1="320" y1="194" x2="290" y2="224" style="stroke: var(--ink-soft); stroke-width: 1.25" marker-end="url(#sac-fwd)"/>
+<polyline points="306,228 338,198" style="fill: none; stroke: var(--chart-2); stroke-width: 2; stroke-dasharray: 5 3" marker-end="url(#sac-grad)"/>
+<polyline points="354,144 354,90" style="fill: none; stroke: var(--chart-2); stroke-width: 2; stroke-dasharray: 5 3" marker-end="url(#sac-grad)"/>
+<polyline points="304,78 288,78" style="fill: none; stroke: var(--chart-2); stroke-width: 2; stroke-dasharray: 5 3" marker-end="url(#sac-grad)"/>
+<polyline points="210,52 186,28" style="fill: none; stroke: var(--chart-2); stroke-width: 2; stroke-dasharray: 5 3" marker-end="url(#sac-grad)"/>
+<text x="360" y="121" text-anchor="start" style="font-family: var(--sans); font-size: 12.5px; font-weight: 600; fill: var(--chart-2)">∂Q/∂a</text>
+<line x1="325" y1="110" x2="347" y2="110" style="stroke: var(--chart-4); stroke-width: 2.5"/>
+<text x="321" y="106" text-anchor="end" style="font-family: var(--sans); font-size: 12px; font-weight: 400; fill: var(--chart-4)">--detach</text>
+<text x="321" y="121" text-anchor="end" style="font-family: var(--sans); font-size: 12px; font-weight: 400; fill: var(--chart-4)">cuts here</text>
+<text x="228" y="30" text-anchor="start" style="font-family: var(--sans); font-size: 12px; font-weight: 400; fill: var(--chart-2)">gradient to the weights</text>
+</svg>
+          <figcaption>Fig. 2 · One draw's loss. The colored path is the gradient that reaches the actor's weights through the critics, and the <code>--detach</code> flag of <code>sac.py</code> cuts the marked edge. No step uses Z.</figcaption>
+        </figure>
+        <p><code>squashed_gaussian.py</code> implements the squash, the KL by quadrature and the grid search. It then trains μ and σ by Adam on the sampled loss, 256 draws per step, from μ = 0 and σ = 1, and Z never enters the training loop. <code>--no-correction</code> leaves the change of variables out of log π during training.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">squashed_gaussian.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.11"
+# dependencies = ["torch==2.15.0", "numpy"]
+#
+# [tool.uv.sources]
+# torch = { index = "pytorch-cpu" }
+#
+# [[tool.uv.index]]
+# name = "pytorch-cpu"
+# url = "https://download.pytorch.org/whl/cpu"
+# explicit = true
+# ///
+"""A Gaussian over u squashed to a torque a = 2 tanh(u), the KL divergence from it
+to a Boltzmann policy exp(Q(a)/alpha)/Z, and a check of SAC's actor loss at one
+state with a hand-written critic, Q(a) = -(a - 2)^2 / 2.
+
+Run on its own, this file finds the squashed Gaussian closest to the Boltzmann
+policy by a grid search on the exact KL, then trains one by Adam on the sampled
+loss E[alpha log pi(a) - Q(a)], which has no Z in it.
+--no-correction leaves the change of variables out of log pi during training.
+"""
+import argparse
+import math
+import torch
+import torch.nn.functional as F
+
+TORQUE = 2.0  # Pendulum-v1's bound
+NODES = torch.linspace(-8, 8, 401)  # quadrature nodes for eps
+WEIGHTS = torch.softmax(-0.5 * NODES**2, 0)  # standard normal weights, sum 1
+
+
+def squashed(mu, log_sigma, eps, correct=True):
+    """Torque a = 2 tanh(u) with u = mu + sigma * eps, and log pi(a). The density
+    of a is the density of u divided by da/du = 2 (1 - tanh(u)^2)."""
+    log_sigma = log_sigma.clamp(-5, 2)
+    u = mu + log_sigma.exp() * eps
+    log_pi = -0.5 * eps**2 - log_sigma - 0.5 * math.log(2 * math.pi)
+    if correct:  # log(1 - tanh(u)^2), written so it stays finite for large |u|
+        log_pi = log_pi - math.log(TORQUE) - 2 * (math.log(2) - u - F.softplus(-2 * u))
+    return TORQUE * torch.tanh(u), log_pi
+
+
+def log_partition(q, alpha, n=200_001):
+    """log Z, Z the integral of exp(q(a)/alpha) over [-2, 2], by the trapezoid rule."""
+    a = torch.linspace(-TORQUE, TORQUE, n)
+    w = q(a).double() / alpha
+    return (w.max() + torch.log(torch.trapezoid(torch.exp(w - w.max()), a.double()))).item()
+
+
+def kl(mu, log_sigma, q, alpha, log_z):
+    """KL(pi || exp(q/alpha)/Z) = E_pi[log pi(a) - q(a)/alpha] + log Z, by quadrature."""
+    a, log_pi = squashed(mu[..., None], log_sigma[..., None], NODES)
+    return ((log_pi - q(a) / alpha) * WEIGHTS).sum(-1) + log_z
+
+
+def closest(q, alpha, log_z):
+    """The (mu, sigma) of smallest KL: a grid search, refined twice around its best."""
+    centre, spans = (0.0, -1.5), ((5.0, 3.5, 0.1), (0.1, 0.1, 0.01), (0.01, 0.01, 0.001))
+    for mu_span, ls_span, step in spans:
+        mus, log_sigmas = torch.meshgrid(
+            torch.arange(-mu_span, mu_span + step / 2, step) + centre[0],
+            torch.arange(-ls_span, ls_span + step / 2, step) + centre[1], indexing="ij")
+        k = kl(mus, log_sigmas, q, alpha, log_z).flatten()
+        i = k.argmin()
+        centre = mus.flatten()[i].item(), log_sigmas.flatten()[i].item()
+    return centre[0], math.exp(centre[1]), k[i].item()
+
+
+ALPHA = 0.5
+
+
+def Q(a):
+    return -0.5 * (a - TORQUE) ** 2
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--no-correction", action="store_true")
+    correct = not parser.parse_args().no_correction
+    torch.manual_seed(0)
+    log_z = log_partition(Q, ALPHA)
+    mu, sigma, k = closest(Q, ALPHA, log_z)
+    print(f"alpha = {ALPHA}, log Z = {log_z:.4f}")
+    print(f"grid search on the exact KL: mu {mu:.3f}, sigma {sigma:.3f}, KL {k:.3f}")
+    mu, log_sigma = torch.zeros((), requires_grad=True), torch.zeros((), requires_grad=True)
+    opt = torch.optim.Adam([mu, log_sigma], lr=0.01)
+    print(f"{'Adam steps':&gt;10} {'mu':&gt;6} {'sigma':&gt;6} {'exact KL':&gt;9}"
+          f" {'sampled loss':&gt;13} {'loss - alpha KL':&gt;16}")
+    for step in range(3001):
+        if step % 1000 == 0:  # the loss here always uses the corrected log pi
+            with torch.no_grad():
+                a, log_pi = squashed(mu, log_sigma, torch.randn(1_000_000))
+                loss = (ALPHA * log_pi - Q(a)).mean()
+                k = kl(mu, log_sigma, Q, ALPHA, log_z).item()
+            print(f"{step:10d} {mu:6.3f} {log_sigma.clamp(-5, 2).exp():6.3f}"
+                  f" {k:9.3f} {loss:13.3f} {loss - ALPHA * k:16.3f}")
+        a, log_pi = squashed(mu, log_sigma, torch.randn(256), correct)
+        loss = (ALPHA * log_pi - Q(a)).mean()
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+    a, _ = squashed(mu.detach(), log_sigma.detach(), torch.randn(1_000_000))
+    grid = torch.linspace(1.9, TORQUE, 10_001)
+    boltzmann = torch.trapezoid(torch.exp(Q(grid) / ALPHA - log_z), grid)
+    print(f"share of torques above 1.9: trained policy {(a &gt; 1.9).float().mean():.1%},"
+          f" Boltzmann policy {boltzmann:.1%}")</code></pre>
+        </figure>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run squashed_gaussian.py</span><span>text</span></div>
+          <pre><code data-language="text">alpha = 0.5, log Z = -0.1208
+grid search on the exact KL: mu 1.058, sigma 0.494, KL 0.066
+Adam steps     mu  sigma  exact KL  sampled loss  loss - alpha KL
+         0  0.000  1.000     4.093         2.110            0.063
+      1000  1.064  0.492     0.066         0.093            0.060
+      2000  1.054  0.499     0.067         0.093            0.060
+      3000  1.063  0.496     0.066         0.094            0.060
+share of torques above 1.9: trained policy 6.0%, Boltzmann policy 11.2%</code></pre>
+        </figure>
+        <p>Adam lands on the grid's answer, μ = 1.063 and σ = 0.496 after 3,000 steps, at the same KL of 0.066. The last column is the check on Z: the loss minus α times the KL stays between 0.060 and 0.063 while the KL falls from 4.093, and −α log Z is 0.060.</p>
+        <p>Without the correction, log π is the density of u. Widening u then lowers α log π without limit, and Q can't push back, because tanh keeps every torque inside ±2. μ and σ keep growing, and after 3,000 steps 96.5% of torques lie above 1.9, against 11.2% under π*, at a KL of 12.9 nats.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run squashed_gaussian.py --no-correction</span><span>text</span></div>
+          <pre><code data-language="text">alpha = 0.5, log Z = -0.1208
+grid search on the exact KL: mu 1.058, sigma 0.494, KL 0.066
+Adam steps     mu  sigma  exact KL  sampled loss  loss - alpha KL
+         0  0.000  1.000     4.093         2.110            0.063
+      1000  3.563  1.630     3.282         1.700            0.060
+      2000  6.079  2.835     7.784         3.950            0.058
+      3000  8.823  3.882    12.892         6.513            0.067
+share of torques above 1.9: trained policy 96.5%, Boltzmann policy 11.2%</code></pre>
+        </figure>
+      </section>
+
+      <section data-nb-section="critics" id="critics">
+        <h2>Soft policy evaluation from replayed transitions</h2>
+        <p>The loss needs Q(s, a) for the current policy at every replayed state. SAC's critics learn it as <a href="../reinforcement-learning/dqn-replay-and-target-networks.html">DQN</a> learned action values, by regression on replayed transitions toward targets from target networks. The target backs up a fixed policy's <a href="../reinforcement-learning/maximum-entropy-rl.html#soft-bellman">soft value</a>, with one draw a′ from the actor in place of the average over actions.<sup class="nb-cite"><a href="#s2" data-nb-locator="§4.1, Eq. 3, p. 5; §4.2, Eqs. 5–6, p. 6">2</a></sup></p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{gathered} y = r + \gamma \Bigl( \htmlClass{nb-mc1}{\min_{i = 1, 2} Q_{\bar\theta_i}(s', a')} - \htmlClass{nb-mc2}{\alpha \log \pi_\phi(a' \mid s')} \Bigr) \\ a' \sim \pi_\phi(\cdot \mid s') \end{gathered}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">\min_i Q_{\bar\theta_i}(s', a')</span><span>the smaller of the two target critics' values</span></li>
+            <li><span class="nb-math-term nb-mc2">\alpha \log \pi_\phi(a' \mid s')</span><span>one draw's entropy payment, subtracted</span></li>
+          </ul>
+          <figcaption>The critics' target, toward which each critic Q<sub>θi</sub> is trained by squared error.<sup class="nb-cite"><a href="#s2" data-nb-locator="§4.2, Eqs. 5–6, p. 6; §6, p. 8">2</a></sup></figcaption>
+        </figure>
+        <p>Averaged over a′, the bracket is the worth of π at s′ under the target critics, which the worth identity puts at α log Z(s′) − α D<sub>KL</sub>(π(·|s′) ‖ π*(·|s′)). On average, then, the target falls short of soft value iteration's log-sum-exp backup from the same target critics by γα times the actor's KL to their Boltzmann policy. The critics evaluate the current policy and the actor projects onto their Boltzmann policy, so SAC is soft policy iteration with one gradient step of each per environment step. Haarnoja and colleagues prove, in a lemma, that the projection improves the policy when the set of actions is finite and the minimizer exact.<sup class="nb-cite"><a href="#s1" data-nb-locator="§4.1, Lemma 2 and Theorem 1, p. 4">1</a></sup> A gradient step on a torque meets neither condition, so on Pendulum-v1 the lemma guarantees nothing.</p>
+        <p>The actor seeks torques where the critics are high, so their errors push the targets up, as Q-learning's max did in <a href="../reinforcement-learning/double-q-learning.html">the double Q-learning lesson</a>. Taking the smaller of two critics, as Fujimoto, van Hoof and Meger proposed, pushes back.<sup class="nb-cite"><a href="#s3" data-nb-locator="§4.2, Eq. 10, p. 4">3</a></sup> The target critics are a moving average of the critics, moved τ = 0.005 of the way after each update, where DQN copied its weights every C updates.<sup class="nb-cite"><a href="#s2" data-nb-locator="Algorithm 1, p. 8; Table 1, p. 17">2</a></sup> Pendulum-v1 only truncates, at 200 steps, so every target bootstraps, as <a href="../reinforcement-learning/termination-and-truncation.html">the time-limit lesson</a> requires.<sup class="nb-cite"><a href="#s4" data-nb-locator="&quot;Episode Truncation&quot;">4</a></sup> We hold α at 0.2. The later SAC paper tunes α during training toward a target entropy.<sup class="nb-cite"><a href="#s2" data-nb-locator="§5, pp. 6–7; §6, Eq. 18, p. 8">2</a></sup></p>
+        <p><code>sac.py</code> stores every transition and takes uniform random torques for its first 1,000 steps. After that, each environment step updates the critics, then the actor, then the target critics. Every 1,000 steps it plays ten episodes with the noiseless torque 2 tanh μ(s). <code>--detach</code> stops the actor's gradient at the drawn torque, so the actor's loss can still change its entropy but learns nothing from Q. A run takes about a minute on the four-core machine these runs were timed on.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">sac.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.11"
+# dependencies = ["torch==2.15.0", "gymnasium==1.4.0", "numpy"]
+#
+# [tool.uv.sources]
+# torch = { index = "pytorch-cpu" }
+#
+# [[tool.uv.index]]
+# name = "pytorch-cpu"
+# url = "https://download.pytorch.org/whl/cpu"
+# explicit = true
+# ///
+"""Soft actor-critic on Pendulum-v1 with a fixed temperature, after Haarnoja et
+al., Algorithm 1: two critics trained by soft policy evaluation, target critics
+that are moving averages of them, and a squashed Gaussian actor trained on the
+sampled loss E[alpha log pi(a | s) - min_i Q_i(s, a)].
+
+uv run sac.py trains one agent and prints its evaluations.
+--detach stops the actor's gradient at the sampled torque, before it enters Q.
+"""
+import argparse
+import copy
+import gymnasium as gym
+import numpy as np
+import torch
+from squashed_gaussian import TORQUE, squashed
+
+ALPHA, GAMMA, TAU = 0.2, 0.99, 0.005  # temperature, discount, target step
+LR, BATCH = 1e-3, 256
+STEPS, START = 10_000, 1_000  # env steps; uniform random torques before START
+EVAL_EVERY, EVAL_EPISODES = 1_000, 10
+
+
+def mlp(n_in, n_out, width=128):
+    return torch.nn.Sequential(
+        torch.nn.Linear(n_in, width), torch.nn.ReLU(),
+        torch.nn.Linear(width, width), torch.nn.ReLU(),
+        torch.nn.Linear(width, n_out))
+
+
+class Critic(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.net = mlp(4, 1)
+
+    def forward(self, s, a):  # s: (n, 3) observations, a: (n,) torques
+        return self.net(torch.cat([s, a[:, None]], dim=1)).squeeze(1)
+
+
+def policy(actor, s, eps):
+    """Draw a torque for each state, a = 2 tanh(mu(s) + sigma(s) eps), with log pi."""
+    mu, log_sigma = actor(s).unbind(1)
+    return squashed(mu, log_sigma, eps)
+
+
+def update(actor, critics, targets, opt_actor, opt_critic, batch, detach=False):
+    s, a, r, s_next = batch
+    with torch.no_grad():  # soft policy evaluation, with a' drawn from pi
+        a_next, logp_next = policy(actor, s_next, torch.randn(len(r)))
+        q_next = torch.min(*(q(s_next, a_next) for q in targets))
+        y = r + GAMMA * (q_next - ALPHA * logp_next)  # Pendulum never terminates
+    critic_loss = sum(((q(s, a) - y) ** 2).mean() for q in critics)
+    opt_critic.zero_grad()
+    critic_loss.backward()
+    opt_critic.step()
+
+    a_new, logp = policy(actor, s, torch.randn(len(r)))  # reparameterized draw
+    if detach:
+        a_new = a_new.detach()
+    actor_loss = (ALPHA * logp - torch.min(*(q(s, a_new) for q in critics))).mean()
+    opt_actor.zero_grad()
+    actor_loss.backward()
+    opt_actor.step()
+
+    with torch.no_grad():  # each target critic moves TAU of the way to its critic
+        for q, q_target in zip(critics, targets):
+            for p, p_target in zip(q.parameters(), q_target.parameters()):
+                p_target.lerp_(p, TAU)
+
+
+def evaluate(actor, env):
+    """Mean return of the torque 2 tanh(mu(s)), the actor without its noise."""
+    total = 0.0
+    for _ in range(EVAL_EPISODES):
+        s, _ = env.reset()
+        done = False
+        while not done:
+            with torch.no_grad():
+                a = policy(actor, torch.as_tensor(s)[None], torch.zeros(1))[0]
+            s, r, terminated, truncated, _ = env.step(a.numpy())
+            total, done = total + r, terminated or truncated
+    return total / EVAL_EPISODES
+
+
+def train(seed, detach=False):
+    """One run. Returns the actor, the critics, the replay buffer as rows of
+    (s, a, r, s'), and (step, mean return) for each evaluation."""
+    torch.manual_seed(seed)
+    rng = np.random.default_rng(seed)
+    env, eval_env = gym.make("Pendulum-v1"), gym.make("Pendulum-v1")
+    eval_env.reset(seed=10_000 + seed)  # later resets continue this stream
+    actor, critics = mlp(3, 2), [Critic(), Critic()]
+    targets = copy.deepcopy(critics)
+    opt_actor = torch.optim.Adam(actor.parameters(), lr=LR)
+    opt_critic = torch.optim.Adam([p for q in critics for p in q.parameters()], lr=LR)
+    buffer, log = torch.zeros(STEPS, 8), []
+    s, _ = env.reset(seed=seed)
+    for t in range(STEPS):
+        if t &lt; START:
+            a = rng.uniform(-TORQUE, TORQUE, 1).astype(np.float32)
+        else:
+            with torch.no_grad():
+                a = policy(actor, torch.as_tensor(s)[None], torch.randn(1))[0].numpy()
+        s_next, r, terminated, truncated, _ = env.step(a)
+        buffer[t] = torch.as_tensor(np.r_[s, a, r, s_next])
+        s = env.reset()[0] if terminated or truncated else s_next
+        if t &gt;= START:
+            rows = buffer[rng.integers(t + 1, size=BATCH)]
+            batch = rows[:, :3], rows[:, 3], rows[:, 4], rows[:, 5:]
+            update(actor, critics, targets, opt_actor, opt_critic, batch, detach)
+        if (t + 1) % EVAL_EVERY == 0:
+            log.append((t + 1, evaluate(actor, eval_env)))
+    return actor, critics, buffer, log
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--detach", action="store_true")
+    args = parser.parse_args()
+    torch.set_num_threads(1)
+    print(f"{'step':&gt;6} {'return':&gt;8}")
+    for t, G in train(args.seed, args.detach)[3]:
+        print(f"{t:6d} {G:8.1f}")</code></pre>
+          <figcaption class="nb-code-cap">Soft actor-critic for Pendulum-v1. It imports <code>squashed_gaussian.py</code>, printed above.</figcaption>
+        </figure>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run sac.py</span><span>text</span></div>
+          <pre><code data-language="text">  step   return
+  1000  -1078.1
+  2000  -1379.9
+  3000   -913.4
+  4000   -163.7
+  5000   -153.8
+  6000    -97.7
+  7000   -245.3
+  8000   -215.1
+  9000   -130.0
+ 10000   -165.2</code></pre>
+        </figure>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run sac.py --detach</span><span>text</span></div>
+          <pre><code data-language="text">  step   return
+  1000  -1078.1
+  2000  -1056.0
+  3000  -1122.9
+  4000  -1251.0
+  5000  -1142.1
+  6000  -1018.1
+  7000  -1405.8
+  8000  -1493.5
+  9000  -1230.9
+ 10000  -1290.3</code></pre>
+        </figure>
+        <p>Seed 0's return climbs from −1,078 to −164 by step 4,000 and then stays between −98 and −245, and the trained agent swings the pendulum up and holds it. With <code>--detach</code>, returns stay between −1,018 and −1,494. Everything the actor learns about the task reaches it through ∇<sub>a</sub>Q.</p>
+      </section>
+
+      <section data-nb-section="projection" id="projection">
+        <h2>How close does a trained actor come to its critics' projection?</h2>
+        <p>Pendulum-v1's torque is one number, so the check from Fig. 1 also works on a trained agent. At any state the critics give min<sub>i</sub> Q<sub>i</sub>(s, ·) on a grid of 2,001 torques, and that table gives their Boltzmann policy and its closest squashed Gaussian. <code>projection.py</code> trains five seeds and takes 200 states from each trained agent's own episodes. At each state it compares the actor's KL with the closest one's. Then it freezes the critics, which stops the target from moving, gives the actor 250 more steps on its replay buffer, and compares again.</p>
+        <details>
+          <summary><code>projection.py</code>, complete, and its output</summary>
+          <p>Save it beside <code>sac.py</code> and <code>squashed_gaussian.py</code>. It runs the seeds in parallel and took under three minutes on the same four cores.</p>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">projection.py · complete</span><span>python</span></div>
+            <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.11"
+# dependencies = ["torch==2.15.0", "gymnasium==1.4.0", "numpy"]
+#
+# [tool.uv.sources]
+# torch = { index = "pytorch-cpu" }
+#
+# [[tool.uv.index]]
+# name = "pytorch-cpu"
+# url = "https://download.pytorch.org/whl/cpu"
+# explicit = true
+# ///
+"""How far SAC's actor sits from the KL projection of its own critics' Boltzmann
+policy, exp(min_i Q_i(s, a)/alpha)/Z(s), on Pendulum-v1.
+
+Trains sac.py with five seeds, one run per CPU core. At 200 states from each
+trained agent's own episodes, it tabulates the critics over a grid of torques,
+then measures the actor's KL and the smallest KL any squashed Gaussian reaches,
+with squashed_gaussian.py. Then it freezes the critics, trains the actor alone
+for 250 steps on the replay buffer, and measures the actor's KL again.
+"""
+from multiprocessing import Pool
+import gymnasium as gym
+import numpy as np
+import torch
+from sac import ALPHA, BATCH, LR, policy, train
+from squashed_gaussian import TORQUE, closest, kl, log_partition
+
+TORQUES = torch.linspace(-TORQUE, TORQUE, 2001)  # where each state's Q is tabulated
+SEEDS, POLISH = range(5), 250
+
+
+def visited_states(actor, seed, episodes=5, every=5):
+    env, states = gym.make("Pendulum-v1"), []
+    for k in range(episodes):
+        s, _ = env.reset(seed=20_000 + 10 * seed + k)
+        for t in range(200):
+            if t % every == 0:
+                states.append(s)
+            with torch.no_grad():
+                a = policy(actor, torch.as_tensor(s)[None], torch.randn(1))[0]
+            s, *_ = env.step(a.numpy())
+    return torch.as_tensor(np.array(states))
+
+
+def critic_q(critics, s):
+    """a -&gt; min_i Q_i(s, a) at one state, interpolated from a table over TORQUES."""
+    with torch.no_grad():
+        table = torch.min(*(q(s.expand(len(TORQUES), 3), TORQUES) for q in critics))
+
+    def q(a):
+        x = (a + TORQUE) / (2 * TORQUE) * (len(TORQUES) - 1)
+        i = x.floor().clamp(0, len(TORQUES) - 2).long()
+        return torch.lerp(table[i], table[i + 1], x - i)
+    return q
+
+
+def actor_kl(actor, qs, log_zs, states):
+    with torch.no_grad():
+        mu, log_sigma = actor(states).unbind(1)
+        return np.array([kl(mu[j], log_sigma[j], q, ALPHA, z).item()
+                         for j, (q, z) in enumerate(zip(qs, log_zs))])
+
+
+def polish(actor, critics, buffer):
+    """POLISH actor-only steps on the replay buffer, with the critics held fixed."""
+    opt = torch.optim.Adam(actor.parameters(), lr=LR)
+    for _ in range(POLISH):
+        s = buffer[torch.randint(len(buffer), (BATCH,)), :3]
+        a, logp = policy(actor, s, torch.randn(BATCH))
+        loss = (ALPHA * logp - torch.min(*(q(s, a) for q in critics))).mean()
+        opt.zero_grad()
+        loss.backward()
+        opt.step()
+
+
+def run(seed):
+    torch.set_num_threads(1)
+    actor, critics, buffer, log = train(seed)
+    states = visited_states(actor, seed)
+    qs = [critic_q(critics, s) for s in states]
+    log_zs = [log_partition(q, ALPHA) for q in qs]
+    best = np.array([closest(q, ALPHA, z)[2] for q, z in zip(qs, log_zs)])
+    before = actor_kl(actor, qs, log_zs, states)
+    polish(actor, critics, buffer)
+    after = actor_kl(actor, qs, log_zs, states)
+    returns = np.mean([G for _, G in log[-3:]])  # last 3 evaluations, 30 episodes
+    return returns, best, before, after, states.numpy()
+
+
+if __name__ == "__main__":
+    with Pool(4) as pool:
+        results = pool.map(run, SEEDS)
+    print("KL divergence to the critics' Boltzmann policy, median over 200 visited states")
+    print(f"{'seed':&gt;4} {'return':&gt;7} {'closest squashed':&gt;17} {'actor - closest':&gt;16}"
+          f" {f'after {POLISH} steps':&gt;16}")
+    for seed, (G, best, before, after, _) in zip(SEEDS, results):
+        print(f"{seed:4d} {G:7.0f} {np.median(best):17.3f}"
+              f" {np.median(before - best):16.3f} {np.median(after - best):16.3f}")
+    seed = int(np.argmax([np.median(r[2] - r[1]) for r in results]))
+    _, best, before, after, states = results[seed]
+    j = np.argsort(before - best)[len(states) // 2]  # the state at the median gap
+    angle = np.arctan2(states[j, 1], states[j, 0])
+    print(f"\nseed {seed}, state at its median gap: angle {angle:.2f}, speed {states[j, 2]:.2f},"
+          f" KL closest {best[j]:.3f}, actor {before[j]:.3f}, after {after[j]:.3f}")</code></pre>
+          </figure>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">output of uv run projection.py</span><span>text</span></div>
+            <pre><code data-language="text">KL divergence to the critics' Boltzmann policy, median over 200 visited states
+seed  return  closest squashed  actor - closest  after 250 steps
+   0    -170             0.079            0.088            0.058
+   1    -179             0.066            0.125            0.025
+   2    -143             0.075            0.397            0.011
+   3    -140             0.068            0.602            0.072
+   4    -155             0.183            0.034            0.049
+
+seed 3, state at its median gap: angle -0.07, speed -0.08, KL closest 0.062, actor 0.667, after 0.097</code></pre>
+          </figure>
+        </details>
+        <p>Final returns run from −179 to −140. Across seeds, the closest squashed Gaussian's median KL to the critics' Boltzmann policy is 0.07 to 0.18 nats, and the actor's KL exceeds it by a median of 0.03 to 0.60 nats. Freezing the critics closes the large gaps. After 250 steps every seed's median excess is below 0.1 nats, including seed 3's, which was 0.60 (Fig. 3). Five more seeds, 5 to 9, also ended below 0.1 nats.</p>
+        <figure class="nb-figure">
+          <div style="display: flex; flex-wrap: wrap; gap: 1rem">
+<svg viewBox="0 0 400 236" role="img" aria-label="Seed 3's state at its median gap, end of training. Over torques from −2 to 2, the critics' Boltzmann policy rises toward the bound 2. The closest squashed Gaussian, KL 0.062, follows it and peaks near torque 1.8. The actor's density, KL 0.667, is lower and wider, with its peak near torque 1.4 and much of its weight below 1." style="flex: 1 1 18rem; min-width: 0; height: auto">
+<line x1="46" y1="196" x2="384" y2="196" style="stroke: var(--ink-soft); stroke-width: 1"/>
+<line x1="46.0" y1="196" x2="46.0" y2="200" style="stroke: var(--ink-soft); stroke-width: 1"/>
+<text x="46.0" y="212.0" text-anchor="middle" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink-soft)">−2</text>
+<line x1="130.5" y1="196" x2="130.5" y2="200" style="stroke: var(--ink-soft); stroke-width: 1"/>
+<text x="130.5" y="212.0" text-anchor="middle" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink-soft)">−1</text>
+<line x1="215.0" y1="196" x2="215.0" y2="200" style="stroke: var(--ink-soft); stroke-width: 1"/>
+<text x="215.0" y="212.0" text-anchor="middle" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink-soft)">0</text>
+<line x1="299.5" y1="196" x2="299.5" y2="200" style="stroke: var(--ink-soft); stroke-width: 1"/>
+<text x="299.5" y="212.0" text-anchor="middle" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink-soft)">1</text>
+<line x1="384.0" y1="196" x2="384.0" y2="200" style="stroke: var(--ink-soft); stroke-width: 1"/>
+<text x="384.0" y="212.0" text-anchor="middle" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink-soft)">2</text>
+<text x="215.0" y="228.0" text-anchor="middle" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink-soft)">torque a</text>
+<line x1="46" y1="196.0" x2="384" y2="196.0" style="stroke: var(--line); stroke-width: 0.75"/>
+<text x="40.0" y="200.0" text-anchor="end" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink-soft)">0</text>
+<line x1="46" y1="147.2" x2="384" y2="147.2" style="stroke: var(--line); stroke-width: 0.75"/>
+<text x="40.0" y="151.2" text-anchor="end" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink-soft)">0.5</text>
+<line x1="46" y1="98.5" x2="384" y2="98.5" style="stroke: var(--line); stroke-width: 0.75"/>
+<text x="40.0" y="102.5" text-anchor="end" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink-soft)">1</text>
+<line x1="46" y1="49.8" x2="384" y2="49.8" style="stroke: var(--line); stroke-width: 0.75"/>
+<text x="40.0" y="53.8" text-anchor="end" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink-soft)">1.5</text>
+<text x="14" y="118.0" text-anchor="middle" transform="rotate(-90 14 118.0)" style="font-family: var(--sans); font-size: 12.5px; fill: var(--ink-soft)">density</text>
+<path d="M46.1,196.0 L47.8,196.0 L49.5,196.0 L51.2,196.0 L52.8,196.0 L54.5,196.0 L56.2,196.0 L57.9,196.0 L59.6,196.0 L61.3,196.0 L63.0,196.0 L64.7,196.0 L66.4,196.0 L68.0,196.0 L69.7,196.0 L71.4,196.0 L73.1,195.9 L74.8,195.9 L76.5,195.9 L78.2,195.9 L79.9,195.9 L81.6,195.9 L83.2,195.9 L84.9,195.9 L86.6,195.9 L88.3,195.9 L90.0,195.8 L91.7,195.8 L93.4,195.8 L95.1,195.8 L96.8,195.8 L98.4,195.8 L100.1,195.9 L101.8,195.9 L103.5,195.9 L105.2,195.9 L106.9,195.9 L108.6,195.9 L110.3,195.9 L112.0,195.9 L113.7,195.9 L115.3,195.9 L117.0,195.9 L118.7,195.9 L120.4,195.9 L122.1,195.9 L123.8,195.9 L125.5,195.9 L127.2,195.9 L128.9,195.9 L130.5,195.9 L132.2,195.9 L133.9,195.9 L135.6,195.9 L137.3,195.9 L139.0,195.9 L140.7,195.8 L142.4,195.8 L144.1,195.8 L145.7,195.8 L147.4,195.8 L149.1,195.8 L150.8,195.8 L152.5,195.8 L154.2,195.8 L155.9,195.8 L157.6,195.8 L159.3,195.8 L160.9,195.8 L162.6,195.8 L164.3,195.7 L166.0,195.7 L167.7,195.7 L169.4,195.6 L171.1,195.5 L172.8,195.5 L174.5,195.4 L176.1,195.3 L177.8,195.2 L179.5,195.0 L181.2,194.9 L182.9,194.7 L184.6,194.4 L186.3,194.2 L188.0,194.0 L189.7,193.8 L191.4,193.5 L193.0,193.2 L194.7,193.0 L196.4,192.9 L198.1,192.7 L199.8,192.6 L201.5,192.4 L203.2,192.2 L204.9,192.0 L206.6,191.8 L208.2,191.6 L209.9,191.4 L211.6,191.1 L213.3,190.9 L215.0,190.6 L216.7,190.3 L218.4,190.1 L220.1,189.8 L221.8,189.4 L223.4,189.1 L225.1,188.7 L226.8,188.4 L228.5,188.0 L230.2,188.0 L231.9,188.3 L233.6,188.0 L235.3,187.8 L237.0,187.5 L238.6,187.2 L240.3,186.9 L242.0,186.6 L243.7,186.3 L245.4,186.0 L247.1,185.7 L248.8,185.4 L250.5,185.1 L252.2,184.7 L253.9,184.3 L255.5,184.0 L257.2,183.6 L258.9,183.2 L260.6,182.8 L262.3,182.4 L264.0,181.9 L265.7,181.5 L267.4,181.0 L269.1,180.3 L270.7,178.5 L272.4,176.6 L274.1,174.4 L275.8,171.9 L277.5,169.1 L279.2,165.9 L280.9,162.5 L282.6,161.2 L284.3,159.9 L285.9,158.4 L287.6,157.0 L289.3,156.2 L291.0,155.3 L292.7,154.5 L294.4,153.7 L296.1,152.8 L297.8,151.9 L299.5,151.0 L301.1,150.1 L302.8,149.2 L304.5,148.2 L306.2,147.3 L307.9,146.3 L309.6,145.3 L311.3,144.2 L313.0,143.2 L314.7,142.1 L316.3,141.0 L318.0,139.9 L319.7,138.8 L321.4,137.6 L323.1,136.4 L324.8,135.2 L326.5,134.0 L328.2,132.7 L329.9,131.4 L331.6,130.1 L333.2,128.8 L334.9,127.4 L336.6,126.0 L338.3,124.6 L340.0,123.1 L341.7,121.7 L343.4,120.1 L345.1,118.6 L346.8,117.0 L348.4,115.4 L350.1,113.8 L351.8,112.1 L353.5,110.4 L355.2,108.7 L356.9,106.9 L358.6,105.1 L360.3,103.2 L362.0,101.4 L363.6,99.4 L365.3,97.5 L367.0,95.5 L368.7,93.4 L370.4,91.4 L372.1,89.2 L373.8,87.1 L375.5,84.8 L377.2,82.6 L378.8,80.3 L380.5,77.9 L382.2,75.5 L383.9,73.1 L383.9,73.1 L383.9,196 L46.1,196 Z" style="fill: var(--chart-1); fill-opacity: 0.22; stroke: none"/><path d="M46.1,196.0 L47.8,196.0 L49.5,196.0 L51.2,196.0 L52.8,196.0 L54.5,196.0 L56.2,196.0 L57.9,196.0 L59.6,196.0 L61.3,196.0 L63.0,196.0 L64.7,196.0 L66.4,196.0 L68.0,196.0 L69.7,196.0 L71.4,196.0 L73.1,195.9 L74.8,195.9 L76.5,195.9 L78.2,195.9 L79.9,195.9 L81.6,195.9 L83.2,195.9 L84.9,195.9 L86.6,195.9 L88.3,195.9 L90.0,195.8 L91.7,195.8 L93.4,195.8 L95.1,195.8 L96.8,195.8 L98.4,195.8 L100.1,195.9 L101.8,195.9 L103.5,195.9 L105.2,195.9 L106.9,195.9 L108.6,195.9 L110.3,195.9 L112.0,195.9 L113.7,195.9 L115.3,195.9 L117.0,195.9 L118.7,195.9 L120.4,195.9 L122.1,195.9 L123.8,195.9 L125.5,195.9 L127.2,195.9 L128.9,195.9 L130.5,195.9 L132.2,195.9 L133.9,195.9 L135.6,195.9 L137.3,195.9 L139.0,195.9 L140.7,195.8 L142.4,195.8 L144.1,195.8 L145.7,195.8 L147.4,195.8 L149.1,195.8 L150.8,195.8 L152.5,195.8 L154.2,195.8 L155.9,195.8 L157.6,195.8 L159.3,195.8 L160.9,195.8 L162.6,195.8 L164.3,195.7 L166.0,195.7 L167.7,195.7 L169.4,195.6 L171.1,195.5 L172.8,195.5 L174.5,195.4 L176.1,195.3 L177.8,195.2 L179.5,195.0 L181.2,194.9 L182.9,194.7 L184.6,194.4 L186.3,194.2 L188.0,194.0 L189.7,193.8 L191.4,193.5 L193.0,193.2 L194.7,193.0 L196.4,192.9 L198.1,192.7 L199.8,192.6 L201.5,192.4 L203.2,192.2 L204.9,192.0 L206.6,191.8 L208.2,191.6 L209.9,191.4 L211.6,191.1 L213.3,190.9 L215.0,190.6 L216.7,190.3 L218.4,190.1 L220.1,189.8 L221.8,189.4 L223.4,189.1 L225.1,188.7 L226.8,188.4 L228.5,188.0 L230.2,188.0 L231.9,188.3 L233.6,188.0 L235.3,187.8 L237.0,187.5 L238.6,187.2 L240.3,186.9 L242.0,186.6 L243.7,186.3 L245.4,186.0 L247.1,185.7 L248.8,185.4 L250.5,185.1 L252.2,184.7 L253.9,184.3 L255.5,184.0 L257.2,183.6 L258.9,183.2 L260.6,182.8 L262.3,182.4 L264.0,181.9 L265.7,181.5 L267.4,181.0 L269.1,180.3 L270.7,178.5 L272.4,176.6 L274.1,174.4 L275.8,171.9 L277.5,169.1 L279.2,165.9 L280.9,162.5 L282.6,161.2 L284.3,159.9 L285.9,158.4 L287.6,157.0 L289.3,156.2 L291.0,155.3 L292.7,154.5 L294.4,153.7 L296.1,152.8 L297.8,151.9 L299.5,151.0 L301.1,150.1 L302.8,149.2 L304.5,148.2 L306.2,147.3 L307.9,146.3 L309.6,145.3 L311.3,144.2 L313.0,143.2 L314.7,142.1 L316.3,141.0 L318.0,139.9 L319.7,138.8 L321.4,137.6 L323.1,136.4 L324.8,135.2 L326.5,134.0 L328.2,132.7 L329.9,131.4 L331.6,130.1 L333.2,128.8 L334.9,127.4 L336.6,126.0 L338.3,124.6 L340.0,123.1 L341.7,121.7 L343.4,120.1 L345.1,118.6 L346.8,117.0 L348.4,115.4 L350.1,113.8 L351.8,112.1 L353.5,110.4 L355.2,108.7 L356.9,106.9 L358.6,105.1 L360.3,103.2 L362.0,101.4 L363.6,99.4 L365.3,97.5 L367.0,95.5 L368.7,93.4 L370.4,91.4 L372.1,89.2 L373.8,87.1 L375.5,84.8 L377.2,82.6 L378.8,80.3 L380.5,77.9 L382.2,75.5 L383.9,73.1 L383.9,73.1" style="fill: none; stroke: var(--chart-1); stroke-width: 1.5"/>
+<path d="M46.1,196.0 L47.8,196.0 L49.5,196.0 L51.2,196.0 L52.8,196.0 L54.5,196.0 L56.2,196.0 L57.9,196.0 L59.6,196.0 L61.3,196.0 L63.0,196.0 L64.7,196.0 L66.4,196.0 L68.0,196.0 L69.7,196.0 L71.4,196.0 L73.1,196.0 L74.8,196.0 L76.5,196.0 L78.2,196.0 L79.9,195.9 L81.6,195.9 L83.2,195.9 L84.9,195.9 L86.6,195.9 L88.3,195.9 L90.0,195.9 L91.7,195.9 L93.4,195.8 L95.1,195.8 L96.8,195.8 L98.4,195.8 L100.1,195.8 L101.8,195.8 L103.5,195.7 L105.2,195.7 L106.9,195.7 L108.6,195.7 L110.3,195.6 L112.0,195.6 L113.7,195.6 L115.3,195.6 L117.0,195.5 L118.7,195.5 L120.4,195.5 L122.1,195.4 L123.8,195.4 L125.5,195.4 L127.2,195.3 L128.9,195.3 L130.5,195.2 L132.2,195.2 L133.9,195.1 L135.6,195.1 L137.3,195.0 L139.0,195.0 L140.7,194.9 L142.4,194.9 L144.1,194.8 L145.7,194.8 L147.4,194.7 L149.1,194.7 L150.8,194.6 L152.5,194.5 L154.2,194.5 L155.9,194.4 L157.6,194.3 L159.3,194.2 L160.9,194.2 L162.6,194.1 L164.3,194.0 L166.0,193.9 L167.7,193.8 L169.4,193.7 L171.1,193.7 L172.8,193.6 L174.5,193.5 L176.1,193.4 L177.8,193.3 L179.5,193.1 L181.2,193.0 L182.9,192.9 L184.6,192.8 L186.3,192.7 L188.0,192.6 L189.7,192.4 L191.4,192.3 L193.0,192.2 L194.7,192.0 L196.4,191.9 L198.1,191.7 L199.8,191.6 L201.5,191.4 L203.2,191.3 L204.9,191.1 L206.6,190.9 L208.2,190.7 L209.9,190.5 L211.6,190.4 L213.3,190.2 L215.0,190.0 L216.7,189.8 L218.4,189.5 L220.1,189.3 L221.8,189.1 L223.4,188.9 L225.1,188.6 L226.8,188.4 L228.5,188.1 L230.2,187.9 L231.9,187.6 L233.6,187.3 L235.3,187.0 L237.0,186.7 L238.6,186.4 L240.3,186.1 L242.0,185.7 L243.7,185.4 L245.4,185.1 L247.1,184.7 L248.8,184.3 L250.5,183.9 L252.2,183.5 L253.9,183.1 L255.5,182.7 L257.2,182.3 L258.9,181.8 L260.6,181.3 L262.3,180.9 L264.0,180.3 L265.7,179.8 L267.4,179.3 L269.1,178.7 L270.7,178.2 L272.4,177.6 L274.1,176.9 L275.8,176.3 L277.5,175.6 L279.2,175.0 L280.9,174.2 L282.6,173.5 L284.3,172.7 L285.9,171.9 L287.6,171.1 L289.3,170.3 L291.0,169.4 L292.7,168.5 L294.4,167.5 L296.1,166.5 L297.8,165.5 L299.5,164.4 L301.1,163.3 L302.8,162.1 L304.5,160.9 L306.2,159.7 L307.9,158.4 L309.6,157.0 L311.3,155.6 L313.0,154.1 L314.7,152.6 L316.3,151.0 L318.0,149.3 L319.7,147.6 L321.4,145.7 L323.1,143.8 L324.8,141.9 L326.5,139.8 L328.2,137.6 L329.9,135.4 L331.6,133.0 L333.2,130.6 L334.9,128.0 L336.6,125.3 L338.3,122.5 L340.0,119.6 L341.7,116.5 L343.4,113.3 L345.1,110.0 L346.8,106.5 L348.4,103.0 L350.1,99.2 L351.8,95.4 L353.5,91.4 L355.2,87.4 L356.9,83.2 L358.6,79.0 L360.3,74.8 L362.0,70.7 L363.6,66.7 L365.3,63.1 L367.0,59.9 L368.7,57.4 L370.4,56.2 L372.1,56.5 L373.8,59.4 L375.5,65.8 L377.2,77.5 L378.8,96.9 L380.5,126.6 L382.2,167.4 L383.9,196.0 L383.9,196.0" style="fill: none; stroke: var(--ink-soft); stroke-width: 1.5; stroke-dasharray: 4 3;"/>
+<path d="M46.1,196.0 L47.8,196.0 L49.5,196.0 L51.2,196.0 L52.8,196.0 L54.5,196.0 L56.2,196.0 L57.9,195.9 L59.6,195.9 L61.3,195.8 L63.0,195.8 L64.7,195.7 L66.4,195.7 L68.0,195.6 L69.7,195.5 L71.4,195.4 L73.1,195.3 L74.8,195.2 L76.5,195.1 L78.2,195.0 L79.9,194.8 L81.6,194.7 L83.2,194.5 L84.9,194.4 L86.6,194.2 L88.3,194.1 L90.0,193.9 L91.7,193.7 L93.4,193.6 L95.1,193.4 L96.8,193.2 L98.4,193.0 L100.1,192.8 L101.8,192.6 L103.5,192.4 L105.2,192.2 L106.9,192.0 L108.6,191.8 L110.3,191.5 L112.0,191.3 L113.7,191.1 L115.3,190.8 L117.0,190.6 L118.7,190.4 L120.4,190.1 L122.1,189.9 L123.8,189.6 L125.5,189.4 L127.2,189.1 L128.9,188.8 L130.5,188.6 L132.2,188.3 L133.9,188.0 L135.6,187.8 L137.3,187.5 L139.0,187.2 L140.7,186.9 L142.4,186.6 L144.1,186.3 L145.7,186.1 L147.4,185.8 L149.1,185.5 L150.8,185.2 L152.5,184.8 L154.2,184.5 L155.9,184.2 L157.6,183.9 L159.3,183.6 L160.9,183.3 L162.6,183.0 L164.3,182.6 L166.0,182.3 L167.7,182.0 L169.4,181.6 L171.1,181.3 L172.8,180.9 L174.5,180.6 L176.1,180.3 L177.8,179.9 L179.5,179.5 L181.2,179.2 L182.9,178.8 L184.6,178.5 L186.3,178.1 L188.0,177.7 L189.7,177.4 L191.4,177.0 L193.0,176.6 L194.7,176.2 L196.4,175.8 L198.1,175.5 L199.8,175.1 L201.5,174.7 L203.2,174.3 L204.9,173.9 L206.6,173.5 L208.2,173.1 L209.9,172.7 L211.6,172.2 L213.3,171.8 L215.0,171.4 L216.7,171.0 L218.4,170.5 L220.1,170.1 L221.8,169.7 L223.4,169.2 L225.1,168.8 L226.8,168.4 L228.5,167.9 L230.2,167.5 L231.9,167.0 L233.6,166.6 L235.3,166.1 L237.0,165.6 L238.6,165.2 L240.3,164.7 L242.0,164.2 L243.7,163.8 L245.4,163.3 L247.1,162.8 L248.8,162.3 L250.5,161.8 L252.2,161.3 L253.9,160.8 L255.5,160.4 L257.2,159.9 L258.9,159.4 L260.6,158.9 L262.3,158.4 L264.0,157.8 L265.7,157.3 L267.4,156.8 L269.1,156.3 L270.7,155.8 L272.4,155.3 L274.1,154.8 L275.8,154.3 L277.5,153.8 L279.2,153.2 L280.9,152.7 L282.6,152.2 L284.3,151.7 L285.9,151.2 L287.6,150.7 L289.3,150.2 L291.0,149.7 L292.7,149.2 L294.4,148.7 L296.1,148.2 L297.8,147.7 L299.5,147.2 L301.1,146.7 L302.8,146.3 L304.5,145.8 L306.2,145.4 L307.9,144.9 L309.6,144.5 L311.3,144.1 L313.0,143.7 L314.7,143.4 L316.3,143.0 L318.0,142.7 L319.7,142.4 L321.4,142.1 L323.1,141.8 L324.8,141.6 L326.5,141.4 L328.2,141.3 L329.9,141.2 L331.6,141.1 L333.2,141.1 L334.9,141.2 L336.6,141.3 L338.3,141.4 L340.0,141.7 L341.7,142.0 L343.4,142.4 L345.1,142.9 L346.8,143.5 L348.4,144.3 L350.1,145.1 L351.8,146.1 L353.5,147.2 L355.2,148.5 L356.9,150.0 L358.6,151.7 L360.3,153.6 L362.0,155.7 L363.6,158.1 L365.3,160.7 L367.0,163.6 L368.7,166.8 L370.4,170.3 L372.1,174.0 L373.8,178.0 L375.5,182.2 L377.2,186.3 L378.8,190.3 L380.5,193.6 L382.2,195.6 L383.9,196.0 L383.9,196.0" style="fill: none; stroke: var(--chart-2); stroke-width: 2;"/>
+<text x="46.0" y="20.0" text-anchor="start" style="font-family: var(--sans); font-size: 12.5px; font-weight: 600; fill: var(--ink)">end of training</text>
+<text x="60.0" y="54.0" text-anchor="start" style="font-family: var(--sans); font-size: 12.5px; font-weight: 600; fill: var(--chart-1)">Boltzmann policy</text>
+<text x="60.0" y="71.0" text-anchor="start" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink-soft)">closest, KL 0.062</text>
+<text x="60.0" y="88.0" text-anchor="start" style="font-family: var(--sans); font-size: 12.5px; font-weight: 600; fill: var(--chart-2)">actor, KL 0.667</text>
+</svg>
+<svg viewBox="0 0 400 236" role="img" aria-label="Seed 3's state at its median gap, after 250 actor steps, critics frozen. Over torques from −2 to 2, the critics' Boltzmann policy rises toward the bound 2. The closest squashed Gaussian, KL 0.062, follows it and peaks near torque 1.8. The actor's density, KL 0.097, now lies close to the closest squashed Gaussian, with its peak near torque 1.8." style="flex: 1 1 18rem; min-width: 0; height: auto">
+<line x1="46" y1="196" x2="384" y2="196" style="stroke: var(--ink-soft); stroke-width: 1"/>
+<line x1="46.0" y1="196" x2="46.0" y2="200" style="stroke: var(--ink-soft); stroke-width: 1"/>
+<text x="46.0" y="212.0" text-anchor="middle" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink-soft)">−2</text>
+<line x1="130.5" y1="196" x2="130.5" y2="200" style="stroke: var(--ink-soft); stroke-width: 1"/>
+<text x="130.5" y="212.0" text-anchor="middle" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink-soft)">−1</text>
+<line x1="215.0" y1="196" x2="215.0" y2="200" style="stroke: var(--ink-soft); stroke-width: 1"/>
+<text x="215.0" y="212.0" text-anchor="middle" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink-soft)">0</text>
+<line x1="299.5" y1="196" x2="299.5" y2="200" style="stroke: var(--ink-soft); stroke-width: 1"/>
+<text x="299.5" y="212.0" text-anchor="middle" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink-soft)">1</text>
+<line x1="384.0" y1="196" x2="384.0" y2="200" style="stroke: var(--ink-soft); stroke-width: 1"/>
+<text x="384.0" y="212.0" text-anchor="middle" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink-soft)">2</text>
+<text x="215.0" y="228.0" text-anchor="middle" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink-soft)">torque a</text>
+<line x1="46" y1="196.0" x2="384" y2="196.0" style="stroke: var(--line); stroke-width: 0.75"/>
+<text x="40.0" y="200.0" text-anchor="end" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink-soft)">0</text>
+<line x1="46" y1="147.2" x2="384" y2="147.2" style="stroke: var(--line); stroke-width: 0.75"/>
+<text x="40.0" y="151.2" text-anchor="end" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink-soft)">0.5</text>
+<line x1="46" y1="98.5" x2="384" y2="98.5" style="stroke: var(--line); stroke-width: 0.75"/>
+<text x="40.0" y="102.5" text-anchor="end" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink-soft)">1</text>
+<line x1="46" y1="49.8" x2="384" y2="49.8" style="stroke: var(--line); stroke-width: 0.75"/>
+<text x="40.0" y="53.8" text-anchor="end" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink-soft)">1.5</text>
+<text x="14" y="118.0" text-anchor="middle" transform="rotate(-90 14 118.0)" style="font-family: var(--sans); font-size: 12.5px; fill: var(--ink-soft)">density</text>
+<path d="M46.1,196.0 L47.8,196.0 L49.5,196.0 L51.2,196.0 L52.8,196.0 L54.5,196.0 L56.2,196.0 L57.9,196.0 L59.6,196.0 L61.3,196.0 L63.0,196.0 L64.7,196.0 L66.4,196.0 L68.0,196.0 L69.7,196.0 L71.4,196.0 L73.1,195.9 L74.8,195.9 L76.5,195.9 L78.2,195.9 L79.9,195.9 L81.6,195.9 L83.2,195.9 L84.9,195.9 L86.6,195.9 L88.3,195.9 L90.0,195.8 L91.7,195.8 L93.4,195.8 L95.1,195.8 L96.8,195.8 L98.4,195.8 L100.1,195.9 L101.8,195.9 L103.5,195.9 L105.2,195.9 L106.9,195.9 L108.6,195.9 L110.3,195.9 L112.0,195.9 L113.7,195.9 L115.3,195.9 L117.0,195.9 L118.7,195.9 L120.4,195.9 L122.1,195.9 L123.8,195.9 L125.5,195.9 L127.2,195.9 L128.9,195.9 L130.5,195.9 L132.2,195.9 L133.9,195.9 L135.6,195.9 L137.3,195.9 L139.0,195.9 L140.7,195.8 L142.4,195.8 L144.1,195.8 L145.7,195.8 L147.4,195.8 L149.1,195.8 L150.8,195.8 L152.5,195.8 L154.2,195.8 L155.9,195.8 L157.6,195.8 L159.3,195.8 L160.9,195.8 L162.6,195.8 L164.3,195.7 L166.0,195.7 L167.7,195.7 L169.4,195.6 L171.1,195.5 L172.8,195.5 L174.5,195.4 L176.1,195.3 L177.8,195.2 L179.5,195.0 L181.2,194.9 L182.9,194.7 L184.6,194.4 L186.3,194.2 L188.0,194.0 L189.7,193.8 L191.4,193.5 L193.0,193.2 L194.7,193.0 L196.4,192.9 L198.1,192.7 L199.8,192.6 L201.5,192.4 L203.2,192.2 L204.9,192.0 L206.6,191.8 L208.2,191.6 L209.9,191.4 L211.6,191.1 L213.3,190.9 L215.0,190.6 L216.7,190.3 L218.4,190.1 L220.1,189.8 L221.8,189.4 L223.4,189.1 L225.1,188.7 L226.8,188.4 L228.5,188.0 L230.2,188.0 L231.9,188.3 L233.6,188.0 L235.3,187.8 L237.0,187.5 L238.6,187.2 L240.3,186.9 L242.0,186.6 L243.7,186.3 L245.4,186.0 L247.1,185.7 L248.8,185.4 L250.5,185.1 L252.2,184.7 L253.9,184.3 L255.5,184.0 L257.2,183.6 L258.9,183.2 L260.6,182.8 L262.3,182.4 L264.0,181.9 L265.7,181.5 L267.4,181.0 L269.1,180.3 L270.7,178.5 L272.4,176.6 L274.1,174.4 L275.8,171.9 L277.5,169.1 L279.2,165.9 L280.9,162.5 L282.6,161.2 L284.3,159.9 L285.9,158.4 L287.6,157.0 L289.3,156.2 L291.0,155.3 L292.7,154.5 L294.4,153.7 L296.1,152.8 L297.8,151.9 L299.5,151.0 L301.1,150.1 L302.8,149.2 L304.5,148.2 L306.2,147.3 L307.9,146.3 L309.6,145.3 L311.3,144.2 L313.0,143.2 L314.7,142.1 L316.3,141.0 L318.0,139.9 L319.7,138.8 L321.4,137.6 L323.1,136.4 L324.8,135.2 L326.5,134.0 L328.2,132.7 L329.9,131.4 L331.6,130.1 L333.2,128.8 L334.9,127.4 L336.6,126.0 L338.3,124.6 L340.0,123.1 L341.7,121.7 L343.4,120.1 L345.1,118.6 L346.8,117.0 L348.4,115.4 L350.1,113.8 L351.8,112.1 L353.5,110.4 L355.2,108.7 L356.9,106.9 L358.6,105.1 L360.3,103.2 L362.0,101.4 L363.6,99.4 L365.3,97.5 L367.0,95.5 L368.7,93.4 L370.4,91.4 L372.1,89.2 L373.8,87.1 L375.5,84.8 L377.2,82.6 L378.8,80.3 L380.5,77.9 L382.2,75.5 L383.9,73.1 L383.9,73.1 L383.9,196 L46.1,196 Z" style="fill: var(--chart-1); fill-opacity: 0.22; stroke: none"/><path d="M46.1,196.0 L47.8,196.0 L49.5,196.0 L51.2,196.0 L52.8,196.0 L54.5,196.0 L56.2,196.0 L57.9,196.0 L59.6,196.0 L61.3,196.0 L63.0,196.0 L64.7,196.0 L66.4,196.0 L68.0,196.0 L69.7,196.0 L71.4,196.0 L73.1,195.9 L74.8,195.9 L76.5,195.9 L78.2,195.9 L79.9,195.9 L81.6,195.9 L83.2,195.9 L84.9,195.9 L86.6,195.9 L88.3,195.9 L90.0,195.8 L91.7,195.8 L93.4,195.8 L95.1,195.8 L96.8,195.8 L98.4,195.8 L100.1,195.9 L101.8,195.9 L103.5,195.9 L105.2,195.9 L106.9,195.9 L108.6,195.9 L110.3,195.9 L112.0,195.9 L113.7,195.9 L115.3,195.9 L117.0,195.9 L118.7,195.9 L120.4,195.9 L122.1,195.9 L123.8,195.9 L125.5,195.9 L127.2,195.9 L128.9,195.9 L130.5,195.9 L132.2,195.9 L133.9,195.9 L135.6,195.9 L137.3,195.9 L139.0,195.9 L140.7,195.8 L142.4,195.8 L144.1,195.8 L145.7,195.8 L147.4,195.8 L149.1,195.8 L150.8,195.8 L152.5,195.8 L154.2,195.8 L155.9,195.8 L157.6,195.8 L159.3,195.8 L160.9,195.8 L162.6,195.8 L164.3,195.7 L166.0,195.7 L167.7,195.7 L169.4,195.6 L171.1,195.5 L172.8,195.5 L174.5,195.4 L176.1,195.3 L177.8,195.2 L179.5,195.0 L181.2,194.9 L182.9,194.7 L184.6,194.4 L186.3,194.2 L188.0,194.0 L189.7,193.8 L191.4,193.5 L193.0,193.2 L194.7,193.0 L196.4,192.9 L198.1,192.7 L199.8,192.6 L201.5,192.4 L203.2,192.2 L204.9,192.0 L206.6,191.8 L208.2,191.6 L209.9,191.4 L211.6,191.1 L213.3,190.9 L215.0,190.6 L216.7,190.3 L218.4,190.1 L220.1,189.8 L221.8,189.4 L223.4,189.1 L225.1,188.7 L226.8,188.4 L228.5,188.0 L230.2,188.0 L231.9,188.3 L233.6,188.0 L235.3,187.8 L237.0,187.5 L238.6,187.2 L240.3,186.9 L242.0,186.6 L243.7,186.3 L245.4,186.0 L247.1,185.7 L248.8,185.4 L250.5,185.1 L252.2,184.7 L253.9,184.3 L255.5,184.0 L257.2,183.6 L258.9,183.2 L260.6,182.8 L262.3,182.4 L264.0,181.9 L265.7,181.5 L267.4,181.0 L269.1,180.3 L270.7,178.5 L272.4,176.6 L274.1,174.4 L275.8,171.9 L277.5,169.1 L279.2,165.9 L280.9,162.5 L282.6,161.2 L284.3,159.9 L285.9,158.4 L287.6,157.0 L289.3,156.2 L291.0,155.3 L292.7,154.5 L294.4,153.7 L296.1,152.8 L297.8,151.9 L299.5,151.0 L301.1,150.1 L302.8,149.2 L304.5,148.2 L306.2,147.3 L307.9,146.3 L309.6,145.3 L311.3,144.2 L313.0,143.2 L314.7,142.1 L316.3,141.0 L318.0,139.9 L319.7,138.8 L321.4,137.6 L323.1,136.4 L324.8,135.2 L326.5,134.0 L328.2,132.7 L329.9,131.4 L331.6,130.1 L333.2,128.8 L334.9,127.4 L336.6,126.0 L338.3,124.6 L340.0,123.1 L341.7,121.7 L343.4,120.1 L345.1,118.6 L346.8,117.0 L348.4,115.4 L350.1,113.8 L351.8,112.1 L353.5,110.4 L355.2,108.7 L356.9,106.9 L358.6,105.1 L360.3,103.2 L362.0,101.4 L363.6,99.4 L365.3,97.5 L367.0,95.5 L368.7,93.4 L370.4,91.4 L372.1,89.2 L373.8,87.1 L375.5,84.8 L377.2,82.6 L378.8,80.3 L380.5,77.9 L382.2,75.5 L383.9,73.1 L383.9,73.1" style="fill: none; stroke: var(--chart-1); stroke-width: 1.5"/>
+<path d="M46.1,196.0 L47.8,196.0 L49.5,196.0 L51.2,196.0 L52.8,196.0 L54.5,196.0 L56.2,196.0 L57.9,196.0 L59.6,196.0 L61.3,196.0 L63.0,196.0 L64.7,196.0 L66.4,196.0 L68.0,196.0 L69.7,196.0 L71.4,196.0 L73.1,196.0 L74.8,196.0 L76.5,196.0 L78.2,196.0 L79.9,195.9 L81.6,195.9 L83.2,195.9 L84.9,195.9 L86.6,195.9 L88.3,195.9 L90.0,195.9 L91.7,195.9 L93.4,195.8 L95.1,195.8 L96.8,195.8 L98.4,195.8 L100.1,195.8 L101.8,195.8 L103.5,195.7 L105.2,195.7 L106.9,195.7 L108.6,195.7 L110.3,195.6 L112.0,195.6 L113.7,195.6 L115.3,195.6 L117.0,195.5 L118.7,195.5 L120.4,195.5 L122.1,195.4 L123.8,195.4 L125.5,195.4 L127.2,195.3 L128.9,195.3 L130.5,195.2 L132.2,195.2 L133.9,195.1 L135.6,195.1 L137.3,195.0 L139.0,195.0 L140.7,194.9 L142.4,194.9 L144.1,194.8 L145.7,194.8 L147.4,194.7 L149.1,194.7 L150.8,194.6 L152.5,194.5 L154.2,194.5 L155.9,194.4 L157.6,194.3 L159.3,194.2 L160.9,194.2 L162.6,194.1 L164.3,194.0 L166.0,193.9 L167.7,193.8 L169.4,193.7 L171.1,193.7 L172.8,193.6 L174.5,193.5 L176.1,193.4 L177.8,193.3 L179.5,193.1 L181.2,193.0 L182.9,192.9 L184.6,192.8 L186.3,192.7 L188.0,192.6 L189.7,192.4 L191.4,192.3 L193.0,192.2 L194.7,192.0 L196.4,191.9 L198.1,191.7 L199.8,191.6 L201.5,191.4 L203.2,191.3 L204.9,191.1 L206.6,190.9 L208.2,190.7 L209.9,190.5 L211.6,190.4 L213.3,190.2 L215.0,190.0 L216.7,189.8 L218.4,189.5 L220.1,189.3 L221.8,189.1 L223.4,188.9 L225.1,188.6 L226.8,188.4 L228.5,188.1 L230.2,187.9 L231.9,187.6 L233.6,187.3 L235.3,187.0 L237.0,186.7 L238.6,186.4 L240.3,186.1 L242.0,185.7 L243.7,185.4 L245.4,185.1 L247.1,184.7 L248.8,184.3 L250.5,183.9 L252.2,183.5 L253.9,183.1 L255.5,182.7 L257.2,182.3 L258.9,181.8 L260.6,181.3 L262.3,180.9 L264.0,180.3 L265.7,179.8 L267.4,179.3 L269.1,178.7 L270.7,178.2 L272.4,177.6 L274.1,176.9 L275.8,176.3 L277.5,175.6 L279.2,175.0 L280.9,174.2 L282.6,173.5 L284.3,172.7 L285.9,171.9 L287.6,171.1 L289.3,170.3 L291.0,169.4 L292.7,168.5 L294.4,167.5 L296.1,166.5 L297.8,165.5 L299.5,164.4 L301.1,163.3 L302.8,162.1 L304.5,160.9 L306.2,159.7 L307.9,158.4 L309.6,157.0 L311.3,155.6 L313.0,154.1 L314.7,152.6 L316.3,151.0 L318.0,149.3 L319.7,147.6 L321.4,145.7 L323.1,143.8 L324.8,141.9 L326.5,139.8 L328.2,137.6 L329.9,135.4 L331.6,133.0 L333.2,130.6 L334.9,128.0 L336.6,125.3 L338.3,122.5 L340.0,119.6 L341.7,116.5 L343.4,113.3 L345.1,110.0 L346.8,106.5 L348.4,103.0 L350.1,99.2 L351.8,95.4 L353.5,91.4 L355.2,87.4 L356.9,83.2 L358.6,79.0 L360.3,74.8 L362.0,70.7 L363.6,66.7 L365.3,63.1 L367.0,59.9 L368.7,57.4 L370.4,56.2 L372.1,56.5 L373.8,59.4 L375.5,65.8 L377.2,77.5 L378.8,96.9 L380.5,126.6 L382.2,167.4 L383.9,196.0 L383.9,196.0" style="fill: none; stroke: var(--ink-soft); stroke-width: 1.5; stroke-dasharray: 4 3;"/>
+<path d="M46.1,196.0 L47.8,196.0 L49.5,196.0 L51.2,196.0 L52.8,196.0 L54.5,196.0 L56.2,196.0 L57.9,196.0 L59.6,196.0 L61.3,196.0 L63.0,196.0 L64.7,196.0 L66.4,196.0 L68.0,196.0 L69.7,195.9 L71.4,195.9 L73.1,195.9 L74.8,195.9 L76.5,195.9 L78.2,195.9 L79.9,195.9 L81.6,195.8 L83.2,195.8 L84.9,195.8 L86.6,195.8 L88.3,195.7 L90.0,195.7 L91.7,195.7 L93.4,195.6 L95.1,195.6 L96.8,195.6 L98.4,195.5 L100.1,195.5 L101.8,195.5 L103.5,195.4 L105.2,195.4 L106.9,195.3 L108.6,195.3 L110.3,195.2 L112.0,195.2 L113.7,195.1 L115.3,195.1 L117.0,195.0 L118.7,195.0 L120.4,194.9 L122.1,194.8 L123.8,194.8 L125.5,194.7 L127.2,194.6 L128.9,194.5 L130.5,194.5 L132.2,194.4 L133.9,194.3 L135.6,194.2 L137.3,194.2 L139.0,194.1 L140.7,194.0 L142.4,193.9 L144.1,193.8 L145.7,193.7 L147.4,193.6 L149.1,193.5 L150.8,193.4 L152.5,193.3 L154.2,193.2 L155.9,193.1 L157.6,192.9 L159.3,192.8 L160.9,192.7 L162.6,192.6 L164.3,192.4 L166.0,192.3 L167.7,192.2 L169.4,192.0 L171.1,191.9 L172.8,191.7 L174.5,191.6 L176.1,191.4 L177.8,191.3 L179.5,191.1 L181.2,190.9 L182.9,190.8 L184.6,190.6 L186.3,190.4 L188.0,190.2 L189.7,190.0 L191.4,189.9 L193.0,189.7 L194.7,189.5 L196.4,189.2 L198.1,189.0 L199.8,188.8 L201.5,188.6 L203.2,188.4 L204.9,188.1 L206.6,187.9 L208.2,187.6 L209.9,187.4 L211.6,187.1 L213.3,186.9 L215.0,186.6 L216.7,186.3 L218.4,186.0 L220.1,185.7 L221.8,185.4 L223.4,185.1 L225.1,184.8 L226.8,184.5 L228.5,184.1 L230.2,183.8 L231.9,183.4 L233.6,183.1 L235.3,182.7 L237.0,182.3 L238.6,181.9 L240.3,181.5 L242.0,181.1 L243.7,180.7 L245.4,180.3 L247.1,179.8 L248.8,179.4 L250.5,178.9 L252.2,178.4 L253.9,177.9 L255.5,177.4 L257.2,176.9 L258.9,176.4 L260.6,175.8 L262.3,175.2 L264.0,174.6 L265.7,174.0 L267.4,173.4 L269.1,172.8 L270.7,172.1 L272.4,171.5 L274.1,170.8 L275.8,170.1 L277.5,169.3 L279.2,168.6 L280.9,167.8 L282.6,167.0 L284.3,166.2 L285.9,165.3 L287.6,164.5 L289.3,163.6 L291.0,162.6 L292.7,161.7 L294.4,160.7 L296.1,159.7 L297.8,158.6 L299.5,157.5 L301.1,156.4 L302.8,155.3 L304.5,154.1 L306.2,152.9 L307.9,151.6 L309.6,150.3 L311.3,149.0 L313.0,147.6 L314.7,146.2 L316.3,144.7 L318.0,143.2 L319.7,141.6 L321.4,140.0 L323.1,138.3 L324.8,136.6 L326.5,134.8 L328.2,133.0 L329.9,131.1 L331.6,129.2 L333.2,127.2 L334.9,125.1 L336.6,123.0 L338.3,120.8 L340.0,118.6 L341.7,116.4 L343.4,114.1 L345.1,111.7 L346.8,109.4 L348.4,107.0 L350.1,104.6 L351.8,102.2 L353.5,99.9 L355.2,97.6 L356.9,95.4 L358.6,93.3 L360.3,91.5 L362.0,90.0 L363.6,88.8 L365.3,88.1 L367.0,88.1 L368.7,89.1 L370.4,91.2 L372.1,94.9 L373.8,100.6 L375.5,109.1 L377.2,121.1 L378.8,137.6 L380.5,159.0 L382.2,183.1 L383.9,196.0 L383.9,196.0" style="fill: none; stroke: var(--chart-2); stroke-width: 2;"/>
+<text x="46.0" y="20.0" text-anchor="start" style="font-family: var(--sans); font-size: 12.5px; font-weight: 600; fill: var(--ink)">after 250 actor steps, critics frozen</text>
+<text x="60.0" y="54.0" text-anchor="start" style="font-family: var(--sans); font-size: 12.5px; font-weight: 600; fill: var(--chart-1)">Boltzmann policy</text>
+<text x="60.0" y="71.0" text-anchor="start" style="font-family: var(--sans); font-size: 12.5px; font-weight: 400; fill: var(--ink-soft)">closest, KL 0.062</text>
+<text x="60.0" y="88.0" text-anchor="start" style="font-family: var(--sans); font-size: 12.5px; font-weight: 600; fill: var(--chart-2)">actor, KL 0.097</text>
+</svg>
+          </div>
+          <figcaption>Fig. 3 · Seed 3 at the state with its median excess, angle −0.07 rad and speed −0.08 rad/s. The two panels show the actor at the end of training and after 250 steps with the critics frozen. KLs from the output of <code>projection.py</code>.</figcaption>
+        </figure>
+        <p>So at the median state, the actor trained on the sampled loss comes within 0.1 nats of its critics' projection once they hold still. At a minority of states the excess stays large even with the critics frozen, and we did not find out why. In seeds 2 and 3 the median excess rose and fell over the last 4,000 steps, and freezing the critics brought it to about 0.1 nats or less at every point we checked. The lemma assumes each policy step reaches the projection. SAC takes one step per update and stays behind a target that keeps moving.</p>
+        <aside class="nb-note">
+          <span class="nb-note-label">Problems</span>
+          <p>1. Give the one-state check the critic Q(a) = 2a² − a⁴ + a/4, which peaks near a = 1 and, a little lower, near a = −1. At α = 0.5, where does the closest squashed Gaussian sit? What would change if SAC minimized D<sub>KL</sub>(π* ‖ π) instead?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>D<sub>KL</sub>(π ‖ π*) averages log(π/π*) over π's draws, so a draw where π* is small, as in the dip between the bumps, costs a lot. The closest squashed Gaussian sits on the higher bump. D<sub>KL</sub>(π* ‖ π) averages over π*'s draws, which SAC can't make, and charges for any weight of π* that π leaves uncovered, so its fit stretches across both bumps.</p>
+          </details>
+          <p>2. SAC's first version estimated the actor's gradient with the score-function estimator of <a href="../reinforcement-learning/reinforce-and-the-policy-gradient.html">the REINFORCE lesson</a>.<sup class="nb-cite"><a href="#s5" data-nb-locator="§4.2, Eqs. 10–11, pp. 5–6">5</a></sup> At one state, write the gradient of E<sub>a∼π<sub>φ</sub></sub>[α log π<sub>φ</sub>(a) − Q(a)] + α log Z that way, and show that α log Z adds nothing.</p>
+          <details>
+            <summary>Answer</summary>
+            <p>Write g<sub>φ</sub>(a) = α log π<sub>φ</sub>(a) − Q(a). The score-function form is ∇<sub>φ</sub>E[g<sub>φ</sub>(a)] = E[g<sub>φ</sub>(a) ∇<sub>φ</sub> log π<sub>φ</sub>(a)] + E[∇<sub>φ</sub>g<sub>φ</sub>(a)]. Its second term is α E[∇<sub>φ</sub> log π<sub>φ</sub>(a)] = 0. Adding the constant α log Z inside the first expectation changes it by α log Z · E[∇<sub>φ</sub> log π<sub>φ</sub>(a)] = 0. That is the identity that makes a <a href="../reinforcement-learning/baselines-for-reinforce.html">baseline fixed before the action</a> harmless. So log Z drops out of either estimator, and only the reparameterized one uses ∇<sub>a</sub>Q.</p>
+          </details>
+        </aside>
+      </section>
+
+      <section class="nb-bookend" data-nb-section="takeaway" id="takeaway">
+        <p class="nb-bookend-name">The takeaway</p>
+        <div class="nb-bookend-rule"></div>
+        <p>With a continuous action, the Boltzmann policy exp(Q/α)/Z can't be computed or sampled in general. SAC fits a squashed Gaussian to it by minimizing D<sub>KL</sub>(π ‖ exp(Q/α)/Z), which selects the member with the highest worth. Times α, that divergence is the loss E<sub>π</sub>[α log π − Q] plus α log Z(s), and log Z, constant in the actor's weights, drops out. Drawing a = 2 tanh(μ + σε) lets the critics' slope ∇<sub>a</sub>Q reach the actor's weights, and log π needs the squash's change of variables. At one hand-written state, training on that loss found the closest squashed Gaussian. On Pendulum-v1, at the median visited state, the actor trailed its critics' projection until they stopped changing.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Go deeper</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="https://arxiv.org/abs/1801.01290">Haarnoja, Zhou, Abbeel and Levine, Soft Actor-Critic: Off-Policy Maximum Entropy Deep Reinforcement Learning with a Stochastic Actor</a>: §4.1 for soft policy iteration and the finite action set its lemmas assume, and Appendix B.2 for the improvement proof.</dd>
+          <dt>02</dt>
+          <dd><a href="https://arxiv.org/abs/1812.05905">Haarnoja and colleagues, Soft Actor-Critic Algorithms and Applications</a>: §5 and §6 for tuning α toward a target entropy, and Algorithm 1 for the order of the updates.</dd>
+          <dt>03</dt>
+          <dd><a href="https://arxiv.org/abs/1802.09477">Fujimoto, van Hoof and Meger, Addressing Function Approximation Error in Actor-Critic Methods</a>: §4.2 for clipped double Q-learning and why its authors accept the underestimate it can cause.</dd>
+        </dl>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1"><a data-nb-source data-nb-kind="primary" data-nb-locator="§4.1 (Eq. 4, Lemmas 1–2, Theorem 1), p. 4; §4.2 (Eqs. 11–12), p. 5; Appendix C (Eqs. 20–21), p. 12" data-nb-note="arXiv:1801.01290v2, the ICML 2018 version (PMLR 80:1861–1870). Page numbers are PDF pages. This version folds α into the reward scale, so its equations have no α." href="https://arxiv.org/abs/1801.01290v2">arXiv · Tuomas Haarnoja, Aurick Zhou, Pieter Abbeel and Sergey Levine, Soft Actor-Critic: Off-Policy Maximum Entropy Deep Reinforcement Learning with a Stochastic Actor, 2018</a></li>
+          <li id="s2"><a data-nb-source data-nb-kind="primary" data-nb-locator="§4.1 (Eqs. 3–4), p. 5; §4.2 (Eqs. 5–9), p. 6; §5, pp. 6–7; §6 and Algorithm 1, p. 8; Table 1, p. 17" data-nb-note="arXiv:1812.05905v2. Its Eq. 4 writes the KL target with exp(Q/α), and Eq. 7 multiplies the KL by α." href="https://arxiv.org/abs/1812.05905v2">arXiv · Tuomas Haarnoja, Aurick Zhou, Kristian Hartikainen, George Tucker, Sehoon Ha, Jie Tan, Vikash Kumar, Henry Zhu, Abhishek Gupta, Pieter Abbeel and Sergey Levine, Soft Actor-Critic Algorithms and Applications, 2018</a></li>
+          <li id="s3"><a data-nb-source data-nb-kind="primary" data-nb-locator="§4.2, Eq. 10, p. 4" data-nb-note="arXiv:1802.09477v3; published at ICML 2018, PMLR 80:1587–1596." href="https://arxiv.org/abs/1802.09477v3">arXiv · Scott Fujimoto, Herke van Hoof and David Meger, Addressing Function Approximation Error in Actor-Critic Methods, 2018</a></li>
+          <li id="s4"><a data-nb-source data-nb-kind="primary" data-nb-locator="&quot;Action Space&quot; and &quot;Episode Truncation&quot;" data-nb-note="The page describes Gymnasium 1.4.0, the current release on 18 December 2026; Pendulum-v1 has behaved the same since 1.0.0." href="https://gymnasium.farama.org/environments/classic_control/pendulum/">Farama Foundation · Gymnasium 1.4.0 documentation, Pendulum</a></li>
+          <li id="s5"><a data-nb-source data-nb-kind="primary" data-nb-locator="§4.2, Eqs. 9–11, pp. 5–6" data-nb-note="arXiv:1801.01290v1, the first version (4 January 2018), with a Gaussian-mixture policy, one Q-function and a likelihood-ratio gradient." href="https://arxiv.org/abs/1801.01290v1">arXiv · Tuomas Haarnoja, Aurick Zhou, Pieter Abbeel and Sergey Levine, Soft Actor-Critic: Off-Policy Maximum Entropy Deep Reinforcement Learning with a Stochastic Actor, first version, 2018</a></li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
