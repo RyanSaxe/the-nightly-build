@@ -1,0 +1,425 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>UCB1 holds each bad arm to logarithmically many pulls · Reinforcement Learning</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "reinforcement-learning",
+        "slug": "ucb-and-regret",
+        "template": "lesson",
+        "title": "UCB1 holds each bad arm to logarithmically many pulls",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-19",
+        "tags": ["exploration", "bandits", "regret", "ucb", "hoeffding"],
+        "sources": 3,
+        "words": 4630,
+        "reading_minutes": 20,
+        "dek": "Each bad arm adds its gap to the regret on every pull, so UCB1, which pulls a bad arm on the order of ln T / Δ² times, loses the most on the arm closest to the best.",
+        "harness": "Claude Code",
+        "model": "claude-opus-5-5"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Reinforcement Learning</div>
+        <h1 class="nb-title">UCB1 holds each bad arm to logarithmically many pulls</h1>
+        <p class="nb-dekline">Each bad arm adds its gap to the regret on every pull, so UCB1, which pulls a bad arm on the order of ln&nbsp;T&nbsp;/&nbsp;Δ² times, loses the most on the arm closest to the best.</p>
+        <div class="nb-byline">
+          <span>20 min read</span><span>2026-12-19</span>
+        </div>
+      </header>
+
+      <section class="nb-bookend" data-nb-section="why" id="why">
+        <p class="nb-bookend-name">Why this matters</p>
+        <div class="nb-bookend-rule"></div>
+        <p>An agent scored on every reward it collects pays for each exploratory move. On a bandit, a problem with one state whose actions are called arms, ε-greedy with a fixed ε keeps pulling the arms it ranks lower at the same rate however much it has learned. Its losses grow in proportion to the number of pulls. The loss against always pulling the best arm is the regret, and it equals each arm's gap in value times its number of pulls, summed over arms. Adding to each action value a bonus that shrinks with the arm's pull count gives an upper confidence bound, and UCB1 sizes the bonus with Hoeffding's inequality. Once you have derived its bound of 8&nbsp;ln&nbsp;T&nbsp;/&nbsp;Δ² pulls for each arm worse than the best, the gaps alone tell you which arm carries most of UCB1's regret. The next lesson puts the same kind of bonus on states.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Background</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="../reinforcement-learning/environments-and-the-rl-problem.html">The value of a state is an average you can solve for</a>: the Markov decision process, the return, and the backup diagram that Fig.&nbsp;1 draws for a single state.</dd>
+          <dt>02</dt>
+          <dd><a href="../reinforcement-learning/finding-optimal-policies.html">Two improvements find the best policy</a>: the optimal value <span class="nb-math-in">v_*</span> that regret is measured against.</dd>
+          <dt>03</dt>
+          <dd><a href="../reinforcement-learning/action-values-from-samples.html">Action values let an agent improve its policy from episodes alone</a>: action values estimated as averages of returns, which on a bandit are averages of one arm's rewards.</dd>
+          <dt>04</dt>
+          <dd><a href="../reinforcement-learning/epsilon-greedy-exploration.html">ε-greedy control settles for the best policy that keeps exploring</a>: ε-greedy, the greedy stall that the run with no bonus repeats, and the best ε-soft policy that Problem&nbsp;2 uses.</dd>
+        </dl>
+      </section>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>A fixed ε keeps pulling arm 3 long after ranking it last</h2>
+        <p>This lesson's environment has one state and four actions. Each action ends the episode with a reward of 1 or 0, and action <span class="nb-math-in">a</span> pays 1 with probability 0.9, 0.8, 0.6 or 0.4 for <span class="nb-math-in">a</span> = 0 to 3 (Fig.&nbsp;1). It is a <a href="../reinforcement-learning/environments-and-the-rl-problem.html">Markov decision process</a> with a single state, the case Sutton and Barto call a bandit problem.<sup class="nb-cite"><a href="#s1" data-nb-locator="Part I introduction, p. 23">1</a></sup> Its actions are called arms, and taking one is a pull.</p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 272" role="img" aria-label="The bandit as a one-state problem. One state branches into four actions, arms 0 to 3, and each action ends the episode with reward 1 with probability 0.9, 0.8, 0.6 or 0.4. Below, bars show each arm's action value q-star against the best value v-star of 0.9, with gaps 0, 0.1, 0.3 and 0.5." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"><circle cx="200" cy="26" r="10" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.4"/><text x="218.0" y="30.0" text-anchor="start" style="font-family:var(--sans);font-size:11px;fill:var(--ink-soft)">the one state</text><line x1="200.0" y1="36.0" x2="62.0" y2="78.0" style="stroke:var(--ink-soft);stroke-width:1.2;fill:none"/><circle cx="62" cy="82" r="5" style="fill:var(--ink)"/><text x="71.0" y="86.0" text-anchor="start" style="font-family:var(--sans);font-size:11px;fill:var(--ink);font-weight:600">arm 0</text><line x1="62.0" y1="87.0" x2="62.0" y2="112.0" style="stroke:var(--ink-soft);stroke-width:1.2;fill:none"/><rect x="56" y="112" width="12" height="12" style="fill:var(--ink-soft);fill-opacity:0.35;stroke:var(--ink-soft);stroke-width:1"/><text x="62.0" y="140.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">reward 1 with</text><text x="62.0" y="152.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">probability 0.9</text><line x1="200.0" y1="36.0" x2="154.0" y2="78.0" style="stroke:var(--ink-soft);stroke-width:1.2;fill:none"/><circle cx="154" cy="82" r="5" style="fill:var(--chart-2)"/><text x="163.0" y="86.0" text-anchor="start" style="font-family:var(--sans);font-size:11px;fill:var(--chart-2);font-weight:600">arm 1</text><line x1="154.0" y1="87.0" x2="154.0" y2="112.0" style="stroke:var(--ink-soft);stroke-width:1.2;fill:none"/><rect x="148" y="112" width="12" height="12" style="fill:var(--ink-soft);fill-opacity:0.35;stroke:var(--ink-soft);stroke-width:1"/><text x="154.0" y="140.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">reward 1 with</text><text x="154.0" y="152.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">probability 0.8</text><line x1="200.0" y1="36.0" x2="246.0" y2="78.0" style="stroke:var(--ink-soft);stroke-width:1.2;fill:none"/><circle cx="246" cy="82" r="5" style="fill:var(--chart-3)"/><text x="255.0" y="86.0" text-anchor="start" style="font-family:var(--sans);font-size:11px;fill:var(--chart-3);font-weight:600">arm 2</text><line x1="246.0" y1="87.0" x2="246.0" y2="112.0" style="stroke:var(--ink-soft);stroke-width:1.2;fill:none"/><rect x="240" y="112" width="12" height="12" style="fill:var(--ink-soft);fill-opacity:0.35;stroke:var(--ink-soft);stroke-width:1"/><text x="246.0" y="140.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">reward 1 with</text><text x="246.0" y="152.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">probability 0.6</text><line x1="200.0" y1="36.0" x2="338.0" y2="78.0" style="stroke:var(--ink-soft);stroke-width:1.2;fill:none"/><circle cx="338" cy="82" r="5" style="fill:var(--chart-5)"/><text x="347.0" y="86.0" text-anchor="start" style="font-family:var(--sans);font-size:11px;fill:var(--chart-5);font-weight:600">arm 3</text><line x1="338.0" y1="87.0" x2="338.0" y2="112.0" style="stroke:var(--ink-soft);stroke-width:1.2;fill:none"/><rect x="332" y="112" width="12" height="12" style="fill:var(--ink-soft);fill-opacity:0.35;stroke:var(--ink-soft);stroke-width:1"/><text x="338.0" y="140.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">reward 1 with</text><text x="338.0" y="152.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">probability 0.4</text><text x="14.0" y="122.0" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft);font-style:italic">end</text><rect x="44.0" y="185.5" width="36.0" height="76.5" style="fill:var(--ink);fill-opacity:0.28;stroke:var(--ink);stroke-width:1"/><text x="62.0" y="198.5" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink);font-weight:600">0.9</text><text x="84.0" y="199.5" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--chart-4)">Δ = 0</text><rect x="136.0" y="194.0" width="36.0" height="68.0" style="fill:var(--chart-2);fill-opacity:0.28;stroke:var(--chart-2);stroke-width:1"/><text x="154.0" y="207.0" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink);font-weight:600">0.8</text><rect x="136.0" y="185.5" width="36.0" height="8.5" style="fill:var(--chart-4);fill-opacity:0.16"/><line x1="176.0" y1="185.5" x2="176.0" y2="194.0" style="stroke:var(--chart-4);stroke-width:1.4;fill:none"/><line x1="173.0" y1="185.5" x2="179.0" y2="185.5" style="stroke:var(--chart-4);stroke-width:1.4;fill:none"/><line x1="173.0" y1="194.0" x2="179.0" y2="194.0" style="stroke:var(--chart-4);stroke-width:1.4;fill:none"/><text x="181.0" y="204.0" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--chart-4)">Δ = 0.1</text><rect x="228.0" y="211.0" width="36.0" height="51.0" style="fill:var(--chart-3);fill-opacity:0.28;stroke:var(--chart-3);stroke-width:1"/><text x="246.0" y="224.0" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink);font-weight:600">0.6</text><rect x="228.0" y="185.5" width="36.0" height="25.5" style="fill:var(--chart-4);fill-opacity:0.16"/><line x1="268.0" y1="185.5" x2="268.0" y2="211.0" style="stroke:var(--chart-4);stroke-width:1.4;fill:none"/><line x1="265.0" y1="185.5" x2="271.0" y2="185.5" style="stroke:var(--chart-4);stroke-width:1.4;fill:none"/><line x1="265.0" y1="211.0" x2="271.0" y2="211.0" style="stroke:var(--chart-4);stroke-width:1.4;fill:none"/><text x="273.0" y="202.2" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--chart-4)">Δ = 0.3</text><rect x="320.0" y="228.0" width="36.0" height="34.0" style="fill:var(--chart-5);fill-opacity:0.28;stroke:var(--chart-5);stroke-width:1"/><text x="338.0" y="241.0" text-anchor="middle" style="font-family:var(--sans);font-size:11px;fill:var(--ink);font-weight:600">0.4</text><rect x="320.0" y="185.5" width="36.0" height="42.5" style="fill:var(--chart-4);fill-opacity:0.16"/><line x1="360.0" y1="185.5" x2="360.0" y2="228.0" style="stroke:var(--chart-4);stroke-width:1.4;fill:none"/><line x1="357.0" y1="185.5" x2="363.0" y2="185.5" style="stroke:var(--chart-4);stroke-width:1.4;fill:none"/><line x1="357.0" y1="228.0" x2="363.0" y2="228.0" style="stroke:var(--chart-4);stroke-width:1.4;fill:none"/><text x="365.0" y="210.8" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--chart-4)">Δ = 0.5</text><line x1="36.0" y1="185.5" x2="392.0" y2="185.5" style="stroke:var(--ink);stroke-width:1.1;stroke-dasharray:4 3;fill:none"/><text x="6.0" y="181.5" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink);font-weight:600">v* = 0.9</text><line x1="36.0" y1="262.0" x2="392.0" y2="262.0" style="stroke:var(--ink-soft);stroke-width:1;fill:none"/><text x="6.0" y="222.0" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-style:italic">q*(a)</text></svg>
+          <figcaption>Fig.&nbsp;1 · The four-armed bandit as a backup diagram with one state, above each arm's action value and its gap Δ to <span class="nb-math-in">v_*</span>. From <code>bandit.py</code>.</figcaption>
+        </figure>
+        <p>An episode is one pull, so its return is its one reward and the discount never acts. The <a href="../reinforcement-learning/action-values-from-samples.html">action value</a> of arm <span class="nb-math-in">a</span> is its mean, <span class="nb-math-in">q_*(a)</span>, and the <a href="../reinforcement-learning/finding-optimal-policies.html">optimal value</a> of the state is <span class="nb-math-in">v_* = 0.9</span>, from pulling arm 0 every time. The agent knows none of the means. After <span class="nb-math-in">t</span> pulls in all, it has pulled arm <span class="nb-math-in">a</span> <span class="nb-math-in">N_t(a)</span> times, and its estimate <span class="nb-math-in">Q_t(a)</span> is the average of that arm's rewards.</p>
+        <p>We run <a href="../reinforcement-learning/epsilon-greedy-exploration.html">ε-greedy</a> with ε fixed at 0.1 for 200 runs of 1,000,000 pulls, each starting with one pull of every arm. After 10,000 pulls the agent ranks arm 3 last, and the runs' averages for it have a standard deviation of 0.03. By 1,000,000 pulls it has pulled arm 3 about 25,000 times, one pull in 40, and each of those pulls pays 0.5 less on average than a pull of arm 0.</p>
+        <p>Scoring a run by the policy it ends with would miss this cost. On a bandit every pull pays out, so a rule should be scored on the rewards of all its <span class="nb-math-in">T</span> pulls, including the ones it collected while learning. The score should also show which arms the loss came from.</p>
+      </section>
+
+      <section data-nb-section="regret" id="regret">
+        <h2>Regret is gap times pulls, summed over arms</h2>
+        <p>An agent that knew the means would pull arm 0 every time and expect <span class="nb-math-in">T v_*</span> from <span class="nb-math-in">T</span> pulls. The regret is how far the agent's expected total falls short of that, with <span class="nb-math-in">X_t</span> the reward of pull <span class="nb-math-in">t</span> and <span class="nb-math-in">A_t</span> its arm.<sup class="nb-cite"><a href="#s2" data-nb-locator="Section 4.4, equation 4.1">2</a></sup></p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">R_T = T v_* - \mathbb{E}\Bigl[\sum_{t=1}^{T} X_t\Bigr]</div>
+        </figure>
+        <p>Each pull of arm <span class="nb-math-in">a</span> costs <span class="nb-math-in">\Delta_a = v_* - q_*(a)</span> on average, the arm's gap: 0, 0.1, 0.3 and 0.5 here. An arm with a positive gap is a bad arm. Given its arm, a pull's expected reward is that arm's value, <span class="nb-math-in">\mathbb{E}[X_t \mid A_t] = q_*(A_t)</span>, so the regret is the expected sum of the gaps of the arms pulled. Grouping that sum by arm counts each gap once per pull of its arm.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">R_T = \mathbb{E}\Bigl[\sum_{t=1}^{T} \Delta_{A_t}\Bigr] = \sum_a \htmlClass{nb-mc1}{\Delta_a}\, \htmlClass{nb-mc2}{\mathbb{E}[N_T(a)]}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">\Delta_a</span><span>what one pull of arm <span class="nb-math-in">a</span> costs on average</span></li>
+            <li><span class="nb-math-term nb-mc2">\mathbb{E}[N_T(a)]</span><span>how many of the <span class="nb-math-in">T</span> pulls the rule spends on arm <span class="nb-math-in">a</span></span></li>
+          </ul>
+          <figcaption>The regret decomposition, Lemma 4.5 of Lattimore and Szepesvári and equation (5) of Auer, Cesa-Bianchi and Fischer.<sup class="nb-cite"><a href="#s2" data-nb-locator="Section 4.5, Lemma 4.5, equation 4.5">2</a></sup><sup class="nb-cite"><a href="#s3" data-nb-locator="Section 3, equation 5, p. 241">3</a></sup></figcaption>
+        </figure>
+        <p>The code scores each run by the sum inside the expectation, <span class="nb-math-in">\sum_t \Delta_{A_t}</span>, which Lattimore and Szepesvári call the pseudo-regret.<sup class="nb-cite"><a href="#s2" data-nb-locator="Section 4.8, note 4">2</a></sup> It equals <span class="nb-math-in">\sum_a \Delta_a N_T(a)</span> exactly in every run, because it is the same sum grouped by arm. A score built from rewards, <span class="nb-math-in">T v_* - \sum_t X_t</span>, would add reward noise with mean zero, which the decomposition does not contain.</p>
+        <p>The bandit fixes the gaps, so rules differ only in how fast they let the bad arms' counts grow. Under a fixed ε, every pull after the first <span class="nb-math-in">K</span> picks arm <span class="nb-math-in">a</span> with probability at least <span class="nb-math-in">\varepsilon / K</span>, where <span class="nb-math-in">K = 4</span> is the number of arms. So <span class="nb-math-in">\mathbb{E}[N_T(a)] \ge \varepsilon (T - K) / K</span>, and the regret grows at least in proportion to <span class="nb-math-in">T</span>.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">R_T \ge \frac{\varepsilon}{K}\,(T - K) \sum_a \Delta_a</div>
+        </figure>
+        <p>The regret per pull tends to <span class="nb-math-in">(\varepsilon / K) \sum_a \Delta_a</span>, since the greedy pulls eventually all go to the best arm.<sup class="nb-cite"><a href="#s2" data-nb-locator="Exercise 6.7(a)">2</a></sup> Here that is <span class="nb-math-in">0.1 / 4 \times 0.9 = 0.0225</span>, and the runs lost 0.0225 per pull over their last 900,000 pulls.</p>
+        <p>Fig.&nbsp;2 draws the decomposition for these runs, with each bad arm as a rectangle as tall as its gap and as wide as its mean pull count. The areas add up to the regret. The widths are nearly equal, so arm 3, with the largest gap, carries 56% of it. A better rule would pull an arm less as the evidence against it builds, and it needs a measure of how much evidence a pull adds.</p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 232" role="img" aria-label="Regret of fixed epsilon-greedy after 1,000,000 pulls drawn as area. Arms 3, 2 and 1 each get about 25,000 pulls, so the three rectangles have equal widths and heights 0.5, 0.3 and 0.1. Arm 3's rectangle is the largest, 56 percent of the regret." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"><rect x="52.0" y="50.0" width="104.5" height="142.0" style="fill:var(--chart-5);fill-opacity:0.3;stroke:var(--chart-5);stroke-width:1"/><text x="104.2" y="32.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--chart-5);font-weight:600">arm 3</text><text x="104.2" y="44.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--chart-5);font-weight:600">24,996 pulls · 56%</text><rect x="156.5" y="106.8" width="104.6" height="85.2" style="fill:var(--chart-3);fill-opacity:0.3;stroke:var(--chart-3);stroke-width:1"/><text x="208.8" y="88.8" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--chart-3);font-weight:600">arm 2</text><text x="208.8" y="100.8" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--chart-3);font-weight:600">25,017 pulls · 33%</text><rect x="261.0" y="163.6" width="105.0" height="28.4" style="fill:var(--chart-2);fill-opacity:0.3;stroke:var(--chart-2);stroke-width:1"/><text x="313.5" y="145.6" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--chart-2);font-weight:600">arm 1</text><text x="313.5" y="157.6" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--chart-2);font-weight:600">25,115 pulls · 11%</text><line x1="52.0" y1="192.0" x2="52.0" y2="196.0" style="stroke:var(--ink-soft);stroke-width:1;fill:none"/><text x="52.0" y="207.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">0</text><line x1="156.5" y1="192.0" x2="156.5" y2="196.0" style="stroke:var(--ink-soft);stroke-width:1;fill:none"/><text x="156.5" y="207.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">25,000</text><line x1="261.0" y1="192.0" x2="261.0" y2="196.0" style="stroke:var(--ink-soft);stroke-width:1;fill:none"/><text x="261.0" y="207.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">50,000</text><line x1="365.5" y1="192.0" x2="365.5" y2="196.0" style="stroke:var(--ink-soft);stroke-width:1;fill:none"/><text x="365.5" y="207.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">75,000</text><line x1="52.0" y1="192.0" x2="366.0" y2="192.0" style="stroke:var(--ink-soft);stroke-width:1;fill:none"/><line x1="52.0" y1="192.0" x2="52.0" y2="46.0" style="stroke:var(--ink-soft);stroke-width:1;fill:none"/><line x1="48.0" y1="163.6" x2="52.0" y2="163.6" style="stroke:var(--ink-soft);stroke-width:1;fill:none"/><text x="45.0" y="167.1" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">0.1</text><line x1="48.0" y1="106.8" x2="52.0" y2="106.8" style="stroke:var(--ink-soft);stroke-width:1;fill:none"/><text x="45.0" y="110.3" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">0.3</text><line x1="48.0" y1="50.0" x2="52.0" y2="50.0" style="stroke:var(--ink-soft);stroke-width:1;fill:none"/><text x="45.0" y="53.5" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">0.5</text><text x="45.0" y="195.5" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">0</text><text transform="rotate(-90 12 121.0)" x="12.0" y="121.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-style:italic">gap Δ</text><text x="209.0" y="224.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft)">pulls of arms 3, 2 and 1, laid end to end</text><text x="52.0" y="16.0" text-anchor="start" style="font-family:var(--sans);font-size:11.5px;fill:var(--ink);font-weight:600">fixed ε = 0.1 after 1,000,000 pulls · regret 22,515</text></svg>
+          <figcaption>Fig.&nbsp;2 · Regret of the fixed-ε runs after 1,000,000 pulls as area, each bad arm's gap times its mean pull count over 200 runs. From <code>regret.py</code>.</figcaption>
+        </figure>
+      </section>
+
+      <section data-nb-section="bonus" id="bonus">
+        <h2>Hoeffding's inequality sets the size of the bonus</h2>
+        <p>Suppose the agent had, for each arm, a number the arm's mean is very unlikely to exceed. Always pulling the arm with the highest number, it would pull a bad arm only while that arm's number stayed above <span class="nb-math-in">v_*</span>, and that stops once the arm has enough pulls. Such a number comes from Hoeffding's inequality, using only an average and a count.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} \Pr\bigl(\bar X_s \ge \mu + w\bigr) &amp;\le e^{-2 s w^2} \\ \Pr\bigl(\bar X_s \le \mu - w\bigr) &amp;\le e^{-2 s w^2} \end{aligned}</div>
+          <figcaption>Hoeffding's inequality for the average <span class="nb-math-in">\bar X_s</span> of <span class="nb-math-in">s</span> independent rewards in [0, 1] with mean <span class="nb-math-in">\mu</span>, and any width <span class="nb-math-in">w \ge 0</span>.<sup class="nb-cite"><a href="#s2" data-nb-locator="Section 5.4, note 4, equation 5.8">2</a></sup><sup class="nb-cite"><a href="#s3" data-nb-locator="Section 3, Fact 1, p. 242">3</a></sup></figcaption>
+        </figure>
+        <p>The probability bound falls with the pull count <span class="nb-math-in">s</span> and with the square of the width <span class="nb-math-in">w</span>. For a bound that fails with probability <span class="nb-math-in">t^{-4}</span> after <span class="nb-math-in">t</span> pulls in all, set <span class="nb-math-in">e^{-2 s w^2} = t^{-4}</span> and solve for the width.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">w = \sqrt{\frac{2 \ln t}{s}}</div>
+        </figure>
+        <p>The power 4 is what the proof below needs. At each <span class="nb-math-in">t</span> it adds up failure probabilities over as many as <span class="nb-math-in">t^2</span> pairs of pull counts, and <span class="nb-math-in">t^2 \cdot t^{-4} = t^{-2}</span> still sums to a finite total over a whole run.</p>
+        <p>UCB1 adds that width to each arm's average as a bonus and pulls the arm with the largest sum, after pulling every arm once.<sup class="nb-cite"><a href="#s3" data-nb-locator="Section 2, Figure 1, p. 237">3</a></sup></p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">A_{t+1} = \arg\max_a \Bigl[\, \htmlClass{nb-mc1}{Q_t(a)} + \htmlClass{nb-mc2}{\sqrt{\frac{2 \ln t}{N_t(a)}}} \,\Bigr]</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">Q_t(a)</span><span>the arm's average reward after <span class="nb-math-in">t</span> pulls in all</span></li>
+            <li><span class="nb-math-term nb-mc2">\sqrt{2 \ln t / N_t(a)}</span><span>the bonus, which shrinks with the arm's own count and grows slowly with <span class="nb-math-in">t</span></span></li>
+          </ul>
+          <figcaption>UCB1, from Figure 1 of Auer, Cesa-Bianchi and Fischer.<sup class="nb-cite"><a href="#s3" data-nb-locator="Section 2, Figure 1, p. 237">3</a></sup></figcaption>
+        </figure>
+        <p>The sum is an upper confidence bound on <span class="nb-math-in">q_*(a)</span>, the arm's upper bound for short. Sutton and Barto write the bonus as <span class="nb-math-in">c \sqrt{\ln t / N_t(a)}</span>, with <span class="nb-math-in">c &gt; 0</span> setting how much the agent explores, and <span class="nb-math-in">c = \sqrt 2</span> is UCB1.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 2.7, equation 2.10, pp. 35-36">1</a></sup></p>
+        <p>An arm left unpulled sees its bonus grow with <span class="nb-math-in">\ln t</span> until its upper bound is the largest, so no arm is dropped for good. A pull shrinks the arm's bonus and usually lowers its upper bound. In the run of Fig.&nbsp;3 the four upper bounds are within 0.006 of each other after 1,000 pulls. After 1,000,000 they all round to 0.904 or 0.905, and each bad arm's bonus is close to its gap.</p>
+        <figure class="nb-figure">
+<div style="display: flex; flex-wrap: wrap; gap: 1rem"><svg viewBox="0 0 260 236" role="img" aria-label="UCB1 in run 0 after 1,000 pulls. For each arm a dot marks the average and a bar rises by the bonus to the top. The tops are 1.036, 1.033, 1.030, 1.032 for arms 0 to 3, all within 0.006 of each other. Pull counts are 697, 190, 81, 32." style="flex: 1 1 18rem; min-width: 0; height: auto"><line x1="40.0" y1="175.2" x2="250.0" y2="175.2" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.35;fill:none"/><text x="34.0" y="178.8" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">0.4</text><line x1="40.0" y1="133.8" x2="250.0" y2="133.8" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.35;fill:none"/><text x="34.0" y="137.2" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">0.6</text><line x1="40.0" y1="92.2" x2="250.0" y2="92.2" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.35;fill:none"/><text x="34.0" y="95.8" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">0.8</text><line x1="40.0" y1="50.8" x2="250.0" y2="50.8" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.35;fill:none"/><text x="34.0" y="54.3" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">1.0</text><line x1="40.0" y1="43.3" x2="250.0" y2="43.3" style="stroke:var(--chart-4);stroke-width:1.1;stroke-dasharray:4 3;fill:none"/><text x="250.0" y="38.3" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--chart-4)">highest upper bound 1.036</text><line x1="59.0" y1="71.5" x2="77.0" y2="71.5" style="stroke:var(--ink-soft);stroke-width:1.6;fill:none"/><rect x="62.0" y="43.3" width="12.0" height="29.3" style="fill:var(--ink);fill-opacity:0.3;stroke:var(--ink);stroke-width:1"/><circle cx="68" cy="72.5" r="3.6" style="fill:var(--ink)"/><text x="68.0" y="210.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink);font-weight:600">arm 0</text><text x="68.0" y="223.0" text-anchor="middle" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">697</text><line x1="111.0" y1="92.2" x2="129.0" y2="92.2" style="stroke:var(--ink-soft);stroke-width:1.6;fill:none"/><rect x="114.0" y="43.9" width="12.0" height="56.0" style="fill:var(--chart-2);fill-opacity:0.3;stroke:var(--chart-2);stroke-width:1"/><circle cx="120" cy="99.9" r="3.6" style="fill:var(--chart-2)"/><text x="120.0" y="210.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--chart-2);font-weight:600">arm 1</text><text x="120.0" y="223.0" text-anchor="middle" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">190</text><line x1="163.0" y1="133.8" x2="181.0" y2="133.8" style="stroke:var(--ink-soft);stroke-width:1.6;fill:none"/><rect x="166.0" y="44.5" width="12.0" height="85.7" style="fill:var(--chart-3);fill-opacity:0.3;stroke:var(--chart-3);stroke-width:1"/><circle cx="172" cy="130.2" r="3.6" style="fill:var(--chart-3)"/><text x="172.0" y="210.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--chart-3);font-weight:600">arm 2</text><text x="172.0" y="223.0" text-anchor="middle" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">81</text><line x1="215.0" y1="175.2" x2="233.0" y2="175.2" style="stroke:var(--ink-soft);stroke-width:1.6;fill:none"/><rect x="218.0" y="44.1" width="12.0" height="136.3" style="fill:var(--chart-5);fill-opacity:0.3;stroke:var(--chart-5);stroke-width:1"/><circle cx="224" cy="180.4" r="3.6" style="fill:var(--chart-5)"/><text x="224.0" y="210.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--chart-5);font-weight:600">arm 3</text><text x="224.0" y="223.0" text-anchor="middle" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">32</text><text x="34.0" y="223.0" text-anchor="end" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">pulls</text><text x="40.0" y="16.0" text-anchor="start" style="font-family:var(--sans);font-size:11.5px;fill:var(--ink);font-weight:600">run 0 after 1,000 pulls</text></svg><svg viewBox="0 0 260 236" role="img" aria-label="UCB1 in run 0 after 1,000,000 pulls. For each arm a dot marks the average and a bar rises by the bonus to the top. The tops are 0.905, 0.905, 0.904, 0.905 for arms 0 to 3, all within 0.002 of each other. Pull counts are 997,173, 2,367, 346, 114." style="flex: 1 1 18rem; min-width: 0; height: auto"><line x1="40.0" y1="175.2" x2="250.0" y2="175.2" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.35;fill:none"/><text x="34.0" y="178.8" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">0.4</text><line x1="40.0" y1="133.8" x2="250.0" y2="133.8" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.35;fill:none"/><text x="34.0" y="137.2" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">0.6</text><line x1="40.0" y1="92.2" x2="250.0" y2="92.2" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.35;fill:none"/><text x="34.0" y="95.8" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">0.8</text><line x1="40.0" y1="50.8" x2="250.0" y2="50.8" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.35;fill:none"/><text x="34.0" y="54.3" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">1.0</text><line x1="40.0" y1="70.5" x2="250.0" y2="70.5" style="stroke:var(--chart-4);stroke-width:1.1;stroke-dasharray:4 3;fill:none"/><text x="250.0" y="65.5" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--chart-4)">highest upper bound 0.905</text><line x1="59.0" y1="71.5" x2="77.0" y2="71.5" style="stroke:var(--ink-soft);stroke-width:1.6;fill:none"/><rect x="62.0" y="70.5" width="12.0" height="1.0" style="fill:var(--ink);fill-opacity:0.3;stroke:var(--ink);stroke-width:1"/><circle cx="68" cy="71.5" r="3.6" style="fill:var(--ink)"/><text x="68.0" y="210.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink);font-weight:600">arm 0</text><text x="68.0" y="223.0" text-anchor="middle" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">997,173</text><line x1="111.0" y1="92.2" x2="129.0" y2="92.2" style="stroke:var(--ink-soft);stroke-width:1.6;fill:none"/><rect x="114.0" y="70.5" width="12.0" height="22.4" style="fill:var(--chart-2);fill-opacity:0.3;stroke:var(--chart-2);stroke-width:1"/><circle cx="120" cy="92.9" r="3.6" style="fill:var(--chart-2)"/><text x="120.0" y="210.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--chart-2);font-weight:600">arm 1</text><text x="120.0" y="223.0" text-anchor="middle" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">2,367</text><line x1="163.0" y1="133.8" x2="181.0" y2="133.8" style="stroke:var(--ink-soft);stroke-width:1.6;fill:none"/><rect x="166.0" y="70.7" width="12.0" height="58.7" style="fill:var(--chart-3);fill-opacity:0.3;stroke:var(--chart-3);stroke-width:1"/><circle cx="172" cy="129.4" r="3.6" style="fill:var(--chart-3)"/><text x="172.0" y="210.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--chart-3);font-weight:600">arm 2</text><text x="172.0" y="223.0" text-anchor="middle" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">346</text><line x1="215.0" y1="175.2" x2="233.0" y2="175.2" style="stroke:var(--ink-soft);stroke-width:1.6;fill:none"/><rect x="218.0" y="70.5" width="12.0" height="102.3" style="fill:var(--chart-5);fill-opacity:0.3;stroke:var(--chart-5);stroke-width:1"/><circle cx="224" cy="172.8" r="3.6" style="fill:var(--chart-5)"/><text x="224.0" y="210.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--chart-5);font-weight:600">arm 3</text><text x="224.0" y="223.0" text-anchor="middle" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">114</text><text x="34.0" y="223.0" text-anchor="end" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">pulls</text><text x="40.0" y="16.0" text-anchor="start" style="font-family:var(--sans);font-size:11.5px;fill:var(--ink);font-weight:600">run 0 after 1,000,000 pulls</text></svg></div>
+          <figcaption>Fig.&nbsp;3 · UCB1 in run 0. A dot marks each arm's average, a bar its bonus up to the arm's upper bound, and a grey tick its mean. From <code>regret.py</code>.</figcaption>
+        </figure>
+        <p><code>bandit.py</code> holds the environment and both rules. Every array has one row per run, so 200 runs advance together, and ties between arms are broken at random.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">bandit.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.10"
+# dependencies = ["numpy"]
+# ///
+"""A four-armed Bernoulli bandit and two rules that pick arms from sample
+averages. Every function runs many independent runs at once: row r of each
+array belongs to run r."""
+
+import numpy as np
+
+MEANS = np.array([0.9, 0.8, 0.6, 0.4])  # q*(a); arm 0 is the best arm
+K = len(MEANS)
+GAPS = MEANS.max() - MEANS  # the gap of arm a, v* - q*(a)
+
+
+def pull(arms, rng):
+    """One episode per run: the single state, one action, then the end.
+    The reward is 1 with probability MEANS[arm] and 0 otherwise."""
+    return (rng.random(len(arms)) &lt; MEANS[arms]).astype(float)
+
+
+def argmax(scores, rng):
+    """The highest-scoring arm in each row, with ties broken at random."""
+    best = scores == scores.max(axis=1, keepdims=True)
+    return (best * rng.random(scores.shape)).argmax(axis=1)
+
+
+def eps_greedy(eps):
+    """The arm with the best average, or with probability eps a uniformly
+    random arm. eps stays fixed for the whole run."""
+    def choose(t, sums, counts, rng):
+        greedy = argmax(sums / counts, rng)
+        explore = rng.random(len(greedy)) &lt; eps
+        return np.where(explore, rng.integers(K, size=len(greedy)), greedy)
+    return choose
+
+
+def ucb(c):
+    """The arm with the largest average + c * sqrt(ln t / count), where t is
+    the number of pulls so far. c = sqrt(2) is UCB1, and c = 0 is greedy."""
+    def choose(t, sums, counts, rng):
+        return argmax(sums / counts + c * np.sqrt(np.log(t) / counts), rng)
+    return choose
+
+
+def run(choose, T, runs, seed, checks):
+    """Pull each arm once, then let `choose` pick every later pull, up to T.
+    Returns, for each t in `checks`, every run's pull counts N_t(a) and
+    averages Q_t(a) after t pulls."""
+    rng = np.random.default_rng(seed)
+    rows = np.arange(runs)
+    sums, counts, saved = np.zeros((runs, K)), np.zeros((runs, K)), {}
+    for t in range(T):  # t pulls are done, and this is pull t + 1
+        arms = np.full(runs, t) if t &lt; K else choose(t, sums, counts, rng)
+        sums[rows, arms] += pull(arms, rng)
+        counts[rows, arms] += 1
+        if t + 1 in checks:
+            saved[t + 1] = counts.copy(), sums / counts
+    return saved</code></pre>
+        </figure>
+      </section>
+
+      <section data-nb-section="pull-bound" id="pull-bound">
+        <h2>After 8 ln T / Δ² pulls a bad arm needs a failed bound</h2>
+        <p>The proof bounds the expected pulls of one bad arm <span class="nb-math-in">i</span> in <span class="nb-math-in">T</span> pulls. It grants arm <span class="nb-math-in">i</span> its first <span class="nb-math-in">\ell</span> pulls and shows that each later pull needs a Hoeffding bound to fail.<sup class="nb-cite"><a href="#s3" data-nb-locator="Proof of Theorem 1, pp. 242-243">3</a></sup> Write <span class="nb-math-in">c_{t,s} = \sqrt{2 \ln t / s}</span> for the bonus of an arm with <span class="nb-math-in">s</span> pulls, and <span class="nb-math-in">\bar X_{a,s}</span> for the average of arm <span class="nb-math-in">a</span>'s first <span class="nb-math-in">s</span> rewards. Each arm's rewards can be drawn in advance as a list, so <span class="nb-math-in">\bar X_{a,s}</span> averages <span class="nb-math-in">s</span> independent rewards whenever the pulls happen. A star marks the best arm, and <span class="nb-math-in">\mathbb{I}\{\cdot\}</span> is 1 when its condition holds and 0 otherwise.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">N_T(i) \le \ell + \sum_{t=K}^{T-1} \mathbb{I}\bigl\{A_{t+1} = i,\ N_t(i) \ge \ell\bigr\}</div>
+        </figure>
+        <p>Arm <span class="nb-math-in">i</span> is pulled after <span class="nb-math-in">t</span> pulls only if its upper bound is at least the best arm's. With <span class="nb-math-in">s</span> pulls of the best arm and <span class="nb-math-in">s_i</span> of arm <span class="nb-math-in">i</span>, that needs at least one of three events.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} &amp;\text{(a)}\quad \bar X_{*,s} \le v_* - c_{t,s} \\ &amp;\text{(b)}\quad \bar X_{i,s_i} \ge q_*(i) + c_{t,s_i} \\ &amp;\text{(c)}\quad v_* &lt; q_*(i) + 2\, c_{t,s_i} \end{aligned}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term">\text{(a)}</span><span>the best arm's upper bound is at or below its mean</span></li>
+            <li><span class="nb-math-term">\text{(b)}</span><span>arm <span class="nb-math-in">i</span>'s average exceeds its mean by at least its bonus</span></li>
+            <li><span class="nb-math-term">\text{(c)}</span><span>arm <span class="nb-math-in">i</span>'s bonus is still more than half its gap</span></li>
+          </ul>
+        </figure>
+        <p>If all three fail, then <span class="nb-math-in">\bar X_{*,s} + c_{t,s} &gt; v_* \ge q_*(i) + 2 c_{t,s_i} &gt; \bar X_{i,s_i} + c_{t,s_i}</span>, and arm <span class="nb-math-in">i</span>'s upper bound is below the best arm's. Event (c) cannot happen once arm <span class="nb-math-in">i</span> has <span class="nb-math-in">\ell = \lceil 8 \ln T / \Delta_i^2 \rceil</span> pulls, at any <span class="nb-math-in">t \le T</span>.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">2\, c_{t,s_i} = 2 \sqrt{\frac{2 \ln t}{s_i}} \le 2 \sqrt{\frac{2 \ln T \cdot \Delta_i^2}{8 \ln T}} = \Delta_i</div>
+        </figure>
+        <p>That step uses <span class="nb-math-in">\ln t \le \ln T</span>, which is why the sum over <span class="nb-math-in">t</span> stops at <span class="nb-math-in">T</span>. For fixed counts, Hoeffding's inequality with <span class="nb-math-in">w = c_{t,s}</span> gives events (a) and (b) probability at most <span class="nb-math-in">e^{-2 s c_{t,s}^2} = t^{-4}</span> each. The actual counts are random, so the proof cannot put them into the inequality directly. It adds up the probabilities over every pair of counts <span class="nb-math-in">(s, s_i)</span> the two arms could have, at most <span class="nb-math-in">t^2</span> pairs.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} \Pr\bigl(A_{t+1} = i,\ N_t(i) \ge \ell\bigr) &amp;\le \sum_{s=1}^{t} \sum_{s_i=\ell}^{t} \bigl(t^{-4} + t^{-4}\bigr) \\ &amp;\le 2\, t^{-2} \end{aligned}</div>
+        </figure>
+        <p>Taking expectations in the first line and summing <span class="nb-math-in">2 t^{-2}</span> over all <span class="nb-math-in">t</span>, with <span class="nb-math-in">\sum_t 1/t^2 = \pi^2/6</span> and <span class="nb-math-in">\lceil x \rceil \le x + 1</span>, bounds the pull count.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\mathbb{E}[N_T(i)] \le \frac{8 \ln T}{\Delta_i^2} + 1 + \frac{\pi^2}{3}</div>
+          <figcaption>Each bad arm's expected pulls under UCB1, the last line of Auer, Cesa-Bianchi and Fischer's proof.<sup class="nb-cite"><a href="#s3" data-nb-locator="Proof of Theorem 1, p. 243">3</a></sup></figcaption>
+        </figure>
+        <p>Putting each count into the regret decomposition gives their Theorem 1, which holds for any rewards in [0, 1] at every <span class="nb-math-in">T</span>, with no knowledge of <span class="nb-math-in">T</span> in advance.<sup class="nb-cite"><a href="#s3" data-nb-locator="Theorem 1, p. 237">3</a></sup></p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">R_T \le \sum_{i:\, \Delta_i &gt; 0} \Bigl(\frac{8 \ln T}{\Delta_i} + \bigl(1 + \tfrac{\pi^2}{3}\bigr) \Delta_i\Bigr)</div>
+        </figure>
+        <p>A bad arm's part of the bound grows like <span class="nb-math-in">1/\Delta_i</span> as its gap shrinks. A pull of a close arm costs little, but the arm needs so many more pulls to be told apart from the best that its part of the bound is the largest.</p>
+      </section>
+
+      <section data-nb-section="closest-arm" id="closest-arm">
+        <h2>The closest arm carries most of UCB1's regret</h2>
+        <p><code>regret.py</code> runs the fixed ε, UCB1 and the bonus rule with <span class="nb-math-in">c = 0</span>, 200 times each for 1,000,000 pulls, and prints every number on this page. <code>uv run regret.py</code> needs <code>bandit.py</code> in the same folder, installs numpy and takes about two minutes on the machine used here.</p>
+        <details>
+          <summary><code>regret.py</code>, complete</summary>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">regret.py · complete</span><span>python</span></div>
+            <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.10"
+# dependencies = ["numpy"]
+# ///
+"""Print every number on the page: the pull counts and regret of fixed
+eps-greedy, of UCB1 and of the same rule without its bonus on the four-armed
+bandit, beside what the derivations predict. An optional argument sets the
+seed (default 0)."""
+
+import sys
+
+import numpy as np
+from bandit import GAPS, K, eps_greedy, run, ucb
+
+SEED = int(sys.argv[1]) if len(sys.argv) &gt; 1 else 0
+T, RUNS, EPS = 1_000_000, 200, 0.1
+CHECKS = [100, 1_000, 10_000, 100_000, 1_000_000]
+BAD = slice(1, None)  # arms 1, 2 and 3
+
+
+def ucb1_bound(t):
+    """Theorem 1's bound on each bad arm's expected pulls after t pulls."""
+    b = np.zeros(K)
+    b[BAD] = 8 * np.log(t) / GAPS[BAD] ** 2 + 1 + np.pi**2 / 3
+    return b
+
+
+def table(name, choose, bound=None):
+    """Mean pulls of the bad arms and mean regret, sum of gap times pulls."""
+    saved = run(choose, T, RUNS, SEED, CHECKS)
+    print(f"\n{name}, mean over {RUNS} runs, seed {SEED}")
+    print("        T  pulls of arm 1    arm 2    arm 3      regret")
+    for t in CHECKS:
+        rows = [("", saved[t][0].mean(axis=0))]
+        rows += [("bound", bound(t))] if bound else []
+        for label, n in rows:
+            print(f"{label or f'{t:,}':&gt;9} {n[1]:14,.0f} {n[2]:8,.0f} "
+                  f"{n[3]:8,.0f} {n @ GAPS:11,.0f}")
+    return saved
+
+
+def share(name, saved):
+    """Each bad arm's part of the regret, gap times pulls over the total."""
+    n = saved[T][0].mean(axis=0)
+    print(f"{name}, share of regret from arms 1, 2, 3 at T = {T:,}:",
+          (n * GAPS / (n @ GAPS))[BAD].round(2))
+
+
+def main():
+    eps = table(f"fixed eps = {EPS}", eps_greedy(EPS))
+    q = eps[10_000][1][:, 3]
+    print(f"arm 3's average after 10,000 pulls: {q.mean():.3f}, "
+          f"standard deviation over runs {q.std():.3f}")
+    n_last, n_before = eps[T][0].mean(axis=0), eps[T // 10][0].mean(axis=0)
+    print(f"regret per pull over the last {T - T // 10:,} pulls: "
+          f"{(n_last - n_before) @ GAPS / (T - T // 10):.4f}, "
+          f"predicted (eps / K) * sum of gaps: {EPS / K * GAPS.sum():.4f}")
+
+    ucb1 = table("UCB1, c = sqrt 2", ucb(np.sqrt(2)), ucb1_bound)
+    share("fixed eps", eps)
+    share("UCB1", ucb1)
+    n = ucb1[T][0].mean(axis=0)
+    print(f"UCB1, pulls * gap^2 / ln T for arms 1, 2, 3 at T = {T:,}:",
+          (n * GAPS**2 / np.log(T))[BAD].round(2))
+    for t in (1_000, T):
+        n, q = ucb1[t][0][0], ucb1[t][1][0]
+        bonus = np.sqrt(2 * np.log(t) / n)
+        print(f"run 0 after {t:,} pulls: pulls {n.astype(int)}\n"
+              f"  average {q.round(3)}, bonus {bonus.round(3)}, "
+              f"upper bound {(q + bonus).round(3)}")
+
+    greedy = table("no bonus, c = 0", ucb(0.0))
+    stuck = (greedy[T][0][:, 0] &lt; T / 2).mean()
+    print(f"runs with under half their pulls on arm 0: {stuck:.0%}")
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+          </figure>
+        </details>
+        <details>
+          <summary>The output of <code>uv run regret.py</code></summary>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">output of uv run regret.py</span><span>text</span></div>
+            <pre><code data-language="text">fixed eps = 0.1, mean over 200 runs, seed 0
+        T  pulls of arm 1    arm 2    arm 3      regret
+      100             25        6        5           7
+    1,000            118       29       26          34
+   10,000            369      255      250         238
+  100,000          2,621    2,504    2,504       2,266
+1,000,000         25,115   25,017   24,996      22,515
+arm 3's average after 10,000 pulls: 0.401, standard deviation over runs 0.031
+regret per pull over the last 900,000 pulls: 0.0225, predicted (eps / K) * sum of gaps: 0.0225
+
+UCB1, c = sqrt 2, mean over 200 runs, seed 0
+        T  pulls of arm 1    arm 2    arm 3      regret
+      100             30       16       10          13
+    bound          3,688      414      152         569
+    1,000            235       71       33          61
+    bound          5,530      618      225         851
+   10,000            871      153       62         164
+    bound          7,373      823      299       1,134
+  100,000          1,726      228       87         284
+    bound          9,215    1,028      373       1,416
+1,000,000          2,486      291      109         390
+    bound         11,057    1,232      446       1,699
+fixed eps, share of regret from arms 1, 2, 3 at T = 1,000,000: [0.11 0.33 0.56]
+UCB1, share of regret from arms 1, 2, 3 at T = 1,000,000: [0.64 0.22 0.14]
+UCB1, pulls * gap^2 / ln T for arms 1, 2, 3 at T = 1,000,000: [1.8  1.9  1.97]
+run 0 after 1,000 pulls: pulls [697 190  81  32]
+  average [0.895 0.763 0.617 0.375], bonus [0.141 0.27  0.413 0.657], upper bound [1.036 1.033 1.03  1.032]
+run 0 after 1,000,000 pulls: pulls [997173   2367    346    114]
+  average [0.9   0.797 0.621 0.412], bonus [0.005 0.108 0.283 0.492], upper bound [0.905 0.905 0.904 0.905]
+
+no bonus, c = 0, mean over 200 runs, seed 0
+        T  pulls of arm 1    arm 2    arm 3      regret
+      100             27        5        2           6
+    1,000            253       28        7          37
+   10,000          2,503      253       52         352
+  100,000         25,003    2,503      502       3,502
+1,000,000        250,003   25,003    5,002      35,002
+runs with under half their pulls on arm 0: 28%</code></pre>
+          </figure>
+        </details>
+        <p>Fig.&nbsp;4 shows both growth rates. On log scales the fixed ε's regret runs along a line of slope 1 from 10,000 pulls on. UCB1's regret is the larger at 1,000 pulls, 61 against 34, and the smaller by 10,000. From 1,000 pulls on, UCB1's grows by about 100 to 120 for each tenfold increase in <span class="nb-math-in">T</span>, and reaches 390 at 1,000,000 pulls against the fixed ε's 22,515.</p>
+        <figure class="nb-figure">
+<div style="display: flex; flex-wrap: wrap; gap: 1rem"><svg viewBox="0 0 300 236" role="img" aria-label="Mean regret against pulls on log scales from 100 to 1,000,000 pulls. Fixed epsilon-greedy rises along a straight line of slope 1 after about 10,000 pulls, reaching 22,515. UCB1 bends flat and reaches 390." style="flex: 1 1 18rem; min-width: 0; height: auto"><line x1="46.0" y1="198.0" x2="46.0" y2="34.0" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;fill:none"/><text x="46.0" y="212.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">10<tspan dy='-5' style='font-size:8px'>2</tspan></text><line x1="106.0" y1="198.0" x2="106.0" y2="34.0" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;fill:none"/><text x="106.0" y="212.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">10<tspan dy='-5' style='font-size:8px'>3</tspan></text><line x1="166.0" y1="198.0" x2="166.0" y2="34.0" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;fill:none"/><text x="166.0" y="212.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">10<tspan dy='-5' style='font-size:8px'>4</tspan></text><line x1="226.0" y1="198.0" x2="226.0" y2="34.0" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;fill:none"/><text x="226.0" y="212.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">10<tspan dy='-5' style='font-size:8px'>5</tspan></text><line x1="286.0" y1="198.0" x2="286.0" y2="34.0" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;fill:none"/><text x="286.0" y="212.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">10<tspan dy='-5' style='font-size:8px'>6</tspan></text><line x1="46.0" y1="198.0" x2="286.0" y2="198.0" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;fill:none"/><text x="40.0" y="201.5" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">10<tspan dy='-5' style='font-size:8px'>0</tspan></text><line x1="46.0" y1="165.2" x2="286.0" y2="165.2" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;fill:none"/><text x="40.0" y="168.7" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">10<tspan dy='-5' style='font-size:8px'>1</tspan></text><line x1="46.0" y1="132.4" x2="286.0" y2="132.4" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;fill:none"/><text x="40.0" y="135.9" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">10<tspan dy='-5' style='font-size:8px'>2</tspan></text><line x1="46.0" y1="99.6" x2="286.0" y2="99.6" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;fill:none"/><text x="40.0" y="103.1" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">10<tspan dy='-5' style='font-size:8px'>3</tspan></text><line x1="46.0" y1="66.8" x2="286.0" y2="66.8" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;fill:none"/><text x="40.0" y="70.3" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">10<tspan dy='-5' style='font-size:8px'>4</tspan></text><line x1="46.0" y1="34.0" x2="286.0" y2="34.0" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;fill:none"/><text x="40.0" y="37.5" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">10<tspan dy='-5' style='font-size:8px'>5</tspan></text><path d="M46.0,170.9 L52.0,168.8 L57.9,166.7 L64.1,164.4 L70.0,162.1 L76.0,159.9 L82.0,157.5 L88.0,155.1 L94.0,152.7 L100.0,150.3 L106.0,147.9 L112.0,145.4 L118.0,142.8 L124.0,140.2 L130.0,137.5 L136.0,134.7 L142.0,131.9 L148.0,129.0 L154.0,126.1 L160.0,123.1 L166.0,120.0 L172.0,116.9 L178.0,113.7 L184.0,110.6 L190.0,107.4 L196.0,104.2 L202.0,100.9 L208.0,97.7 L214.0,94.5 L220.0,91.2 L226.0,87.9 L232.0,84.7 L238.0,81.4 L244.0,78.2 L250.0,74.9 L256.0,71.6 L262.0,68.4 L268.0,65.1 L274.0,61.8 L280.0,58.5 L286.0,55.2" style="fill:none;stroke:var(--chart-4);stroke-width:2.0;stroke-linejoin:round"/><text x="234.0" y="71.4" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--chart-4);font-weight:600">fixed ε = 0.1</text><path d="M46.0,161.5 L52.0,159.0 L57.9,156.5 L64.1,154.0 L70.0,151.7 L76.0,149.5 L82.0,147.3 L88.0,145.1 L94.0,143.0 L100.0,141.2 L106.0,139.4 L112.0,137.6 L118.0,135.9 L124.0,134.4 L130.0,132.9 L136.0,131.5 L142.0,130.1 L148.0,128.8 L154.0,127.5 L160.0,126.4 L166.0,125.3 L172.0,124.3 L178.0,123.4 L184.0,122.5 L190.0,121.7 L196.0,120.9 L202.0,120.1 L208.0,119.4 L214.0,118.7 L220.0,118.1 L226.0,117.5 L232.0,117.0 L238.0,116.4 L244.0,115.9 L250.0,115.5 L256.0,115.0 L262.0,114.6 L268.0,114.1 L274.0,113.7 L280.0,113.4 L286.0,113.0" style="fill:none;stroke:var(--chart-1);stroke-width:2.0;stroke-linejoin:round"/><text x="234.0" y="132.4" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--chart-1);font-weight:600">UCB1</text><text x="166.0" y="228.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-style:italic">pulls T</text><text x="12.0" y="16.0" text-anchor="start" style="font-family:var(--sans);font-size:11px;fill:var(--ink);font-weight:600">mean regret, both axes log scale</text></svg><svg viewBox="0 0 300 236" role="img" aria-label="UCB1's mean pulls of arms 1, 2 and 3, each in units of ln T over its gap squared, against pulls on a log scale. All three curves rise from near 0 at 100 pulls to between 1.8 and 2.0 at 1,000,000 pulls, far below the dashed line at 8, the bound's leading term." style="flex: 1 1 18rem; min-width: 0; height: auto"><line x1="46.0" y1="198.0" x2="46.0" y2="34.0" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;fill:none"/><text x="46.0" y="212.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">10<tspan dy='-5' style='font-size:8px'>2</tspan></text><line x1="106.0" y1="198.0" x2="106.0" y2="34.0" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;fill:none"/><text x="106.0" y="212.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">10<tspan dy='-5' style='font-size:8px'>3</tspan></text><line x1="166.0" y1="198.0" x2="166.0" y2="34.0" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;fill:none"/><text x="166.0" y="212.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">10<tspan dy='-5' style='font-size:8px'>4</tspan></text><line x1="226.0" y1="198.0" x2="226.0" y2="34.0" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;fill:none"/><text x="226.0" y="212.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">10<tspan dy='-5' style='font-size:8px'>5</tspan></text><line x1="286.0" y1="198.0" x2="286.0" y2="34.0" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;fill:none"/><text x="286.0" y="212.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">10<tspan dy='-5' style='font-size:8px'>6</tspan></text><line x1="46.0" y1="198.0" x2="286.0" y2="198.0" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;fill:none"/><text x="40.0" y="201.5" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">0</text><line x1="46.0" y1="161.6" x2="286.0" y2="161.6" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;fill:none"/><text x="40.0" y="165.1" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">2</text><line x1="46.0" y1="125.1" x2="286.0" y2="125.1" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;fill:none"/><text x="40.0" y="128.6" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">4</text><line x1="46.0" y1="88.7" x2="286.0" y2="88.7" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;fill:none"/><text x="40.0" y="92.2" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">6</text><line x1="46.0" y1="52.2" x2="286.0" y2="52.2" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;fill:none"/><text x="40.0" y="55.7" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">8</text><line x1="46.0" y1="52.2" x2="286.0" y2="52.2" style="stroke:var(--ink);stroke-width:1.5;stroke-dasharray:5 3;fill:none"/><text x="286.0" y="46.2" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink);font-weight:600">bound's leading term, 8</text><path d="M46.0,196.8 L52.0,196.6 L57.9,196.3 L64.1,196.0 L70.0,195.6 L76.0,195.1 L82.0,194.6 L88.0,194.0 L94.0,193.3 L100.0,192.6 L106.0,191.8 L112.0,190.9 L118.0,189.9 L124.0,189.0 L130.0,187.9 L136.0,186.8 L142.0,185.6 L148.0,184.4 L154.0,183.1 L160.0,181.9 L166.0,180.8 L172.0,179.6 L178.0,178.5 L184.0,177.4 L190.0,176.3 L196.0,175.2 L202.0,174.2 L208.0,173.2 L214.0,172.2 L220.0,171.5 L226.0,170.7 L232.0,170.1 L238.0,169.2 L244.0,168.6 L250.0,168.1 L256.0,167.5 L262.0,167.0 L268.0,166.5 L274.0,166.1 L280.0,165.7 L286.0,165.2" style="fill:none;stroke:var(--chart-2);stroke-width:2.0;stroke-linejoin:round"/><path d="M46.0,192.2 L52.0,191.4 L57.9,190.5 L64.1,189.5 L70.0,188.4 L76.0,187.4 L82.0,186.3 L88.0,184.9 L94.0,183.6 L100.0,182.4 L106.0,181.1 L112.0,179.9 L118.0,178.6 L124.0,177.3 L130.0,176.3 L136.0,175.4 L142.0,174.4 L148.0,173.3 L154.0,172.4 L160.0,171.4 L166.0,170.7 L172.0,169.9 L178.0,169.1 L184.0,168.4 L190.0,168.0 L196.0,167.6 L202.0,167.2 L208.0,166.7 L214.0,166.3 L220.0,165.8 L226.0,165.6 L232.0,165.2 L238.0,164.9 L244.0,164.8 L250.0,164.5 L256.0,164.1 L262.0,163.9 L268.0,163.7 L274.0,163.5 L280.0,163.5 L286.0,163.4" style="fill:none;stroke:var(--chart-3);stroke-width:2.0;stroke-linejoin:round"/><path d="M46.0,188.0 L52.0,186.9 L57.9,185.9 L64.1,184.5 L70.0,183.2 L76.0,182.2 L82.0,181.0 L88.0,179.7 L94.0,178.4 L100.0,177.3 L106.0,176.2 L112.0,175.1 L118.0,174.1 L124.0,172.9 L130.0,171.9 L136.0,171.1 L142.0,170.0 L148.0,169.2 L154.0,168.5 L160.0,168.1 L166.0,167.4 L172.0,166.8 L178.0,166.2 L184.0,165.9 L190.0,165.5 L196.0,165.0 L202.0,164.6 L208.0,164.2 L214.0,164.0 L220.0,163.8 L226.0,163.5 L232.0,163.4 L238.0,163.3 L244.0,163.1 L250.0,162.9 L256.0,162.7 L262.0,162.7 L268.0,162.6 L274.0,162.5 L280.0,162.2 L286.0,162.1" style="fill:none;stroke:var(--chart-5);stroke-width:2.0;stroke-linejoin:round"/><line x1="56.0" y1="92.5" x2="74.0" y2="92.5" style="stroke:var(--chart-5);stroke-width:2.2;fill:none"/><text x="79.0" y="96.0" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;fill:var(--chart-5);font-weight:600">arm 3, Δ = 0.5</text><line x1="56.0" y1="107.5" x2="74.0" y2="107.5" style="stroke:var(--chart-3);stroke-width:2.2;fill:none"/><text x="79.0" y="111.0" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;fill:var(--chart-3);font-weight:600">arm 2, Δ = 0.3</text><line x1="56.0" y1="122.5" x2="74.0" y2="122.5" style="stroke:var(--chart-2);stroke-width:2.2;fill:none"/><text x="79.0" y="126.0" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;fill:var(--chart-2);font-weight:600">arm 1, Δ = 0.1</text><text x="166.0" y="228.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-style:italic">pulls T</text><text x="12.0" y="16.0" text-anchor="start" style="font-family:var(--sans);font-size:11px;fill:var(--ink);font-weight:600">UCB1 pulls per bad arm ÷ (ln T / Δ²)</text></svg></div>
+          <figcaption>Fig.&nbsp;4 · First panel, mean regret on log scales. Second panel, UCB1's mean pulls of each bad arm in units of <span class="nb-math-in">\ln T / \Delta^2</span>, against the bound's leading term. Drawn from the runs <code>regret.py</code> prints, at more values of <span class="nb-math-in">T</span>.</figcaption>
+        </figure>
+        <p>Setting <span class="nb-math-in">c = 0</span> removes the bonus, and with it the growth that brings every arm back. The greedy rule that is left puts fewer than half its pulls on arm 0 in about a quarter of its runs, the <a href="../reinforcement-learning/epsilon-greedy-exploration.html">greedy stall</a>, and its regret also grows in proportion to <span class="nb-math-in">T</span>, reaching 35,002.</p>
+        <p>The second panel of Fig.&nbsp;4 checks the bound. In units of <span class="nb-math-in">\ln T / \Delta_i^2</span> the bound's leading term is 8 for every arm, and every count stays below its bound at every <span class="nb-math-in">T</span> in the output. For arm 1 the bound at 1,000 pulls is 5,530, more than <span class="nb-math-in">T</span> itself, so there it says nothing. By 1,000,000 pulls the measured counts are 1.8 to 2.0 in these units, about a quarter of the bound's 8, and arm 1's is still rising.</p>
+        <p>Fig.&nbsp;5 draws UCB1's regret as Fig.&nbsp;2 drew the fixed ε's. Arm 1 carries 64% of it on 2,486 pulls, and arm 3 carries 14% on 109. The shares fall as the gaps grow, as the bound's terms <span class="nb-math-in">8 \ln T / \Delta_i</span> do.</p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 232" role="img" aria-label="Regret of UCB1 after 1,000,000 pulls drawn as area. Arm 3 gets 109 pulls at gap 0.5, arm 2 gets 291 at gap 0.3, and arm 1 gets 2,486 at gap 0.1, so arm 1's wide, low rectangle is the largest, 64 percent of the regret." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"><rect x="52.0" y="50.0" width="11.9" height="142.0" style="fill:var(--chart-5);fill-opacity:0.3;stroke:var(--chart-5);stroke-width:1"/><text x="68.9" y="61.0" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--chart-5);font-weight:600">arm 3 · 109 pulls · 14%</text><rect x="63.9" y="106.8" width="31.7" height="85.2" style="fill:var(--chart-3);fill-opacity:0.3;stroke:var(--chart-3);stroke-width:1"/><text x="100.6" y="117.8" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--chart-3);font-weight:600">arm 2 · 291 pulls · 22%</text><rect x="95.6" y="163.6" width="270.4" height="28.4" style="fill:var(--chart-2);fill-opacity:0.3;stroke:var(--chart-2);stroke-width:1"/><text x="103.6" y="157.6" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--chart-2);font-weight:600">arm 1 · 2,486 pulls · 64%</text><line x1="52.0" y1="192.0" x2="52.0" y2="196.0" style="stroke:var(--ink-soft);stroke-width:1;fill:none"/><text x="52.0" y="207.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">0</text><line x1="160.8" y1="192.0" x2="160.8" y2="196.0" style="stroke:var(--ink-soft);stroke-width:1;fill:none"/><text x="160.8" y="207.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">1,000</text><line x1="269.6" y1="192.0" x2="269.6" y2="196.0" style="stroke:var(--ink-soft);stroke-width:1;fill:none"/><text x="269.6" y="207.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">2,000</text><line x1="52.0" y1="192.0" x2="366.0" y2="192.0" style="stroke:var(--ink-soft);stroke-width:1;fill:none"/><line x1="52.0" y1="192.0" x2="52.0" y2="46.0" style="stroke:var(--ink-soft);stroke-width:1;fill:none"/><line x1="48.0" y1="163.6" x2="52.0" y2="163.6" style="stroke:var(--ink-soft);stroke-width:1;fill:none"/><text x="45.0" y="167.1" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">0.1</text><line x1="48.0" y1="106.8" x2="52.0" y2="106.8" style="stroke:var(--ink-soft);stroke-width:1;fill:none"/><text x="45.0" y="110.3" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">0.3</text><line x1="48.0" y1="50.0" x2="52.0" y2="50.0" style="stroke:var(--ink-soft);stroke-width:1;fill:none"/><text x="45.0" y="53.5" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">0.5</text><text x="45.0" y="195.5" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">0</text><text transform="rotate(-90 12 121.0)" x="12.0" y="121.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-style:italic">gap Δ</text><text x="209.0" y="224.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft)">pulls of arms 3, 2 and 1, laid end to end</text><text x="52.0" y="16.0" text-anchor="start" style="font-family:var(--sans);font-size:11.5px;fill:var(--ink);font-weight:600">UCB1 after 1,000,000 pulls · regret 390</text></svg>
+          <figcaption>Fig.&nbsp;5 · Regret of the UCB1 runs after 1,000,000 pulls as area, drawn like Fig.&nbsp;2 on its own scale. From <code>regret.py</code>.</figcaption>
+        </figure>
+        <p>UCB1 does not beat every rule on every bandit. An ε-greedy whose ε decays like <span class="nb-math-in">1/t</span> also has logarithmic regret, given a lower bound on the smallest gap.<sup class="nb-cite"><a href="#s3" data-nb-locator="Theorem 3 and Remark, pp. 239-240">3</a></sup> In Auer and colleagues' experiments an optimally tuned version of it &ldquo;performs almost always best&rdquo;, except where several bad arms' means differ a lot, as here, since it explores all arms equally.<sup class="nb-cite"><a href="#s3" data-nb-locator="Section 4.1, p. 247">3</a></sup> UCB1 needs neither a bound on the gaps nor tuning. Logarithmic growth is the best rate a rule can keep on all Bernoulli bandits, by a lower bound that Lattimore and Szepesvári trace to Lai and Robbins (1985).<sup class="nb-cite"><a href="#s2" data-nb-locator="Theorem 16.2 and Section 16.4">2</a></sup></p>
+        <p>Sutton and Barto judge UCB action selection &ldquo;usually not practical&rdquo; with large state spaces and function approximation.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 2.7, p. 36">1</a></sup> The next lesson takes up that problem with count bonuses for states.</p>
+        <aside class="nb-note">
+          <span class="nb-note-label">Problems</span>
+          <p>1. Sutton and Barto's Figure 2.4 runs UCB with <span class="nb-math-in">c = 2</span>. Redo the proof for the bonus <span class="nb-math-in">2 \sqrt{\ln t / N_t(a)}</span> on rewards in [0, 1]. What bound on <span class="nb-math-in">\mathbb{E}[N_T(i)]</span> do you get?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>The bonus is <span class="nb-math-in">\sqrt{4 \ln t / s}</span>, so events (a) and (b) each have probability at most <span class="nb-math-in">e^{-8 \ln t} = t^{-8}</span>. The failures add up to at most <span class="nb-math-in">\sum_t t^2 \cdot 2 t^{-8} = 2 \sum_t t^{-6} \approx 2.03</span>. Event (c) is ruled out from <span class="nb-math-in">16 \ln T / \Delta_i^2</span> pulls, where <span class="nb-math-in">2 \sqrt{4 \ln T / s_i} = \Delta_i</span>. So <span class="nb-math-in">\mathbb{E}[N_T(i)] \le 16 \ln T / \Delta_i^2 + 1 + 2.03</span>: twice the leading term, with a smaller constant. Their rewards are Gaussian, outside [0, 1], so this bound does not cover their figure.</p>
+          </details>
+          <p>2. The <a href="../reinforcement-learning/epsilon-greedy-exploration.html">best ε-soft policy</a> for ε = 0.1 on this bandit pulls arm 0 with probability 0.925 and each other arm with 0.025. What is its value <span class="nb-math-in">v_\pi</span>, and where does <span class="nb-math-in">v_* - v_\pi</span> appear in the output?</p>
+          <details>
+            <summary>Answer</summary>
+            <p><span class="nb-math-in">v_\pi = 0.925 \times 0.9 + 0.025 \times (0.8 + 0.6 + 0.4) = 0.8775</span>, so <span class="nb-math-in">v_* - v_\pi = 0.0225</span>, the regret per pull over the last 900,000 pulls. Once its averages rank arm 0 first, the fixed-ε agent follows this policy, and every episode loses 0.0225 in expectation.</p>
+          </details>
+        </aside>
+      </section>
+
+      <section class="nb-bookend" data-nb-section="takeaway" id="takeaway">
+        <p class="nb-bookend-name">The takeaway</p>
+        <div class="nb-bookend-rule"></div>
+        <p>Regret is the sum over arms of each arm's gap times its expected pull count, so a rule's regret grows as fast as its bad arms' counts do. A fixed ε pulls every bad arm ε/K of the time, and its regret grows in proportion to T, by 0.0225 per pull on the four-armed bandit. UCB1's bonus √(2&nbsp;ln&nbsp;t&nbsp;/&nbsp;N) is the width at which a Hoeffding bound fails with probability at most t<sup>−4</sup>. With it, each bad arm gets at most 8&nbsp;ln&nbsp;T&nbsp;/&nbsp;Δ² + 1 + π²/3 expected pulls. The runs stayed under that bound, at about 2&nbsp;ln&nbsp;T&nbsp;/&nbsp;Δ², and the arm closest to the best carried 64% of UCB1's regret.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Go deeper</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="https://homes.di.unimi.it/~cesabian/Pubblicazioni/ml-02.pdf">Auer, Cesa-Bianchi and Fischer, Finite-time Analysis of the Multiarmed Bandit Problem</a>: pp. 242&ndash;243 hold the proof of Theorem 1 that the derivation above follows, and Section 4 (pp. 245&ndash;249) tests UCB1-TUNED, which builds the bonus from each arm's sample variance.</dd>
+          <dt>02</dt>
+          <dd><a href="https://tor-lattimore.com/downloads/book/book.pdf">Lattimore and Szepesvári, Bandit Algorithms, Theorem 8.1</a>: an index close to UCB1's whose regret per bad arm is at most <span class="nb-math-in">2 \ln T / \Delta</span> in the limit, about the rate the runs above reached.</dd>
+          <dt>03</dt>
+          <dd><a href="https://tor-lattimore.com/downloads/book/book.pdf">Lattimore and Szepesvári, Bandit Algorithms, Chapter 36</a>: Thompson sampling, a way to explore that this lesson does not cover.</dd>
+          <dt>04</dt>
+          <dd><a href="http://incompleteideas.net/book/RLbook2020.pdf#page=57">Sutton and Barto, Section 2.7</a>: the course textbook's UCB rule, and on p. 42 a parameter study that puts the best <span class="nb-math-in">c</span> on its Gaussian testbed near 1/2 to 1, below UCB1's <span class="nb-math-in">\sqrt 2</span>.</dd>
+          <dt>05</dt>
+          <dd><a href="https://arxiv.org/abs/1204.5721">Bubeck and Cesa-Bianchi, Regret Analysis of Stochastic and Nonstochastic Multi-armed Bandit Problems</a>: Theorem 2.1 (pp. 10&ndash;12) reaches the same leading term, <span class="nb-math-in">8 \ln T / \Delta</span> per bad arm at UCB1's bonus, with one sum over counts in place of two, and Section 2.4.1 extends logarithmic regret to smaller bonuses than that proof allows.</dd>
+        </dl>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1"><a data-nb-source data-nb-kind="primary" data-nb-note="Read in the authors' free copy at incompleteideas.net/book/RLbook2020.pdf (CC BY-NC-ND 2.0). Page numbers are the printed ones; the PDF page is the printed page plus 22." href="https://mitpress.mit.edu/9780262039246/reinforcement-learning/">MIT Press &middot; Richard S. Sutton and Andrew G. Barto, Reinforcement Learning: An Introduction, 2nd edition, 2018 (second printing 2020)</a></li>
+          <li id="s2"><a data-nb-source data-nb-kind="primary" data-nb-note="Free online edition (file dated 2024-08-12). Its page numbers differ from the print edition, so the locators give theorem, lemma, exercise and equation numbers." href="https://tor-lattimore.com/downloads/book/book.pdf">Cambridge University Press &middot; Tor Lattimore and Csaba Szepesvári, Bandit Algorithms, 2020</a></li>
+          <li id="s3"><a data-nb-source data-nb-kind="primary" data-nb-note="Machine Learning 47(2-3):235-256, 2002, doi:10.1023/A:1013689704352. Read in the typeset journal version on Cesa-Bianchi's University of Milan page; locators are the journal's printed pages." href="https://homes.di.unimi.it/~cesabian/Pubblicazioni/ml-02.pdf">Machine Learning &middot; Peter Auer, Nicolò Cesa-Bianchi and Paul Fischer, Finite-time Analysis of the Multiarmed Bandit Problem, 2002</a></li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
