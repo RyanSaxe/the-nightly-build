@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>The MAGiDiff paper never tests whether its model reads the date off the images · Feature</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "feature",
+        "slug": "solar-polarity-detector-ageing",
+        "template": "article",
+        "title": "The MAGiDiff paper never tests whether its model reads the date off the images",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-19",
+        "tags": ["solar-physics", "shortcut-learning", "instrument-calibration"],
+        "sources": 6,
+        "words": 1180,
+        "reading_minutes": 5,
+        "dek": "Splitting Wang and Fouhey's 86.7% polarity score by test year would show whether their model knows the solar cycle or assumes one.",
+        "harness": "Claude Code",
+        "model": "claude-opus-5-5"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Feature</div>
+        <h1 class="nb-title">The MAGiDiff paper never tests whether its model reads the date off the images</h1>
+        <p class="nb-dekline">Splitting Wang and Fouhey's 86.7% polarity score by test year would show whether their model knows the solar cycle or assumes one.</p>
+        <div class="nb-byline">
+          <span>5 min read</span><span>2026-12-19</span>
+        </div>
+      </header>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>Polarity from images that carry no sign</h2>
+        <p>
+          A model trained to map the Sun's surface magnetic field from
+          ultraviolet images gets the field's sign right 86.7% of the time
+          without being told the date or the latitude, though the images look
+          the same whichever way the field points.<sup class="nb-cite"
+            ><a href="#s1">1</a></sup
+          >
+          A second network in the same paper tells 2016 images from 2024 ones at
+          98.5%, and replacing the channel that has lost the most sensitivity
+          with its average takes it to chance.<sup class="nb-cite"><a href="#s1">1</a></sup>
+          Nothing in the paper checks whether the first model reads that clock.
+          Splitting its 86.7% by test year, and rerunning it with that channel
+          replaced, would settle it.
+        </p>
+      </section>
+
+      <section data-nb-section="hale-law" id="hale-law">
+        <h2>Hale's law turns hemisphere and date into a sign</h2>
+        <p>
+          The model is MAGiDiff, by Ruoyu Wang and David Fouhey, published in <i>The Astrophysical Journal</i> on
+          30 November.<sup class="nb-cite"><a href="#s1">1</a></sup>
+          Its inputs are filtergrams: full-disk images from the Atmospheric
+          Imaging Assembly (AIA), each through a filter passing one ultraviolet or
+          extreme-ultraviolet band. Its target is a vector
+          magnetogram, a per-pixel map of field strength and direction, from
+          the Hinode satellite's spectropolarimeter.<sup class="nb-cite"
+            ><a href="#s2">2</a></sup
+          >
+        </p>
+        <p>
+          Hale's law supplies the sign. The leading spot of a sunspot pair has
+          opposite polarity in the two hemispheres, and the pattern reverses
+          each 11-year cycle.<sup class="nb-cite"><a href="#s2">2</a></sup>
+          Hale and Nicholson's 1925 paper found 41 exceptions among 1,735
+          groups.<sup class="nb-cite"><a href="#s3">3</a></sup>
+          Cycle 25 began in December 2019,<sup class="nb-cite"
+            ><a href="#s4">4</a></sup
+          >
+          so the test years, 2016 and 2024, fall in different cycles. In
+          training terms the sign is a function of hemisphere and cycle.
+          MAGiDiff is normally handed both, as a latitude map and a cycle
+          indicator (+1 odd, −1 even) taken from the image headers.<sup
+            class="nb-cite"
+            ><a href="#s1">1</a></sup
+          >
+        </p>
+        <figure class="nb-figure">
+          <svg
+            viewBox="0 0 400 240"
+            role="img"
+            aria-label="A two-by-two grid. Columns are solar cycle 24 and cycle 25; rows are the northern and southern hemispheres. Each cell shows a bipolar sunspot pair, following spot on the left and leading spot on the right, drawn filled for one polarity and hollow for the opposite. The northern and southern leading spots have opposite polarities, and both reverse from cycle 24 to cycle 25."
+            style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto; font-family: var(--sans)"
+          >
+            <text x="150" y="16" text-anchor="middle" style="fill: var(--ink); font-size: 13px; font-weight: 600">Cycle 24 (indicator −1)</text>
+            <text x="310" y="16" text-anchor="middle" style="fill: var(--ink); font-size: 13px; font-weight: 600">Cycle 25 (indicator +1)</text>
+            <text x="120" y="34" text-anchor="middle" style="fill: var(--ink-soft); font-size: 10px">following</text>
+            <text x="180" y="34" text-anchor="middle" style="fill: var(--ink-soft); font-size: 10px">leading</text>
+            <text x="280" y="34" text-anchor="middle" style="fill: var(--ink-soft); font-size: 10px">following</text>
+            <text x="340" y="34" text-anchor="middle" style="fill: var(--ink-soft); font-size: 10px">leading</text>
+            <rect x="75" y="42" width="150" height="76" rx="6" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.75" />
+            <rect x="235" y="42" width="150" height="76" rx="6" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.75" />
+            <rect x="75" y="132" width="150" height="76" rx="6" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.75" />
+            <rect x="235" y="132" width="150" height="76" rx="6" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.75" />
+            <text x="10" y="84" style="fill: var(--ink); font-size: 12px; font-weight: 600">North</text>
+            <text x="10" y="174" style="fill: var(--ink); font-size: 12px; font-weight: 600">South</text>
+            <line x1="10" y1="125" x2="390" y2="125" style="stroke: var(--ink-soft); stroke-width: 1; stroke-dasharray: 4 3" />
+            <text x="10" y="121" style="fill: var(--ink-soft); font-size: 9px">equator</text>
+            <!-- cycle 24 north: following then leading -->
+            <circle cx="120" cy="80" r="13.5" style="fill: var(--panel); stroke: var(--chart-2); stroke-width: 3" />
+            <circle cx="180" cy="80" r="19" style="fill: var(--chart-1)" />
+            <!-- cycle 25 north: following then leading -->
+            <circle cx="280" cy="80" r="15" style="fill: var(--chart-1)" />
+            <circle cx="340" cy="80" r="17.5" style="fill: var(--panel); stroke: var(--chart-2); stroke-width: 3" />
+            <!-- cycle 24 south: following then leading -->
+            <circle cx="120" cy="170" r="15" style="fill: var(--chart-1)" />
+            <circle cx="180" cy="170" r="17.5" style="fill: var(--panel); stroke: var(--chart-2); stroke-width: 3" />
+            <!-- cycle 25 south: following then leading -->
+            <circle cx="280" cy="170" r="13.5" style="fill: var(--panel); stroke: var(--chart-2); stroke-width: 3" />
+            <circle cx="340" cy="170" r="19" style="fill: var(--chart-1)" />
+            <circle cx="96" cy="228" r="7" style="fill: var(--chart-1)" />
+            <text x="108" y="232" style="fill: var(--ink-soft); font-size: 10.5px">one polarity</text>
+            <circle cx="236" cy="228" r="6" style="fill: var(--panel); stroke: var(--chart-2); stroke-width: 2.5" />
+            <text x="248" y="232" style="fill: var(--ink-soft); font-size: 10.5px">the opposite polarity</text>
+          </svg>
+          <figcaption>
+            Fig. 1 · Hemisphere picks the row and cycle picks the column.
+            Filled and hollow mark opposite polarities, not which sign led in
+            either cycle.<sup
+              class="nb-cite"
+              ><a href="#s2">2</a></sup
+            ><sup class="nb-cite"><a href="#s3">3</a></sup>
+          </figcaption>
+        </figure>
+      </section>
+
+      <section data-nb-section="filtergrams-alone" id="filtergrams-alone">
+        <h2>The filtergrams alone carry sign information</h2>
+        <p>
+          The paper scores three variants on the same 6,294 test samples. A
+          prediction is right when it sits closer to the true field than to its
+          negation.<sup class="nb-cite"><a href="#s1">1</a></sup>
+          The ±B variant treats B and −B as equally good targets in training,
+          so it cannot prefer a sign.
+        </p>
+        <table class="nb-table">
+          <caption>
+            Rows 1–3 predict the field's sign. The 1700 Å row is the paper's
+            "virtually no effect"; it gives no number.<sup
+              class="nb-cite"
+              ><a href="#s1">1</a></sup
+            >
+          </caption>
+          <thead>
+            <tr>
+              <th class="txt">Model and inputs</th>
+              <th>Accuracy</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="txt">±B variant, filtergrams only</td>
+              <td>48.7%</td>
+            </tr>
+            <tr>
+              <td class="txt">No prior, filtergrams only</td>
+              <td>86.7%</td>
+            </tr>
+            <tr>
+              <td class="txt">MAGiDiff, plus latitude and cycle</td>
+              <td>92.7%</td>
+            </tr>
+            <tr>
+              <td class="txt">ResNet-50, hemisphere</td>
+              <td>94.7%</td>
+            </tr>
+            <tr>
+              <td class="txt">ResNet-50, cycle</td>
+              <td>98.5%</td>
+            </tr>
+            <tr>
+              <td class="txt">same, 304 Å set to its mean</td>
+              <td>50%</td>
+            </tr>
+            <tr>
+              <td class="txt">same, 1700 Å set to its mean</td>
+              <td>almost none</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          The 38 points between the first two rows are sign information pulled
+          from the filtergrams. The authors expected none, and suspected the
+          model "was exploiting Hale's law by implicitly obtaining" latitude and
+          cycle.<sup class="nb-cite"><a href="#s2">2</a></sup>
+          The two classifiers show the images carry both. The authors hand MAGiDiff the cycle anyway, because
+          inferring it "from instrument-specific degradation, is less robust
+          than providing it as input directly".<sup class="nb-cite"
+            ><a href="#s2">2</a></sup
+          >
+        </p>
+      </section>
+
+      <section data-nb-section="304-clock" id="304-clock">
+        <h2>The 304 Å channel keeps time</h2>
+        <p>
+          The 304 Å channel lost sensitivity by a factor of almost 3 between May
+          2010 and September 2011.<sup class="nb-cite"
+            ><a href="#s5">5</a></sup
+          >
+          Correcting for the loss rescales the counts, which restores the mean
+          and multiplies the noise. In the authors' example, a 100 DN/s source
+          with noise 10 reads 20 DN/s after a 5× loss, and scaling back to
+          100 DN/s leaves noise of 22.4. The noise grows with the loss, so it
+          would date the image.<sup class="nb-cite"><a href="#s2">2</a></sup>
+          Of the cycle classifier, the authors write: "Channel ablations
+          provide evidence that the network may be doing this."<sup
+            class="nb-cite"
+            ><a href="#s1">1</a></sup
+          >
+        </p>
+        <figure class="nb-figure">
+          <img
+            src="solar-polarity-detector-ageing/chart-1.png"
+            alt="Line chart of AIA effective area as a fraction of its 1 May 2010 value, 2010 to 2024. 1700 Å stays between about 77% and 100%. 304 Å falls to about 33% by 2012, 10% in early 2016 and 5.9% by mid-2018, then runs dotted and flat through 2024. Test years 2016 and 2024 are shaded; a dashed line marks December 2019."
+          />
+          <figcaption>
+            Fig. 2 · Effective area relative to 1 May 2010, computed from the
+            AIA team's V10 response table. From 18 June 2018 the table sets the
+            304 Å slope to zero: a modelled constant, not a measurement.<sup
+              class="nb-cite"
+              ><a href="#s6">6</a></sup
+            ><sup class="nb-cite"><a href="#s4">4</a></sup>
+          </figcaption>
+        </figure>
+        <p>
+          In V10, the AIA team's current table, 304 Å sits at 10.2% of its
+          starting area in January 2016 and 5.9% from June 2018, while 1700 Å
+          stays above 77%.<sup class="nb-cite"><a href="#s6">6</a></sup>
+          The paper does not name its table version. If
+          it used V10, the 304 Å correction is constant from 18 June 2018. A
+          noise clock would then read the same for the last 17 months of cycle
+          24 as for all of cycle 25.<sup class="nb-cite"
+            ><a href="#s6">6</a></sup
+          >
+          It would split 2016 from 2024, the only pair tested, but not the cycle
+          boundary between them.<sup class="nb-cite"><a href="#s6">6</a></sup>
+        </p>
+      </section>
+
+      <section data-nb-section="split-by-year" id="split-by-year">
+        <h2>A year split and a 304 Å rerun would settle it</h2>
+        <figure class="nb-figure">
+          <svg
+            viewBox="0 0 400 330"
+            role="img"
+            aria-label="A chain of four boxes from top to bottom: the 304 Å channel fades and correction amplifies its noise; filtergrams carry the date; the polarity model infers the cycle; right sign on 86.7% of test samples. The first arrow is solid, labelled with the classifier result. The second arrow is dashed and labelled never tested on the polarity model. The third is solid, labelled Hale's law. A side box, default to one cycle's Hale pattern, joins the last box by a dashed arrow labelled needs no clock."
+            style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto; font-family: var(--sans)"
+          >
+            <defs>
+              <marker id="ah-solid" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0 0 L10 5 L0 10 z" style="fill: var(--ink-soft)" />
+              </marker>
+              <marker id="ah-open" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0 0 L10 5 L0 10 z" style="fill: var(--chart-4)" />
+              </marker>
+            </defs>
+            <rect x="10" y="8" width="200" height="44" rx="6" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.75" />
+            <text x="110" y="26" text-anchor="middle" style="fill: var(--ink); font-size: 12px">304 Å channel fades;</text>
+            <text x="110" y="42" text-anchor="middle" style="fill: var(--ink); font-size: 12px">correction amplifies noise</text>
+            <line x1="110" y1="52" x2="110" y2="90" marker-end="url(#ah-solid)" style="stroke: var(--ink-soft); stroke-width: 1.5" />
+            <text x="120" y="68" style="fill: var(--ink-soft); font-size: 10.5px">cycle classifier: 98.5%</text>
+            <text x="120" y="82" style="fill: var(--ink-soft); font-size: 10.5px">304 Å at its mean: 50%</text>
+            <rect x="10" y="92" width="200" height="36" rx="6" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.75" />
+            <text x="110" y="115" text-anchor="middle" style="fill: var(--ink); font-size: 12px">filtergrams carry the date</text>
+            <line x1="110" y1="128" x2="110" y2="168" marker-end="url(#ah-open)" style="stroke: var(--chart-4); stroke-width: 1.75; stroke-dasharray: 5 4" />
+            <text x="120" y="146" style="fill: var(--chart-4); font-size: 10.5px; font-weight: 600">never tested on</text>
+            <text x="120" y="160" style="fill: var(--chart-4); font-size: 10.5px; font-weight: 600">the polarity model</text>
+            <rect x="10" y="170" width="200" height="36" rx="6" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.75" />
+            <text x="110" y="193" text-anchor="middle" style="fill: var(--ink); font-size: 12px">polarity model infers the cycle</text>
+            <line x1="110" y1="206" x2="110" y2="246" marker-end="url(#ah-solid)" style="stroke: var(--ink-soft); stroke-width: 1.5" />
+            <text x="120" y="224" style="fill: var(--ink-soft); font-size: 10.5px">Hale's law; with cycle and</text>
+            <text x="120" y="238" style="fill: var(--ink-soft); font-size: 10.5px">latitude given, 92.7%</text>
+            <rect x="10" y="248" width="200" height="36" rx="6" style="fill: var(--panel); stroke: var(--ink); stroke-width: 1.25" />
+            <text x="110" y="271" text-anchor="middle" style="fill: var(--ink); font-size: 12px; font-weight: 600">right sign on 86.7%</text>
+            <rect x="240" y="170" width="150" height="36" rx="6" style="fill: var(--panel); stroke: var(--chart-4); stroke-width: 1; stroke-dasharray: 4 3" />
+            <text x="315" y="186" text-anchor="middle" style="fill: var(--ink); font-size: 11px">default to one cycle's</text>
+            <text x="315" y="200" text-anchor="middle" style="fill: var(--ink); font-size: 11px">Hale pattern</text>
+            <path d="M315 206 L315 266 L213 266" marker-end="url(#ah-open)" style="fill: none; stroke: var(--chart-4); stroke-width: 1.75; stroke-dasharray: 5 4" />
+            <text x="322" y="236" style="fill: var(--chart-4); font-size: 10.5px; font-weight: 600">needs no clock</text>
+            <line x1="20" y1="312" x2="50" y2="312" style="stroke: var(--ink-soft); stroke-width: 1.5" />
+            <text x="56" y="316" style="fill: var(--ink-soft); font-size: 10.5px">reported</text>
+            <line x1="200" y1="312" x2="230" y2="312" style="stroke: var(--chart-4); stroke-width: 1.75; stroke-dasharray: 5 4" />
+            <text x="236" y="316" style="fill: var(--ink-soft); font-size: 10.5px">not reported</text>
+          </svg>
+          <figcaption>
+            Fig. 3 · Two routes to 86.7%. Solid links have a reported number
+            behind them; dashed links have none.<sup class="nb-cite"
+              ><a href="#s1">1</a></sup
+            ><sup class="nb-cite"><a href="#s3">3</a></sup>
+          </figcaption>
+        </figure>
+        <p>
+          The middle link of the clock route was never tested. The 304 Å ablation
+          was done on the classifier, not on MAGiDiff, and no polarity score is
+          split by test year.<sup class="nb-cite"><a href="#s1">1</a></sup>
+        </p>
+        <p>
+          The cross-cycle experiment cannot fill the gap. A model trained on
+          cycle 24 alone gets 89.7% of 16,201 cycle-25 samples right.<sup
+            class="nb-cite"
+            ><a href="#s1">1</a></sup
+          >
+          But it is given the cycle indicator, and training flips the field's
+          sign and the indicator together at random, leaving the image
+          unchanged.
+          Its training images carry nothing about which sign goes with which
+          cycle. It supports the authors' claim that MAGiDiff "can generalize
+          across solar cycles" when told the cycle.<sup class="nb-cite"
+            ><a href="#s2">2</a></sup
+          >
+        </p>
+        <p>
+          The other route needs no clock. A model that reads hemisphere from the
+          images and always applies one cycle's Hale pattern would score well in
+          that cycle's test year and below chance in the other. It reaches
+          86.7% only if the large majority of test samples come from the year it
+          gets right, and
+          the paper does not report that split.<sup class="nb-cite"
+            ><a href="#s1">1</a></sup
+          >
+          The clock route predicts similar accuracy in both years. The default
+          route predicts one of them below 50%.
+        </p>
+        <p>
+          MAGiDiff as shipped takes the cycle from the header, so none of this
+          touches its 92.7%. What remains open is what the 86.7% measures.
+          Split by test year, it would show whether the model knows the cycle
+          or assumes one. Rerun with 304 Å replaced by its mean, it would show
+          whether a fading detector told it.
+        </p>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="Sec. 2; Sec. 4.3.1 and Table 1; Sec. 4.6"
+              href="https://iopscience.iop.org/article/10.3847/1538-4357/aeb01a"
+              >The Astrophysical Journal · Wang &amp; Fouhey, MAGiDiff, 1012:275
+              (2026)</a
+            >
+          </li>
+          <li id="s2">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="Sec. 1 ¶3; Sec. 2; Sec. 4.3; Sec. 4.3.1; Sec. 4.6"
+              href="https://arxiv.org/abs/2609.40043"
+              >arXiv · Wang &amp; Fouhey, MAGiDiff preprint 2609.40043v1</a
+            >
+          </li>
+          <li id="s3">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="Abstract, p. 270"
+              href="https://articles.adsabs.harvard.edu/pdf/1925ApJ....62..270H"
+              >The Astrophysical Journal · Hale &amp; Nicholson, The Law of
+              Sun-Spot Polarity (1925)</a
+            >
+          </li>
+          <li id="s4">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="Opening paragraphs, 15 September 2020"
+              href="https://www.spaceweather.gov/news/solar-prediction-scientists-announce-solar-cycle-25"
+              >NOAA SWPC · Solar Cycle 25 announcement (2020)</a
+            >
+          </li>
+          <li id="s5">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="Abstract; Sec. 2.1, items 1 and 3"
+              href="https://doi.org/10.1007/s11207-013-0452-z"
+              >Solar Physics · Boerner et al., AIA and EVE cross-calibration
+              (2014)</a
+            >
+          </li>
+          <li id="s6">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="Rows 304_THIN and 1700, columns EFF_AREA and EFFA_P1"
+              data-nb-note="Fractions of the 1 May 2010 area computed from the table in chart-1.py."
+              href="https://sohoftp.nascom.nasa.gov/solarsoft/sdo/aia/response/aia_V10_20201119_190000_response_table.txt"
+              >AIA instrument team · response table V10 (2020)</a
+            >
+          </li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
