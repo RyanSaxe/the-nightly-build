@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Optimistic Q-learning crosses an n-cell chain in n + 1 episodes, where ε-greedy needs at least 2ⁿ · Reinforcement Learning</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "reinforcement-learning",
+        "slug": "count-based-exploration-bonuses",
+        "template": "lesson",
+        "title": "Optimistic Q-learning crosses an n-cell chain in n + 1 episodes, where ε-greedy needs at least 2ⁿ",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-20",
+        "tags": ["exploration", "count-bonus", "optimism", "q-learning", "hoeffding"],
+        "sources": 4,
+        "words": 4207,
+        "reading_minutes": 18,
+        "dek": "A count bonus of 0.5/√N keeps the agent returning to a goal that pays 1 or 0 at random, which an agent with optimism alone abandons after a first payment of 0.",
+        "harness": "Claude Code",
+        "model": "claude-opus-5-5"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Reinforcement Learning</div>
+        <h1 class="nb-title">Optimistic Q-learning crosses an n-cell chain in n + 1 episodes, where ε-greedy needs at least 2ⁿ</h1>
+        <p class="nb-dekline">A count bonus of 0.5/√N keeps the agent returning to a goal that pays 1 or 0 at random, which an agent with optimism alone abandons after a first payment of 0.</p>
+        <div class="nb-byline">
+          <span>18 min read</span><span>2026-12-20</span>
+        </div>
+      </header>
+
+      <section class="nb-bookend" data-nb-section="why" id="why">
+        <p class="nb-bookend-name">Why this matters</p>
+        <div class="nb-bookend-rule"></div>
+        <p>An ε-greedy agent draws each exploratory move afresh. A reward at the end of many moves that each look worse than the alternative needs all of them drawn in one episode, a chance that falls exponentially with their number. The fix starts untried moves at the most an episode can pay and adds to each reward a bonus that shrinks with the square root of the move's count in that cell, as UCB1's does. Both go inside Q-learning's target, where the max over the next cell copies an untried move's value back to the moves that lead to it. This is count-based exploration. You will derive ε-greedy's chance of crossing a chain, prove that the optimistic agent crosses it on episode n + 1, and find how large β must be when the goal pays at random. Random network distillation, the next lesson, carries the bonus to observations too many to count.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Background</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="../reinforcement-learning/sarsa-and-q-learning.html">Moving at random half the time, Q-learning still learns the optimal arrows</a>: the Q-learning update, its max over the next cell's estimates, and <span class="nb-math-in">q_*</span>, which the optimism argument compares against.</dd>
+          <dt>02</dt>
+          <dd><a href="../reinforcement-learning/ucb-and-regret.html">UCB1 holds each bad arm to logarithmically many pulls</a>: Hoeffding's inequality and a bonus that shrinks with the square root of a count, which this lesson moves from the choice of move into the target.</dd>
+          <dt>03</dt>
+          <dd><a href="../reinforcement-learning/epsilon-greedy-exploration.html">ε-greedy control settles for the best policy that keeps exploring</a>: the ε-greedy policy whose random moves the first derivation multiplies along the chain.</dd>
+        </dl>
+      </section>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>A chain that pays 0.1 for leaving and 1 at the far end</h2>
+        <p>This lesson's environment is a chain of <span class="nb-math-in">n</span> cells, drawn in Fig.&nbsp;1 for <span class="nb-math-in">n = 4</span>. Every episode starts in cell 0. In every cell, left ends the episode and pays 0.1. Right moves one cell on and costs <span class="nb-math-in">0.01/n</span>, the cost of a move right in Osband and colleagues' deep sea environment.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 2.2, p. 6">1</a></sup> Right from the last cell reaches the goal, which ends the episode and pays 1. Episodes end within <span class="nb-math-in">n</span> moves, so returns are not discounted. Moving right in every cell returns 0.99, the most any policy earns.</p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 160" role="img" aria-label="A chain of four cells and a goal. Every episode starts in cell 0. In each cell, right moves one cell on and costs 0.0025, and left ends the episode with reward 0.1. Right from cell 3 enters the goal, which ends the episode with reward 1." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"><defs><marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ink-soft)"/></marker><marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--chart-2)"/></marker><marker id="a4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--chart-4)"/></marker></defs><text x="38.0" y="22.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">start</text><line x1="38.0" y1="26.0" x2="38.0" y2="38.0" style="stroke:var(--ink-soft);stroke-width:1.0;fill:none" marker-end="url(#a1)"/><rect x="10.0" y="40.0" width="56.0" height="40.0" rx="3" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.0"/><text x="38.0" y="64.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink)">cell 0</text><line x1="68.0" y1="60.0" x2="93.0" y2="60.0" style="stroke:var(--chart-2);stroke-width:1.6;fill:none" marker-end="url(#a2)"/><text x="81.0" y="54.0" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--chart-2)">right</text><line x1="38.0" y1="82.0" x2="38.0" y2="110.0" style="stroke:var(--chart-4);stroke-width:1.6;fill:none" marker-end="url(#a4)"/><text x="42.0" y="100.0" text-anchor="start" style="font-family:var(--sans);font-size:9px;fill:var(--chart-4)">left</text><text x="38.0" y="124.0" text-anchor="middle" style="font-family:var(--sans);font-size:9.5px;fill:var(--chart-4)">+0.1, end</text><rect x="96.0" y="40.0" width="56.0" height="40.0" rx="3" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.0"/><text x="124.0" y="64.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink)">cell 1</text><line x1="154.0" y1="60.0" x2="179.0" y2="60.0" style="stroke:var(--chart-2);stroke-width:1.6;fill:none" marker-end="url(#a2)"/><text x="167.0" y="54.0" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--chart-2)">right</text><line x1="124.0" y1="82.0" x2="124.0" y2="110.0" style="stroke:var(--chart-4);stroke-width:1.6;fill:none" marker-end="url(#a4)"/><text x="128.0" y="100.0" text-anchor="start" style="font-family:var(--sans);font-size:9px;fill:var(--chart-4)">left</text><text x="124.0" y="124.0" text-anchor="middle" style="font-family:var(--sans);font-size:9.5px;fill:var(--chart-4)">+0.1, end</text><rect x="182.0" y="40.0" width="56.0" height="40.0" rx="3" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.0"/><text x="210.0" y="64.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink)">cell 2</text><line x1="240.0" y1="60.0" x2="265.0" y2="60.0" style="stroke:var(--chart-2);stroke-width:1.6;fill:none" marker-end="url(#a2)"/><text x="253.0" y="54.0" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--chart-2)">right</text><line x1="210.0" y1="82.0" x2="210.0" y2="110.0" style="stroke:var(--chart-4);stroke-width:1.6;fill:none" marker-end="url(#a4)"/><text x="214.0" y="100.0" text-anchor="start" style="font-family:var(--sans);font-size:9px;fill:var(--chart-4)">left</text><text x="210.0" y="124.0" text-anchor="middle" style="font-family:var(--sans);font-size:9.5px;fill:var(--chart-4)">+0.1, end</text><rect x="268.0" y="40.0" width="56.0" height="40.0" rx="3" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.0"/><text x="296.0" y="64.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink)">cell 3</text><line x1="326.0" y1="60.0" x2="351.0" y2="60.0" style="stroke:var(--chart-2);stroke-width:1.6;fill:none" marker-end="url(#a2)"/><text x="339.0" y="54.0" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--chart-2)">right</text><line x1="296.0" y1="82.0" x2="296.0" y2="110.0" style="stroke:var(--chart-4);stroke-width:1.6;fill:none" marker-end="url(#a4)"/><text x="300.0" y="100.0" text-anchor="start" style="font-family:var(--sans);font-size:9px;fill:var(--chart-4)">left</text><text x="296.0" y="124.0" text-anchor="middle" style="font-family:var(--sans);font-size:9.5px;fill:var(--chart-4)">+0.1, end</text><rect x="354.0" y="40.0" width="42.0" height="40.0" rx="3" style="fill:var(--chart-1);fill-opacity:0.18;stroke:var(--chart-1);stroke-width:1.0"/><text x="375.0" y="57.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink);font-weight:600">goal</text><text x="375.0" y="71.0" text-anchor="middle" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink)">+1, end</text><text x="200.0" y="152.0" text-anchor="middle" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">every move right costs 0.01/n, here 0.0025</text></svg>
+          <figcaption>Fig.&nbsp;1 · The chain with <span class="nb-math-in">n = 4</span>.</figcaption>
+        </figure>
+        <p>We run <a href="../reinforcement-learning/sarsa-and-q-learning.html">Q-learning</a> with <a href="../reinforcement-learning/epsilon-greedy-exploration.html">ε-greedy</a> moves, ε = 0.5, on four cells. Its estimates start at 0.1 for left and 0 for right, so its greedy move is left in every cell. Right's target is 0.0025 below the largest estimate in the next cell, at most 0.1 until the goal is found, so right never overtakes left. The agent moves right only when its random draw picks right, with probability <span class="nb-math-in">0.5/2 = 0.25</span> in each cell. Three episodes in four end in cell 0, three in four of the rest end in cell 1, and so on. All four draws come up right once in <span class="nb-math-in">4^4 = 256</span> episodes on average.</p>
+        <p>For any <span class="nb-math-in">n</span> and ε, the agent moves right with probability <span class="nb-math-in">\varepsilon/2</span> in a cell whose greedy move is left. Left ends the episode, so the goal needs right in all <span class="nb-math-in">n</span> cells, with independent draws.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\Pr(\text{goal in one episode}) = \prod_{k=0}^{n-1} \frac{\varepsilon}{2} = \Bigl(\frac{\varepsilon}{2}\Bigr)^{n}</div>
+        </figure>
+        <p>Until the agent first reaches the goal, nothing it learns changes its greedy moves, so every episode has this chance, and the wait for the first success is geometric.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\mathbb{E}[\text{episodes to first reach the goal}] = \Bigl(\frac{2}{\varepsilon}\Bigr)^{n}</div>
+          <figcaption>For ε = 0.5 the mean is <span class="nb-math-in">4^n</span>.</figcaption>
+        </figure>
+        <p>No ε helps. The chance <span class="nb-math-in">(\varepsilon/2)^n</span> is largest at ε = 1, with every move uniformly random, where it is <span class="nb-math-in">2^{-n}</span>, the figure Osband and colleagues give for deep sea.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 2.2, p. 6">1</a></sup></p>
+      </section>
+
+      <section data-nb-section="backup" id="backup">
+        <h2>The max in the target copies an untried move's 1 back to cell 0</h2>
+        <p>To head for the goal on purpose, an agent has to value moves it has not tried. So start every estimate at 1, the most an episode pays, and let the agent move greedily, with ε = 0. Each (cell, move) pair's step size is <span class="nb-math-in">1/N(s, a)</span>, where <span class="nb-math-in">N(s, a)</span> counts the agent's moves <span class="nb-math-in">a</span> in cell <span class="nb-math-in">s</span>, in place of the Q-learning lesson's <span class="nb-math-in">N(s, a)^{-0.7}</span>. Each estimate is then the plain average of its targets, so one try of left sets it to 0.1. Right's target in cell <span class="nb-math-in">k</span> looks one cell ahead.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\text{target} = -\frac{0.01}{n} + \max_a Q(k+1, a)</div>
+        </figure>
+        <p>While cell <span class="nb-math-in">k+1</span> still has an untried move, that move's start value of 1 is inside the max, and right's estimate in cell <span class="nb-math-in">k</span> stays near 1. The same then holds one cell further back, and so on to cell 0. Fig.&nbsp;2 shows six episodes on five cells.</p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 250" role="img" aria-label="Six episodes of the optimistic agent on a five-cell chain. Each row shows the estimates for left and right in every cell after that episode. Episode 1 takes left in cell 0. Each later episode moves right through every cell it has seen and takes left in the first cell whose left is untried, which drops that estimate from 1.00 to 0.10. Every right estimate stays at 1.00. Episode 6 moves right five times and reaches the goal." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"><defs></defs><text x="87.0" y="22.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">cell 0</text><text x="73.5" y="36.0" text-anchor="middle" style="font-family:var(--sans);font-size:8.5px;fill:var(--chart-4)">left</text><text x="100.5" y="36.0" text-anchor="middle" style="font-family:var(--sans);font-size:8.5px;fill:var(--chart-2)">right</text><text x="147.0" y="22.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">cell 1</text><text x="133.5" y="36.0" text-anchor="middle" style="font-family:var(--sans);font-size:8.5px;fill:var(--chart-4)">left</text><text x="160.5" y="36.0" text-anchor="middle" style="font-family:var(--sans);font-size:8.5px;fill:var(--chart-2)">right</text><text x="207.0" y="22.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">cell 2</text><text x="193.5" y="36.0" text-anchor="middle" style="font-family:var(--sans);font-size:8.5px;fill:var(--chart-4)">left</text><text x="220.5" y="36.0" text-anchor="middle" style="font-family:var(--sans);font-size:8.5px;fill:var(--chart-2)">right</text><text x="267.0" y="22.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">cell 3</text><text x="253.5" y="36.0" text-anchor="middle" style="font-family:var(--sans);font-size:8.5px;fill:var(--chart-4)">left</text><text x="280.5" y="36.0" text-anchor="middle" style="font-family:var(--sans);font-size:8.5px;fill:var(--chart-2)">right</text><text x="327.0" y="22.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">cell 4</text><text x="313.5" y="36.0" text-anchor="middle" style="font-family:var(--sans);font-size:8.5px;fill:var(--chart-4)">left</text><text x="340.5" y="36.0" text-anchor="middle" style="font-family:var(--sans);font-size:8.5px;fill:var(--chart-2)">right</text><text x="379.0" y="22.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">goal</text><text x="52.0" y="62.5" text-anchor="end" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">episode 1</text><rect x="61.0" y="47.0" width="25.0" height="24.0" rx="2" style="fill:var(--chart-4);fill-opacity:0.22;stroke:var(--chart-4);stroke-width:1.0"/><text x="73.5" y="62.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">0.10</text><rect x="88.0" y="47.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8;stroke-dasharray:2.5 2"/><text x="100.5" y="62.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">1.00</text><rect x="121.0" y="47.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8;stroke-dasharray:2.5 2"/><text x="133.5" y="62.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">1.00</text><rect x="148.0" y="47.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8;stroke-dasharray:2.5 2"/><text x="160.5" y="62.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">1.00</text><rect x="181.0" y="47.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8;stroke-dasharray:2.5 2"/><text x="193.5" y="62.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">1.00</text><rect x="208.0" y="47.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8;stroke-dasharray:2.5 2"/><text x="220.5" y="62.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">1.00</text><rect x="241.0" y="47.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8;stroke-dasharray:2.5 2"/><text x="253.5" y="62.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">1.00</text><rect x="268.0" y="47.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8;stroke-dasharray:2.5 2"/><text x="280.5" y="62.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">1.00</text><rect x="301.0" y="47.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8;stroke-dasharray:2.5 2"/><text x="313.5" y="62.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">1.00</text><rect x="328.0" y="47.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8;stroke-dasharray:2.5 2"/><text x="340.5" y="62.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">1.00</text><rect x="361.0" y="47.0" width="36.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8"/><text x="379.0" y="62.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink);font-weight:600"></text><text x="52.0" y="92.5" text-anchor="end" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">episode 2</text><rect x="61.0" y="77.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8"/><text x="73.5" y="92.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">0.10</text><rect x="88.0" y="77.0" width="25.0" height="24.0" rx="2" style="fill:var(--chart-2);fill-opacity:0.22;stroke:var(--chart-2);stroke-width:1.0"/><text x="100.5" y="92.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">1.00</text><rect x="121.0" y="77.0" width="25.0" height="24.0" rx="2" style="fill:var(--chart-4);fill-opacity:0.22;stroke:var(--chart-4);stroke-width:1.0"/><text x="133.5" y="92.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">0.10</text><rect x="148.0" y="77.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8;stroke-dasharray:2.5 2"/><text x="160.5" y="92.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">1.00</text><rect x="181.0" y="77.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8;stroke-dasharray:2.5 2"/><text x="193.5" y="92.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">1.00</text><rect x="208.0" y="77.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8;stroke-dasharray:2.5 2"/><text x="220.5" y="92.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">1.00</text><rect x="241.0" y="77.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8;stroke-dasharray:2.5 2"/><text x="253.5" y="92.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">1.00</text><rect x="268.0" y="77.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8;stroke-dasharray:2.5 2"/><text x="280.5" y="92.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">1.00</text><rect x="301.0" y="77.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8;stroke-dasharray:2.5 2"/><text x="313.5" y="92.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">1.00</text><rect x="328.0" y="77.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8;stroke-dasharray:2.5 2"/><text x="340.5" y="92.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">1.00</text><rect x="361.0" y="77.0" width="36.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8"/><text x="379.0" y="92.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink);font-weight:600"></text><text x="52.0" y="122.5" text-anchor="end" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">episode 3</text><rect x="61.0" y="107.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8"/><text x="73.5" y="122.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">0.10</text><rect x="88.0" y="107.0" width="25.0" height="24.0" rx="2" style="fill:var(--chart-2);fill-opacity:0.22;stroke:var(--chart-2);stroke-width:1.0"/><text x="100.5" y="122.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">1.00</text><rect x="121.0" y="107.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8"/><text x="133.5" y="122.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">0.10</text><rect x="148.0" y="107.0" width="25.0" height="24.0" rx="2" style="fill:var(--chart-2);fill-opacity:0.22;stroke:var(--chart-2);stroke-width:1.0"/><text x="160.5" y="122.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">1.00</text><rect x="181.0" y="107.0" width="25.0" height="24.0" rx="2" style="fill:var(--chart-4);fill-opacity:0.22;stroke:var(--chart-4);stroke-width:1.0"/><text x="193.5" y="122.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">0.10</text><rect x="208.0" y="107.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8;stroke-dasharray:2.5 2"/><text x="220.5" y="122.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">1.00</text><rect x="241.0" y="107.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8;stroke-dasharray:2.5 2"/><text x="253.5" y="122.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">1.00</text><rect x="268.0" y="107.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8;stroke-dasharray:2.5 2"/><text x="280.5" y="122.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">1.00</text><rect x="301.0" y="107.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8;stroke-dasharray:2.5 2"/><text x="313.5" y="122.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">1.00</text><rect x="328.0" y="107.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8;stroke-dasharray:2.5 2"/><text x="340.5" y="122.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">1.00</text><rect x="361.0" y="107.0" width="36.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8"/><text x="379.0" y="122.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink);font-weight:600"></text><text x="52.0" y="152.5" text-anchor="end" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">episode 4</text><rect x="61.0" y="137.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8"/><text x="73.5" y="152.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">0.10</text><rect x="88.0" y="137.0" width="25.0" height="24.0" rx="2" style="fill:var(--chart-2);fill-opacity:0.22;stroke:var(--chart-2);stroke-width:1.0"/><text x="100.5" y="152.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">1.00</text><rect x="121.0" y="137.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8"/><text x="133.5" y="152.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">0.10</text><rect x="148.0" y="137.0" width="25.0" height="24.0" rx="2" style="fill:var(--chart-2);fill-opacity:0.22;stroke:var(--chart-2);stroke-width:1.0"/><text x="160.5" y="152.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">1.00</text><rect x="181.0" y="137.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8"/><text x="193.5" y="152.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">0.10</text><rect x="208.0" y="137.0" width="25.0" height="24.0" rx="2" style="fill:var(--chart-2);fill-opacity:0.22;stroke:var(--chart-2);stroke-width:1.0"/><text x="220.5" y="152.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">1.00</text><rect x="241.0" y="137.0" width="25.0" height="24.0" rx="2" style="fill:var(--chart-4);fill-opacity:0.22;stroke:var(--chart-4);stroke-width:1.0"/><text x="253.5" y="152.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">0.10</text><rect x="268.0" y="137.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8;stroke-dasharray:2.5 2"/><text x="280.5" y="152.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">1.00</text><rect x="301.0" y="137.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8;stroke-dasharray:2.5 2"/><text x="313.5" y="152.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">1.00</text><rect x="328.0" y="137.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8;stroke-dasharray:2.5 2"/><text x="340.5" y="152.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">1.00</text><rect x="361.0" y="137.0" width="36.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8"/><text x="379.0" y="152.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink);font-weight:600"></text><text x="52.0" y="182.5" text-anchor="end" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">episode 5</text><rect x="61.0" y="167.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8"/><text x="73.5" y="182.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">0.10</text><rect x="88.0" y="167.0" width="25.0" height="24.0" rx="2" style="fill:var(--chart-2);fill-opacity:0.22;stroke:var(--chart-2);stroke-width:1.0"/><text x="100.5" y="182.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">1.00</text><rect x="121.0" y="167.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8"/><text x="133.5" y="182.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">0.10</text><rect x="148.0" y="167.0" width="25.0" height="24.0" rx="2" style="fill:var(--chart-2);fill-opacity:0.22;stroke:var(--chart-2);stroke-width:1.0"/><text x="160.5" y="182.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">1.00</text><rect x="181.0" y="167.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8"/><text x="193.5" y="182.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">0.10</text><rect x="208.0" y="167.0" width="25.0" height="24.0" rx="2" style="fill:var(--chart-2);fill-opacity:0.22;stroke:var(--chart-2);stroke-width:1.0"/><text x="220.5" y="182.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">1.00</text><rect x="241.0" y="167.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8"/><text x="253.5" y="182.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">0.10</text><rect x="268.0" y="167.0" width="25.0" height="24.0" rx="2" style="fill:var(--chart-2);fill-opacity:0.22;stroke:var(--chart-2);stroke-width:1.0"/><text x="280.5" y="182.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">1.00</text><rect x="301.0" y="167.0" width="25.0" height="24.0" rx="2" style="fill:var(--chart-4);fill-opacity:0.22;stroke:var(--chart-4);stroke-width:1.0"/><text x="313.5" y="182.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">0.10</text><rect x="328.0" y="167.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8;stroke-dasharray:2.5 2"/><text x="340.5" y="182.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">1.00</text><rect x="361.0" y="167.0" width="36.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8"/><text x="379.0" y="182.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink);font-weight:600"></text><text x="52.0" y="212.5" text-anchor="end" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">episode 6</text><rect x="61.0" y="197.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8"/><text x="73.5" y="212.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">0.10</text><rect x="88.0" y="197.0" width="25.0" height="24.0" rx="2" style="fill:var(--chart-2);fill-opacity:0.22;stroke:var(--chart-2);stroke-width:1.0"/><text x="100.5" y="212.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">1.00</text><rect x="121.0" y="197.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8"/><text x="133.5" y="212.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">0.10</text><rect x="148.0" y="197.0" width="25.0" height="24.0" rx="2" style="fill:var(--chart-2);fill-opacity:0.22;stroke:var(--chart-2);stroke-width:1.0"/><text x="160.5" y="212.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">1.00</text><rect x="181.0" y="197.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8"/><text x="193.5" y="212.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">0.10</text><rect x="208.0" y="197.0" width="25.0" height="24.0" rx="2" style="fill:var(--chart-2);fill-opacity:0.22;stroke:var(--chart-2);stroke-width:1.0"/><text x="220.5" y="212.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">1.00</text><rect x="241.0" y="197.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8"/><text x="253.5" y="212.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">0.10</text><rect x="268.0" y="197.0" width="25.0" height="24.0" rx="2" style="fill:var(--chart-2);fill-opacity:0.22;stroke:var(--chart-2);stroke-width:1.0"/><text x="280.5" y="212.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">1.00</text><rect x="301.0" y="197.0" width="25.0" height="24.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8"/><text x="313.5" y="212.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">0.10</text><rect x="328.0" y="197.0" width="25.0" height="24.0" rx="2" style="fill:var(--chart-2);fill-opacity:0.22;stroke:var(--chart-2);stroke-width:1.0"/><text x="340.5" y="212.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink)">1.00</text><rect x="361.0" y="197.0" width="36.0" height="24.0" rx="2" style="fill:var(--chart-1);fill-opacity:0.22;stroke:var(--chart-1);stroke-width:0.8"/><text x="379.0" y="212.5" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink);font-weight:600">+1</text><rect x="60.0" y="231.0" width="14.0" height="11.0" rx="2" style="fill:var(--chart-4);fill-opacity:0.22;stroke:var(--chart-4);stroke-width:1.0"/><rect x="77.0" y="231.0" width="14.0" height="11.0" rx="2" style="fill:var(--chart-2);fill-opacity:0.22;stroke:var(--chart-2);stroke-width:1.0"/><text x="96.0" y="240.0" text-anchor="start" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">moves taken in the episode</text><rect x="230.0" y="231.0" width="14.0" height="11.0" rx="2" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:0.8;stroke-dasharray:2.5 2"/><text x="249.0" y="240.0" text-anchor="start" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">not yet tried, at the start value 1</text></svg>
+          <figcaption>Fig.&nbsp;2 · The optimistic agent, with start values 1 and no bonus, on five cells. Each row holds the estimates after one episode. From <code>runs.py</code>.</figcaption>
+        </figure>
+        <p>Ties go to left, so episode 1 takes left in cell 0. Each later episode runs right through every cell it has seen, where right reads 1.00 against left's 0.10, and takes left in the first new cell, which ends it. Episode 6 reaches the goal.</p>
+        <p>For any <span class="nb-math-in">n</span>, write <span class="nb-math-in">q_*</span> for the optimal action values: 0.1 for left, and <span class="nb-math-in">1 - 0.01(n-k)/n</span> for right in cell <span class="nb-math-in">k</span>, the goal's 1 less the costs still to pay. Call an estimate optimistic when it is at least its <span class="nb-math-in">q_*</span>. Every start value of 1 is optimistic. If every estimate in cell <span class="nb-math-in">k+1</span> is optimistic when right in cell <span class="nb-math-in">k</span> is updated, the target is optimistic too.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} &amp;-\frac{0.01}{n} + \max_a Q(k+1, a) \\ &amp;\qquad \ge -\frac{0.01}{n} + \max_a q_*(k+1, a) \\ &amp;\qquad = q_*(k, \text{right}) \end{aligned}</div>
+          <figcaption>The equality is the Bellman optimality equation for action values, exact here because every move is deterministic.</figcaption>
+        </figure>
+        <p>Left's target is always its <span class="nb-math-in">q_*</span> of 0.1, and right's in the last cell is always its <span class="nb-math-in">q_*</span> of <span class="nb-math-in">1 - 0.01/n</span>. An average of optimistic targets is optimistic, so by induction over the updates no estimate ever falls below its <span class="nb-math-in">q_*</span>. Right's estimate is then at least 0.99 in every cell, and left's is 0.1 once tried. The agent can end an episode short of the goal only by trying a left it has never tried. There are <span class="nb-math-in">n</span> lefts, so the goal comes by episode <span class="nb-math-in">n + 1</span>, and on exactly that episode when ties go to left.</p>
+        <p>So the agent heads straight for an untried move up to <span class="nb-math-in">n</span> moves away, where ε-greedy needed luck in every cell. Koenig and Simmons prove a polynomial bound on the steps to the goal for greedy Q-learning with every estimate started at 1, on any deterministic task that pays only at the goal.<sup class="nb-cite"><a href="#s2" data-nb-locator="Theorem 1 and section Using Different Initial Q-values, PDF p. 4">2</a></sup></p>
+      </section>
+
+      <section data-nb-section="bonus" id="bonus">
+        <h2>A bonus of β/√N covers what one payment can get wrong</h2>
+        <p>The induction needs every target to be optimistic, and a noisy payment can produce one that is not. Suppose the goal pays 1 or 0 with probability 1/2. Right's <span class="nb-math-in">q_*</span> in the last cell is then <span class="nb-math-in">0.5 - 0.01/n</span>, and a payment of 0 makes the target <span class="nb-math-in">-0.01/n</span>. The first update has full weight, so the start value of 1 is gone after one visit, whatever the visit paid.</p>
+        <p>A count bonus restores optimism in a form that shrinks as the evidence grows. The agent adds <span class="nb-math-in">\beta/\sqrt{N(s, a)}</span> to the reward in each target, counting the current visit. After <span class="nb-math-in">N</span> payments, right's estimate in the last cell is their average plus at least <span class="nb-math-in">\beta/\sqrt{N}</span>, less the move's cost. <a href="../reinforcement-learning/ucb-and-regret.html">Hoeffding's inequality</a> bounds the chance that the average falls that far below its mean <span class="nb-math-in">\mu</span>.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\Pr\Bigl(\bar X_N \le \mu - \frac{\beta}{\sqrt N}\Bigr) \le e^{-2N(\beta/\sqrt N)^2} = e^{-2\beta^2}</div>
+        </figure>
+        <p>The bound is the same at every count, because the bonus shrinks at the rate Hoeffding's inequality allows. At β = 0.5 it is <span class="nb-math-in">e^{-0.5} \approx 0.61</span>, which guarantees nothing. Strehl and Littman's MBIE-EB adds the same bonus inside the Bellman equation of a model estimated from samples.<sup class="nb-cite"><a href="#s3" data-nb-locator="Section 3.2, equation 8, p. 1316">3</a></sup> Its β makes the bound hold for every pair and count at once, with probability at least <span class="nb-math-in">1 - \delta/2</span>. Its proof of optimism is the induction above, with the bonus covering each target's sampling error.<sup class="nb-cite"><a href="#s3" data-nb-locator="Lemma 7, p. 1320; proof in Appendix B, pp. 1330-1331">3</a></sup></p>
+        <p>The bonus is undefined for an untried move, because <span class="nb-math-in">\beta/\sqrt 0</span> divides by zero. Starting estimates at 0 would leave every untried move below a tried move's positive bonus, and a greedy agent would never try it. So untried moves keep the start value of 1. MBIE-EB starts untried pairs at the largest value any pair can have,<sup class="nb-cite"><a href="#s3" data-nb-locator="Section 3.1.3, p. 1314">3</a></sup> and Jin and colleagues start their Q-learning at <span class="nb-math-in">H</span>, the most an episode of <span class="nb-math-in">H</span> steps can pay.<sup class="nb-cite"><a href="#s4" data-nb-locator="Algorithm 1, line 1, p. 5">4</a></sup></p>
+        <p><code>chain.py</code> holds the chain and the agent. It counts the visit before computing the bonus, as Jin and colleagues do, so the bonus never divides by zero.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">chain.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.10"
+# dependencies = ["numpy"]
+# ///
+"""A chain of n cells and a Q-learning agent that can add a count bonus to
+its rewards. Every episode starts in cell 0. Left ends the episode and pays
+0.1. Right costs 0.01 / n and moves one cell on. From the last cell it
+reaches the goal, which ends the episode and pays goal(rng) on top."""
+import numpy as np
+
+LEFT, RIGHT = 0, 1
+
+
+def step(n, s, a, goal, rng):
+    """One move from cell s: the reward, and the next cell, which is n at
+    the goal and None after a move left."""
+    if a == LEFT:
+        return 0.1, None
+    if s == n - 1:
+        return goal(rng) - 0.01 / n, n
+    return -0.01 / n, s + 1
+
+
+def run(n, episodes, rng, goal=lambda rng: 1.0, eps=0.0, beta=0.0,
+        start=(1.0, 1.0), in_target=True, until_goal=False):
+    """Q-learning with step size 1 / N(s, a), from estimates `start` (left,
+    right) in every cell. With in_target, each target adds the bonus
+    beta / sqrt(N(s, a)), counting the visit first. Otherwise the bonus only
+    helps choose the move, and untried moves come first. Ties go to left.
+    Returns the cell where each episode ended (n for the goal), Q and N."""
+    Q = np.tile(np.array(start, dtype=float), (n, 1))
+    N = np.zeros((n, 2))
+    ends = []
+    for _ in range(episodes):
+        s = 0
+        while True:
+            if rng.random() &lt; eps:
+                a = int(rng.integers(2))
+            elif in_target:
+                a = int(Q[s].argmax())  # argmax breaks ties toward LEFT
+            else:
+                with np.errstate(divide="ignore"):  # N = 0 gives inf
+                    a = int((Q[s] + beta / np.sqrt(N[s])).argmax())
+            reward, s_next = step(n, s, a, goal, rng)
+            N[s, a] += 1
+            bonus = beta / np.sqrt(N[s, a]) if in_target else 0.0
+            later = Q[s_next].max() if s_next not in (None, n) else 0.0
+            Q[s, a] += (reward + bonus + later - Q[s, a]) / N[s, a]
+            if s_next in (None, n):
+                break
+            s = s_next
+        ends.append(n if s_next == n else s)
+        if until_goal and s_next == n:
+            break
+    return ends, Q, N</code></pre>
+        </figure>
+      </section>
+
+      <section data-nb-section="out-of-the-target" id="out-of-the-target">
+        <h2>Taken out of the target, optimism needs 302,650 episodes at 16 cells</h2>
+        <p><code>runs.py</code> counts the episodes each agent needs to first reach the goal on 1 to 16 cells, with 40 ε-greedy runs per length up to 9 cells. The other agents make no random choices here, so one run settles each count. <code>uv run runs.py</code> needs <code>chain.py</code> beside it and takes about a minute.</p>
+        <details>
+          <summary><code>runs.py</code>, complete</summary>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">runs.py · complete</span><span>python</span></div>
+            <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.10"
+# dependencies = ["numpy"]
+# ///
+"""Print every number on the page: the optimistic agent's estimates on a
+five-cell chain, the episodes each agent needs to first reach the goal, and
+what happens when the goal pays 1 or 0 at random. An optional argument sets
+the seed (default 0)."""
+import sys
+
+import numpy as np
+
+from chain import run
+
+SEED = int(sys.argv[1]) if len(sys.argv) &gt; 1 else 0
+EPS, BETA, RUNS = 0.5, 0.5, 40
+AGENTS = {  # name: settings for run()
+    "eps-greedy": dict(eps=EPS, start=(0.1, 0.0)),
+    "bonus out of target": dict(beta=BETA, start=(0.0, 0.0), in_target=False),
+    "bonus in target": dict(beta=BETA),
+    "optimism alone": dict(beta=0.0),
+}
+
+
+def first_goal(n, r, settings):
+    """The episode on which run r of an agent first reaches the goal."""
+    ends, _, _ = run(n, 10**9, np.random.default_rng((SEED, n, r)),
+                     until_goal=True, **settings)
+    return len(ends)
+
+
+def coin(draws):
+    """A goal that pays 1 or 0 with probability 1/2, recording each payment."""
+    def goal(rng):
+        draws.append(float(rng.random() &lt; 0.5))
+        return draws[-1]
+    return goal
+
+
+def frontier():
+    print("optimism alone on 5 cells: estimates (left, right) per cell")
+    for e in range(1, 7):
+        ends, Q, _ = run(5, e, np.random.default_rng(SEED))
+        cells = " ".join(f"({left:.2f}, {right:.2f})" for left, right in Q)
+        print(f" after episode {e}, which ended at {ends[-1]}: {cells}")
+
+
+def reach():
+    print(f"\nepisodes to first reach the goal (eps {EPS}, beta {BETA});"
+          f" eps-greedy is the mean of {RUNS} runs")
+    print(f"{'n':&gt;3}{'(2/eps)^n':&gt;15}" + "".join(f"{a:&gt;21}" for a in AGENTS))
+    for n in range(1, 17):
+        cells = [f"{(2 / EPS) ** n:,.0f}"]
+        for name, settings in AGENTS.items():
+            if name != "eps-greedy":  # no random choices on this chain
+                cells.append(f"{first_goal(n, 0, settings):,d}")
+            elif n &lt;= 9:  # past 9 cells the runs take too long
+                runs = [first_goal(n, r, settings) for r in range(RUNS)]
+                cells.append(f"{np.mean(runs):,.0f}")
+            else:
+                cells.append("-")
+        print(f"{n:3d}{cells[0]:&gt;15}" + "".join(f"{c:&gt;21}" for c in cells[1:]))
+
+
+def coin_goal(n=10, episodes=1_000, runs=200):
+    print(f"\ngoal pays 1 or 0 with probability 1/2: {n} cells, {runs} runs"
+          f" of {episodes:,} episodes; 'gave up' = no goal in the last 500")
+    print(f"{'beta':&gt;5}{'first goal paid 0':&gt;19}{'gave up':&gt;9}{'both':&gt;6}"
+          f"{'last 500 at goal':&gt;18}")
+    for beta in (0.0, 0.05, BETA):
+        first_zero, gave_up, at_goal, example = [], [], [], None
+        for r in range(runs):
+            draws = []
+            ends, Q, N = run(n, episodes, np.random.default_rng((SEED, r)),
+                             goal=coin(draws), beta=beta)
+            first_zero.append(draws[0] == 0.0)
+            gave_up.append(n not in ends[-500:])
+            at_goal.append(np.mean(np.array(ends[-500:]) == n))
+            if gave_up[-1] and example is None:
+                example = N[-1], Q[-1]
+        both = np.logical_and(first_zero, gave_up).sum()
+        print(f"{beta:5.2f}{sum(first_zero):19d}{sum(gave_up):9d}{both:6d}"
+              f"{np.mean(at_goal):18.0%}")
+        if beta == 0.0:
+            visits, values = example
+            print(f"      a run that gave up, cell {n - 1}: visits (left,"
+                  f" right) {visits.astype(int)}, estimates {values.round(3)}")
+
+
+if __name__ == "__main__":
+    frontier()
+    reach()
+    coin_goal()</code></pre>
+          </figure>
+        </details>
+        <details>
+          <summary>The output of <code>uv run runs.py</code></summary>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">output of uv run runs.py</span><span>text</span></div>
+            <pre><code data-language="text">optimism alone on 5 cells: estimates (left, right) per cell
+ after episode 1, which ended at 0: (0.10, 1.00) (1.00, 1.00) (1.00, 1.00) (1.00, 1.00) (1.00, 1.00)
+ after episode 2, which ended at 1: (0.10, 1.00) (0.10, 1.00) (1.00, 1.00) (1.00, 1.00) (1.00, 1.00)
+ after episode 3, which ended at 2: (0.10, 1.00) (0.10, 1.00) (0.10, 1.00) (1.00, 1.00) (1.00, 1.00)
+ after episode 4, which ended at 3: (0.10, 1.00) (0.10, 1.00) (0.10, 1.00) (0.10, 1.00) (1.00, 1.00)
+ after episode 5, which ended at 4: (0.10, 1.00) (0.10, 1.00) (0.10, 1.00) (0.10, 1.00) (0.10, 1.00)
+ after episode 6, which ended at 5: (0.10, 1.00) (0.10, 1.00) (0.10, 1.00) (0.10, 1.00) (0.10, 1.00)
+
+episodes to first reach the goal (eps 0.5, beta 0.5); eps-greedy is the mean of 40 runs
+  n      (2/eps)^n           eps-greedy  bonus out of target      bonus in target       optimism alone
+  1              4                    4                    2                    2                    2
+  2             16                   16                    4                    3                    3
+  3             64                   49                    8                    4                    4
+  4            256                  277                   17                    5                    5
+  5          1,024                1,097                   36                    6                    6
+  6          4,096                4,896                   76                    7                    7
+  7         16,384               18,255                  157                    8                    8
+  8         65,536               55,502                  329                    9                    9
+  9        262,144              279,142                  687                   10                   10
+ 10      1,048,576                    -                1,453                   11                   11
+ 11      4,194,304                    -                3,113                   12                   12
+ 12     16,777,216                    -                6,566                   13                   13
+ 13     67,108,864                    -               14,826                   14                   14
+ 14    268,435,456                    -               35,331                   15                   15
+ 15  1,073,741,824                    -               93,076                   16                   16
+ 16  4,294,967,296                    -              302,650                   17                   17
+
+goal pays 1 or 0 with probability 1/2: 10 cells, 200 runs of 1,000 episodes; 'gave up' = no goal in the last 500
+ beta  first goal paid 0  gave up  both  last 500 at goal
+ 0.00                104      104   104               48%
+      a run that gave up, cell 9: visits (left, right) [990   1], estimates [ 0.1   -0.001]
+ 0.05                104      104   104               48%
+ 0.50                104        0     0              100%</code></pre>
+          </figure>
+        </details>
+        <p>The ε-greedy means stay within a quarter of <span class="nb-math-in">4^n</span> at every length, from 4 episodes at one cell to 279,142 at nine (Fig.&nbsp;3). A mean of 40 geometric waiting times has a standard error of about a sixth of the mean, so the runs agree with the derivation. The bonus agent, with β = 0.5, reaches the goal on episode <span class="nb-math-in">n + 1</span> at every length. So does optimism alone, with β = 0, because on this chain the start values do all the work.</p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 262" role="img" aria-label="Episodes until the goal is first reached against the number of cells, on a log scale. Epsilon-greedy with epsilon 0.5 follows the derived line 4 to the n, from 4 episodes at one cell to 279,142 at nine. The bonus used only to choose moves needs 302,650 episodes at 16 cells. The bonus inside the target needs n + 1, 17 at 16 cells." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"><defs></defs><line x1="52.0" y1="222.0" x2="388.0" y2="222.0" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;fill:none"/><text x="46" y="225.5" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">10<tspan dy="-5" style="font-size:8px">0</tspan></text><line x1="52.0" y1="182.0" x2="388.0" y2="182.0" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;fill:none"/><text x="46" y="185.5" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">10<tspan dy="-5" style="font-size:8px">2</tspan></text><line x1="52.0" y1="142.0" x2="388.0" y2="142.0" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;fill:none"/><text x="46" y="145.5" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">10<tspan dy="-5" style="font-size:8px">4</tspan></text><line x1="52.0" y1="102.0" x2="388.0" y2="102.0" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;fill:none"/><text x="46" y="105.5" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">10<tspan dy="-5" style="font-size:8px">6</tspan></text><line x1="52.0" y1="62.0" x2="388.0" y2="62.0" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;fill:none"/><text x="46" y="65.5" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">10<tspan dy="-5" style="font-size:8px">8</tspan></text><line x1="52.0" y1="22.0" x2="388.0" y2="22.0" style="stroke:var(--ink-soft);stroke-width:0.6;stroke-opacity:0.3;fill:none"/><text x="46" y="25.5" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">10<tspan dy="-5" style="font-size:8px">10</tspan></text><line x1="52.0" y1="222.0" x2="52.0" y2="226.0" style="stroke:var(--ink-soft);stroke-width:0.8;fill:none"/><text x="52.0" y="237.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">1</text><line x1="119.2" y1="222.0" x2="119.2" y2="226.0" style="stroke:var(--ink-soft);stroke-width:0.8;fill:none"/><text x="119.2" y="237.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">4</text><line x1="208.8" y1="222.0" x2="208.8" y2="226.0" style="stroke:var(--ink-soft);stroke-width:0.8;fill:none"/><text x="208.8" y="237.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">8</text><line x1="298.4" y1="222.0" x2="298.4" y2="226.0" style="stroke:var(--ink-soft);stroke-width:0.8;fill:none"/><text x="298.4" y="237.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">12</text><line x1="388.0" y1="222.0" x2="388.0" y2="226.0" style="stroke:var(--ink-soft);stroke-width:0.8;fill:none"/><text x="388.0" y="237.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">16</text><text x="220.0" y="252.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">cells in the chain, n</text><text transform="rotate(-90 14 122.0)" x="14.0" y="122.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft);">episodes to first reach the goal, log scale</text><path d="M52.0,210.0 L74.4,197.9 L96.8,185.9 L119.2,173.8 L141.6,161.8 L164.0,149.8 L186.4,137.7 L208.8,125.7 L231.2,113.6 L253.6,101.6 L276.0,89.5 L298.4,77.5 L320.8,65.5 L343.2,53.4 L365.6,41.4 L388.0,29.3" style="fill:none;stroke:var(--chart-4);stroke-width:1.4;stroke-dasharray:4 3;stroke-linejoin:round"/><circle cx="52.0" cy="210.0" r="3.2" style="fill:var(--chart-4)"/><circle cx="74.4" cy="197.9" r="3.2" style="fill:var(--chart-4)"/><circle cx="96.8" cy="188.2" r="3.2" style="fill:var(--chart-4)"/><circle cx="119.2" cy="173.2" r="3.2" style="fill:var(--chart-4)"/><circle cx="141.6" cy="161.2" r="3.2" style="fill:var(--chart-4)"/><circle cx="164.0" cy="148.2" r="3.2" style="fill:var(--chart-4)"/><circle cx="186.4" cy="136.8" r="3.2" style="fill:var(--chart-4)"/><circle cx="208.8" cy="127.1" r="3.2" style="fill:var(--chart-4)"/><circle cx="231.2" cy="113.1" r="3.2" style="fill:var(--chart-4)"/><path d="M52.0,216.0 L74.4,210.0 L96.8,203.9 L119.2,197.4 L141.6,190.9 L164.0,184.4 L186.4,178.1 L208.8,171.7 L231.2,165.3 L253.6,158.8 L276.0,152.1 L298.4,145.7 L320.8,138.6 L343.2,131.0 L365.6,122.6 L388.0,112.4" style="fill:none;stroke:var(--chart-2);stroke-width:1.8;stroke-linejoin:round"/><circle cx="52.0" cy="216.0" r="2.2" style="fill:var(--chart-2)"/><circle cx="74.4" cy="210.0" r="2.2" style="fill:var(--chart-2)"/><circle cx="96.8" cy="203.9" r="2.2" style="fill:var(--chart-2)"/><circle cx="119.2" cy="197.4" r="2.2" style="fill:var(--chart-2)"/><circle cx="141.6" cy="190.9" r="2.2" style="fill:var(--chart-2)"/><circle cx="164.0" cy="184.4" r="2.2" style="fill:var(--chart-2)"/><circle cx="186.4" cy="178.1" r="2.2" style="fill:var(--chart-2)"/><circle cx="208.8" cy="171.7" r="2.2" style="fill:var(--chart-2)"/><circle cx="231.2" cy="165.3" r="2.2" style="fill:var(--chart-2)"/><circle cx="253.6" cy="158.8" r="2.2" style="fill:var(--chart-2)"/><circle cx="276.0" cy="152.1" r="2.2" style="fill:var(--chart-2)"/><circle cx="298.4" cy="145.7" r="2.2" style="fill:var(--chart-2)"/><circle cx="320.8" cy="138.6" r="2.2" style="fill:var(--chart-2)"/><circle cx="343.2" cy="131.0" r="2.2" style="fill:var(--chart-2)"/><circle cx="365.6" cy="122.6" r="2.2" style="fill:var(--chart-2)"/><circle cx="388.0" cy="112.4" r="2.2" style="fill:var(--chart-2)"/><path d="M52.0,216.0 L74.4,212.5 L96.8,210.0 L119.2,208.0 L141.6,206.4 L164.0,205.1 L186.4,203.9 L208.8,202.9 L231.2,202.0 L253.6,201.2 L276.0,200.4 L298.4,199.7 L320.8,199.1 L343.2,198.5 L365.6,197.9 L388.0,197.4" style="fill:none;stroke:var(--chart-1);stroke-width:2.2;stroke-linejoin:round"/><text x="267.0" y="72.7" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--chart-4);font-weight:600">(2/ε)ⁿ = 4ⁿ</text><text x="199.8" y="110.0" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--chart-4);font-weight:600">ε-greedy, mean of 40 runs</text><text x="388.0" y="102.4" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--chart-2);font-weight:600">bonus out of the target</text><text x="388.0" y="188.4" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--chart-1);font-weight:600">bonus in the target, n + 1</text></svg>
+          <figcaption>Fig.&nbsp;3 · Episodes until each agent first reaches the goal, on a log scale. Optimism alone matches the bonus in the target. The dashed line is <span class="nb-math-in">(2/\varepsilon)^n</span> for ε = 0.5. From <code>runs.py</code>.</figcaption>
+        </figure>
+        <p>To test whether the backup is the cause, <code>in_target=False</code> keeps the bonus and the start values out of the targets. The agent learns ordinary Q-learning estimates from 0 and adds <span class="nb-math-in">\beta/\sqrt{N(s, a)}</span> only when it picks a move, untried moves first. That is UCB1's use of a bonus, applied in every cell. With one cell there is nothing to carry back, and it needs 2 episodes, like the bonus in the target. From there the number of episodes at least doubles with each added cell, to 302,650 at 16 cells. Until the agent finds the goal, right's estimate stays below left's 0.1 in every cell, so the bonus by itself has to win every move right.</p>
+      </section>
+
+      <section data-nb-section="coin" id="coin">
+        <h2>One payment of 0 turns an agent without a bonus away from the goal</h2>
+        <p><code>runs.py</code> then makes the goal pay like a fair coin, 1 or 0 with probability 1/2. On 10 cells it makes 200 runs of 1,000 episodes at each of three values of β.</p>
+        <table class="nb-table">
+          <caption>Table&nbsp;1 · The coin at the goal, on ten cells. A run gave up if none of its last 500 episodes reached the goal. From <code>runs.py</code>.</caption>
+          <thead>
+            <tr><th>Runs</th><th>No bonus</th><th>Bonus 0.05</th><th>Bonus 0.5</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><span class="nb-table-token">First payment 0</span></td><td>104</td><td>104</td><td>104</td></tr>
+            <tr><td><span class="nb-table-token">Gave up</span></td><td>104</td><td>104</td><td>0</td></tr>
+            <tr><td><span class="nb-table-token">Both</span></td><td>104</td><td>104</td><td>0</td></tr>
+            <tr><td><span class="nb-table-token">Last 500 at goal</span></td><td>48%</td><td>48%</td><td>100%</td></tr>
+          </tbody>
+        </table>
+        <p>Without the bonus, the runs that gave up are exactly those whose first goal payment was 0. In the first of them, the last cell ends at 0.1 for left and −0.001 for right, after 990 lefts and one right. That one 0 put right below left, and a greedy agent never takes right there again. With other seeds an occasional run also gives up after a 1 and then enough 0s to pull its average below 0.1.</p>
+        <p>With β = 0.5 no run gave up. After a first payment of 0, right's estimate in the last cell is <span class="nb-math-in">\beta - 0.01/n = 0.499</span>. Left's estimate there is 0.1 plus a bonus that shrinks each time left is taken, so within a few episodes the agent takes right again.</p>
+        <p>The same arithmetic puts a floor under β. Left's estimate stays at least 0.1 however often left is taken, so after a first 0 the agent returns only if β exceeds 0.1 plus a move's cost. At β = 0.05 it never returns. Just above the floor it can still give up after a few 0s in a row.</p>
+      </section>
+
+      <section data-nb-section="guarantees" id="guarantees">
+        <h2>The guarantees belong to MBIE-EB and UCB-Hoeffding Q-learning</h2>
+        <p>Strehl and Littman's theorem sets <span class="nb-math-in">\beta = \frac{1}{1-\gamma}\sqrt{\ln(2|S||A|m/\delta)/2}</span>, where <span class="nb-math-in">m</span> caps the samples kept per pair. With it, MBIE-EB is near-optimal on all but polynomially many timesteps, with probability at least <span class="nb-math-in">1-\delta</span>.<sup class="nb-cite"><a href="#s3" data-nb-locator="Theorem 2, p. 1321; Section 4.3.4, p. 1322">3</a></sup> Jin and colleagues' Q-learning with UCB-Hoeffding adds <span class="nb-math-in">c\sqrt{H^3\iota/t}</span>, with <span class="nb-math-in">c</span> a constant and <span class="nb-math-in">t</span> the pair's count, inside an episodic Q-learning target, with step size <span class="nb-math-in">(H+1)/(H+t)</span>. On <span class="nb-math-in">S</span> states, <span class="nb-math-in">A</span> actions and horizon <span class="nb-math-in">H</span>, its <a href="../reinforcement-learning/ucb-and-regret.html">regret</a> over <span class="nb-math-in">T</span> steps is <span class="nb-math-in">O(\sqrt{H^4 SAT\iota})</span> with probability <span class="nb-math-in">1-p</span>, where <span class="nb-math-in">\iota = \log(SAT/p)</span>.<sup class="nb-cite"><a href="#s4" data-nb-locator="Theorem 1, p. 6">4</a></sup></p>
+        <p>Neither theorem covers <code>chain.py</code>. Its β is set by hand, and Jin and colleagues explain why a plain average, the step size used here, falls short of theirs.<sup class="nb-cite"><a href="#s4" data-nb-locator="Section 1, p. 2; Section 4, p. 8">4</a></sup> The theorem's β is no practical setting either. With rewards in [0, 1] it exceeds <span class="nb-math-in">1/(1-\gamma)</span>, the largest value any pair can have, once <span class="nb-math-in">\ln(2|S||A|m/\delta) &gt; 2</span>, so one visit's bonus outweighs every value in the task. Strehl and Littman's own experiments tuned <span class="nb-math-in">\beta/R_{\max}</span> by search to 0.4 and 0.8,<sup class="nb-cite"><a href="#s3" data-nb-locator="Section 6, pp. 1326-1328">3</a></sup> the scale of the 0.5 used here, where the largest reward is 1.</p>
+        <aside class="nb-note">
+          <span class="nb-note-label">Problems</span>
+          <p>1. On the chain with a goal that always pays 1 and β = 0, suppose every estimate started at 0.5 instead of 1. On which episode does the agent first reach the goal? What if every estimate started at 0.05?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>At 0.5, still on episode <span class="nb-math-in">n + 1</span>. Right's targets stay at least <span class="nb-math-in">0.5 - 0.01 = 0.49</span>, above left's 0.1, so each episode again takes left in the first new cell. At 0.05, never. One try of left in cell 0 sets it to 0.1, above right's untried 0.05, and the agent takes left forever. Any start above 0.11, left's 0.1 plus the chain's total cost, is enough.</p>
+          </details>
+          <p>2. With the coin at the goal, suppose the last cell used <a href="../reinforcement-learning/ucb-and-regret.html">UCB1</a>'s bonus, with <span class="nb-math-in">t</span> the agent's visits there. Could the agent give up on right after a 0, as it does at β = 0.05?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>No. While right goes untaken its bonus grows with <span class="nb-math-in">\ln t</span>, so its upper bound passes left's, whose average is 0.1 and whose bonus shrinks. With left pulled first and right second, right's bound after three pulls is already 1.48 against 1.15. A fixed-β bonus never grows for a move the agent stops taking.</p>
+          </details>
+        </aside>
+      </section>
+
+      <section class="nb-bookend" data-nb-section="takeaway" id="takeaway">
+        <p class="nb-bookend-name">The takeaway</p>
+        <div class="nb-bookend-rule"></div>
+        <p>On a chain where the goal needs right in all n cells and left ends the episode, ε-greedy draws each move right afresh and needs (2/ε)<sup>n</sup> episodes on average to first reach the goal. Start values at the most an episode pays put optimism inside Q-learning's max, which keeps every move on the way to an untried one valued high, and the agent reaches the goal on episode n + 1. With the bonus used only to choose moves, the episodes needed at least double with each added cell. When the goal paid at random, optimism alone gave up after a first payment of 0, and a bonus of 0.5/√N kept every run returning.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Go deeper</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="https://doi.org/10.1016/j.jcss.2007.08.009">Strehl and Littman, An analysis of model-based Interval Estimation for Markov Decision Processes</a>: Appendix B (pp. 1330&ndash;1331) proves Lemma 7, the optimism induction with a Hoeffding bonus, in under a page.</dd>
+          <dt>02</dt>
+          <dd><a href="https://arxiv.org/abs/1807.03765">Jin, Allen-Zhu, Bubeck and Jordan, Is Q-learning Provably Efficient?</a>: Algorithm 1 (p. 5) puts the bonus in the target as <code>chain.py</code> does, with the step size and bonus size its proof needs. Section 4 (p. 8) explains why a plain average falls short.</dd>
+          <dt>03</dt>
+          <dd><a href="https://arxiv.org/abs/1703.07608">Osband, Van Roy, Russo and Wen, Deep Exploration via Randomized Value Functions</a>: Section 4 and Table 1 (pp. 8&ndash;12) derive the episodes deep sea takes for dithering, myopic, optimistic and randomized agents.</dd>
+          <dt>04</dt>
+          <dd><a href="https://idm-lab.org/bib/abstracts/Koen93a.html">Koenig and Simmons, Complexity Analysis of Real-Time Reinforcement Learning</a>: Theorem 1 bounds optimistic greedy Q-learning on deterministic tasks. Theorem 2 shows that a random walk is polynomial when every move can be undone, the reason the chain's left ends the episode.</dd>
+          <dt>05</dt>
+          <dd><a href="http://incompleteideas.net/book/RLbook2020.pdf#page=188">Sutton and Barto, Section 8.3 and Exercise 8.4</a>: Dyna-Q+'s bonus <span class="nb-math-in">\kappa\sqrt\tau</span> grows with the time since a pair was last tried. The exercise asks whether a bonus belongs in the value updates or only in choosing actions.</dd>
+        </dl>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1"><a data-nb-source data-nb-kind="primary" data-nb-note="ICLR 2020. Read in arXiv v3, the camera-ready version." href="https://arxiv.org/abs/1908.03568">arXiv &middot; Ian Osband et al., Behaviour Suite for Reinforcement Learning, 2019</a></li>
+          <li id="s2"><a data-nb-source data-nb-kind="primary" data-nb-note="Proceedings of AAAI-93, pp. 99-105. Read in the author-hosted PDF linked from this page, which has no printed page numbers, so the locators give PDF pages." href="https://idm-lab.org/bib/abstracts/Koen93a.html">AAAI &middot; Sven Koenig and Reid G. Simmons, Complexity Analysis of Real-Time Reinforcement Learning, 1993</a></li>
+          <li id="s3"><a data-nb-source data-nb-kind="primary" data-nb-note="Journal of Computer and System Sciences 74(8):1309-1331. The publisher's page refused automated access; read in a copy of the published article on a UC Irvine course page whose header and pagination match the journal." href="https://doi.org/10.1016/j.jcss.2007.08.009">Journal of Computer and System Sciences &middot; Alexander L. Strehl and Michael L. Littman, An analysis of model-based Interval Estimation for Markov Decision Processes, 2008</a></li>
+          <li id="s4"><a data-nb-source data-nb-kind="primary" data-nb-note="NeurIPS 2018. Read in arXiv v1 (arXiv:1807.03765), checked against the NeurIPS PDF for Algorithm 1 and Theorem 1." href="https://proceedings.neurips.cc/paper/2018/hash/d3b1fb02964aa64e257f9f26a31f72cf-Abstract.html">NeurIPS &middot; Chi Jin, Zeyuan Allen-Zhu, Sebastien Bubeck and Michael I. Jordan, Is Q-learning Provably Efficient?, 2018</a></li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
