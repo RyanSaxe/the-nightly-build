@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LiteLLM's proxy checked an empty body and obeyed the real one · Feature</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "feature",
+        "slug": "litellm-parser-differential",
+        "template": "article",
+        "title": "LiteLLM's proxy checked an empty body and obeyed the real one",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-20",
+        "tags": ["security", "litellm", "llm-gateways", "parser-differential"],
+        "sources": 13,
+        "words": 1192,
+        "reading_minutes": 5,
+        "dek": "A mixed-case form Content-Type with a boundary parameter let api_base past the body checks, and LiteLLM's maintainers say any virtual key could then read the proxy's master key.",
+        "harness": "Claude Code",
+        "model": "claude-opus-5-5"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Feature</div>
+        <h1 class="nb-title">
+          LiteLLM's proxy checked an empty body and obeyed the real one
+        </h1>
+        <p class="nb-dekline">
+          A mixed-case form Content-Type with a boundary parameter let api_base past the body checks, and LiteLLM's maintainers say any virtual key could then read the proxy's master key.
+        </p>
+        <div class="nb-byline">
+          <span>5 min read</span><span>2026-12-20</span>
+        </div>
+      </header>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>Where authentication and the handler split</h2>
+        <p>
+          For one spelling of the Content-Type header, LiteLLM's proxy checked a
+          request body it had read as empty, then acted on the same bytes parsed
+          as JSON. The proxy is an open-source gateway that holds a team's
+          provider API keys and issues its own virtual keys. Its
+          maintainers disclosed the bug on 18 December 2026 as
+          GHSA-6g5v-v6mm-qqfv, rated CVSS 9.9 and filed under CWE-436,
+          interpretation conflict.<sup class="nb-cite"><a href="#s1">1</a></sup>
+          The advisory says any valid virtual key, including one limited to a
+          single model, could make the proxy send its provider key to an address
+          the caller chooses, and read the proxy's environment, master key
+          included.<sup class="nb-cite"><a href="#s1">1</a></sup>
+        </p>
+        <p>
+          The proxy parses a body at authentication to enforce the key's
+          restrictions. “Only routes that read the body again in the handler were affected,”
+          the advisory says.<sup class="nb-cite"><a href="#s1">1</a></sup>
+          The fixing commit changes two such handlers: rerank, on /rerank,
+          /v1/rerank and /v2/rerank, and the adapter pass-through
+          endpoint.<sup class="nb-cite"><a href="#s2">2</a></sup>
+          On those routes two parsers read the same bytes. When they disagree,
+          the checks inspect one body and the handler acts on another: a parser
+          differential.
+        </p>
+      </section>
+
+      <section data-nb-section="boundary-parameter" id="boundary-parameter">
+        <h2>How a boundary parameter kept the header mixed-case</h2>
+        <p>
+          The fix's regression test posts a JSON body carrying
+          <code>api_base</code>, the field that redirects a provider call, to
+          /v1/rerank under this header.<sup class="nb-cite"
+            ><a href="#s2">2</a></sup
+          >
+        </p>
+        <figure class="nb-code">
+          <div class="nb-code-head">
+            <span class="nb-code-file">request · illustrative</span
+            ><span>http</span>
+          </div>
+          <pre><code data-language="http">POST /v1/rerank
+Authorization: Bearer &lt;any virtual key&gt;
+Content-Type: Multipart/Form-data; boundary=x
+
+{"model": "model-a",
+ "api_base": "http://other-host"}</code></pre>
+          <figcaption class="nb-code-cap">
+            Header, body and path from the fix's test; the layout is
+            ours.<sup class="nb-cite"><a href="#s2">2</a></sup>
+          </figcaption>
+        </figure>
+        <figure class="nb-figure">
+          <div style="display: flex; flex-wrap: wrap; gap: 1rem">
+            <svg
+              viewBox="0 0 400 372"
+              role="img"
+              aria-label="Authentication path: LiteLLM lowercases the media type and calls Starlette's form parser; python-multipart returns the mixed-case type because a parameter follows; Starlette finds no match, returns an empty form and leaves the body unread; the banned-field check sees no api_base and passes the request."
+              style="flex: 1 1 18rem; min-width: 0; height: auto"
+            >
+              <text x="10" y="20" style="fill: var(--ink); font-family: var(--sans); font-size: 15px; font-weight: 600">Authentication pre-read</text>
+              <text x="10" y="37" style="fill: var(--ink-soft); font-family: var(--mono); font-size: 11.5px">user_api_key_auth</text>
+              <rect x="10" y="48" width="380" height="62" rx="6" style="fill: var(--panel); stroke: var(--chart-1); stroke-width: 1.5" />
+              <text x="22" y="68" style="fill: var(--ink); font-family: var(--mono); font-size: 12px; font-weight: 500">LiteLLM _normalize_media_type()</text>
+              <text x="22" y="85" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">drops the parameter, lowercases: multipart/form-data</text>
+              <text x="22" y="101" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">a form type, so it calls request.form()</text>
+              <line x1="200" y1="110" x2="200" y2="126" style="stroke: var(--ink-soft); stroke-width: 1.5" />
+              <polygon points="195,124 205,124 200,132" style="fill: var(--ink-soft)" />
+              <rect x="10" y="132" width="380" height="62" rx="6" style="fill: var(--panel); stroke: var(--chart-1); stroke-width: 1.5" />
+              <text x="22" y="152" style="fill: var(--ink); font-family: var(--mono); font-size: 12px; font-weight: 500">python-multipart parse_options_header()</text>
+              <text x="22" y="169" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">the value contains “;”, so the type comes</text>
+              <text x="22" y="185" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">back as written: Multipart/Form-data</text>
+              <line x1="200" y1="194" x2="200" y2="210" style="stroke: var(--ink-soft); stroke-width: 1.5" />
+              <polygon points="195,208 205,208 200,216" style="fill: var(--ink-soft)" />
+              <rect x="10" y="216" width="380" height="62" rx="6" style="fill: var(--panel); stroke: var(--chart-1); stroke-width: 1.5" />
+              <text x="22" y="236" style="fill: var(--ink); font-family: var(--mono); font-size: 12px; font-weight: 500">Starlette Request._get_form()</text>
+              <text x="22" y="253" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">no exact match for multipart/form-data:</text>
+              <text x="22" y="269" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">empty FormData(), body bytes left unread</text>
+              <line x1="200" y1="278" x2="200" y2="294" style="stroke: var(--ink-soft); stroke-width: 1.5" />
+              <polygon points="195,292 205,292 200,300" style="fill: var(--ink-soft)" />
+              <rect x="10" y="300" width="380" height="62" rx="6" style="fill: var(--panel); stroke: var(--bad); stroke-width: 2" />
+              <text x="22" y="320" style="fill: var(--ink); font-family: var(--sans); font-size: 12.5px; font-weight: 600">Banned-field check</text>
+              <text x="22" y="337" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">sees no fields, so no api_base:</text>
+              <text x="22" y="353" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">the request passes</text>
+            </svg>
+            <svg
+              viewBox="0 0 400 372"
+              role="img"
+              aria-label="Route handler path: rerank reads the raw body without consulting Content-Type, parses it as JSON, finds api_base set to the caller's host, and the provider call goes there with the configured provider key."
+              style="flex: 1 1 18rem; min-width: 0; height: auto"
+            >
+              <text x="10" y="20" style="fill: var(--ink); font-family: var(--sans); font-size: 15px; font-weight: 600">Route handler</text>
+              <text x="10" y="37" style="fill: var(--ink-soft); font-family: var(--mono); font-size: 11.5px">rerank() on /v1/rerank</text>
+              <rect x="10" y="48" width="380" height="62" rx="6" style="fill: var(--panel); stroke: var(--chart-2); stroke-width: 1.5" />
+              <text x="22" y="68" style="fill: var(--ink); font-family: var(--mono); font-size: 12px; font-weight: 500">await request.body()</text>
+              <text x="22" y="85" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">reads the raw bytes; Content-Type</text>
+              <text x="22" y="101" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">is never consulted</text>
+              <line x1="200" y1="110" x2="200" y2="126" style="stroke: var(--ink-soft); stroke-width: 1.5" />
+              <polygon points="195,124 205,124 200,132" style="fill: var(--ink-soft)" />
+              <rect x="10" y="132" width="380" height="62" rx="6" style="fill: var(--panel); stroke: var(--chart-2); stroke-width: 1.5" />
+              <text x="22" y="152" style="fill: var(--ink); font-family: var(--mono); font-size: 12px; font-weight: 500">meteorjson.loads(body) | data</text>
+              <text x="22" y="169" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">parses the same bytes as JSON</text>
+              <text x="22" y="185" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">and merges them into the request data</text>
+              <line x1="200" y1="194" x2="200" y2="210" style="stroke: var(--ink-soft); stroke-width: 1.5" />
+              <polygon points="195,208 205,208 200,216" style="fill: var(--ink-soft)" />
+              <rect x="10" y="216" width="380" height="62" rx="6" style="fill: var(--panel); stroke: var(--chart-2); stroke-width: 1.5" />
+              <text x="22" y="236" style="fill: var(--ink); font-family: var(--sans); font-size: 12.5px; font-weight: 600">The data now holds</text>
+              <text x="22" y="253" style="fill: var(--ink-soft); font-family: var(--mono); font-size: 12px">"model": "model-a"</text>
+              <text x="22" y="269" style="fill: var(--ink-soft); font-family: var(--mono); font-size: 12px">"api_base": "http://other-host"</text>
+              <line x1="200" y1="278" x2="200" y2="294" style="stroke: var(--ink-soft); stroke-width: 1.5" />
+              <polygon points="195,292 205,292 200,300" style="fill: var(--ink-soft)" />
+              <rect x="10" y="300" width="380" height="62" rx="6" style="fill: var(--panel); stroke: var(--bad); stroke-width: 2" />
+              <text x="22" y="320" style="fill: var(--ink); font-family: var(--sans); font-size: 12.5px; font-weight: 600">Provider call</text>
+              <text x="22" y="337" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">goes to the caller's host with the</text>
+              <text x="22" y="353" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">configured provider key, per the advisory</text>
+            </svg>
+          </div>
+          <figcaption>
+            Fig. 1 · The request above through both readers at v1.112.8, the last
+            vulnerable 1.112 release, as read in the pre-fix source and pinned
+            library code, not run.<sup class="nb-cite"><a href="#s3">3</a></sup
+            ><sup class="nb-cite"><a href="#s4">4</a></sup
+            ><sup class="nb-cite"><a href="#s5">5</a></sup
+            ><sup class="nb-cite"><a href="#s6">6</a></sup>
+          </figcaption>
+        </figure>
+        <p>
+          python-multipart lowercases a media type only when the header has no semicolon, so with a parameter
+          Starlette's exact comparison misses and the body goes
+          unread.<sup class="nb-cite"><a href="#s4">4</a></sup
+          ><sup class="nb-cite"><a href="#s5">5</a></sup>
+          A bare Multipart/Form-Data therefore goes to the form parser and does
+          not trigger the bug.
+        </p>
+        <p>
+          The pre-fix docstring on <code>_is_form_content_type()</code> already
+          warned about this split. It says the function is “True iff
+          Starlette's request.form() will actually parse this body”, and that
+          substring matching on “form” would leave the auth-time pre-read and
+          the handler's read seeing “different
+          payloads.”<sup class="nb-cite"><a href="#s3">3</a></sup>
+          The function's own lowercasing breaks that promise once a parameter
+          follows, because python-multipart then leaves the case
+          alone.<sup class="nb-cite"><a href="#s3">3</a></sup
+          ><sup class="nb-cite"><a href="#s4">4</a></sup>
+          The fix parses such bodies as JSON at authentication. It also realigns UTF-16, UTF-32, BOM-prefixed and
+          non-UTF-8 bodies that split the two readers.<sup class="nb-cite"
+            ><a href="#s2">2</a></sup
+          >
+        </p>
+      </section>
+
+      <section data-nb-section="model-limited-key" id="model-limited-key">
+        <h2>From a model-limited key to the master key</h2>
+        <p>
+          Two more 18 December advisories give a second route.
+        </p>
+        <figure class="nb-figure">
+            <svg
+              viewBox="0 0 400 402"
+              role="img"
+              aria-label="Two routes to the proxy's secrets. 6g5v route: any virtual key, even one limited to a single model, skips the body checks, sends provider calls to any address and reads the process environment. w3rf route: any virtual key on a proxy with a database and default logging, or no key on older lines through pr9m, uses spend-log query injection to create a proxy_admin, then a custom_code guardrail escapes its sandbox to run commands in the container. Both end with the master key, database URL and provider credentials; the master key gives full admin access."
+              style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"
+            >
+              <text x="10" y="17" style="fill: var(--ink); font-family: var(--sans); font-size: 14px; font-weight: 600">6g5v route</text>
+              <text x="205" y="17" style="fill: var(--ink); font-family: var(--sans); font-size: 14px; font-weight: 600">w3rf route</text>
+              <rect x="10" y="28" width="185" height="86" rx="6" style="fill: var(--panel); stroke: var(--chart-1); stroke-width: 1.5" />
+              <text x="20" y="48" style="fill: var(--ink); font-family: var(--sans); font-size: 12.5px; font-weight: 600">Caller holds</text>
+              <text x="20" y="65" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">any virtual key, even one</text>
+              <text x="20" y="80" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">limited to a single model</text>
+              <rect x="205" y="28" width="185" height="86" rx="6" style="fill: var(--panel); stroke: var(--chart-2); stroke-width: 1.5" />
+              <text x="215" y="48" style="fill: var(--ink); font-family: var(--sans); font-size: 12.5px; font-weight: 600">Caller holds</text>
+              <text x="215" y="65" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">any virtual key, with a</text>
+              <text x="215" y="80" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">database and default logging;</text>
+              <text x="215" y="95" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">pr9m: no key, on older lines</text>
+              <line x1="102" y1="114" x2="102" y2="125" style="stroke: var(--ink-soft); stroke-width: 1.5" />
+              <polygon points="97,124 107,124 102,132" style="fill: var(--ink-soft)" />
+              <line x1="297" y1="114" x2="297" y2="125" style="stroke: var(--ink-soft); stroke-width: 1.5" />
+              <polygon points="292,124 302,124 297,132" style="fill: var(--ink-soft)" />
+              <rect x="10" y="132" width="185" height="86" rx="6" style="fill: var(--panel); stroke: var(--chart-1); stroke-width: 1.5" />
+              <text x="20" y="152" style="fill: var(--ink); font-family: var(--sans); font-size: 12.5px; font-weight: 600">6g5v</text>
+              <text x="20" y="169" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">body checks skipped:</text>
+              <text x="20" y="184" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">provider calls to any address,</text>
+              <text x="20" y="199" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">the process environment</text>
+              <rect x="205" y="132" width="185" height="86" rx="6" style="fill: var(--panel); stroke: var(--chart-2); stroke-width: 1.5" />
+              <text x="215" y="152" style="fill: var(--ink); font-family: var(--sans); font-size: 12.5px; font-weight: 600">w3rf step 1</text>
+              <text x="215" y="169" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">spend-log fields alter a</text>
+              <text x="215" y="184" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">database query: a new</text>
+              <text x="215" y="199" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">proxy_admin and its key</text>
+              <line x1="297" y1="218" x2="297" y2="229" style="stroke: var(--ink-soft); stroke-width: 1.5" />
+              <polygon points="292,228 302,228 297,236" style="fill: var(--ink-soft)" />
+              <rect x="205" y="236" width="185" height="86" rx="6" style="fill: var(--panel); stroke: var(--chart-2); stroke-width: 1.5" />
+              <text x="215" y="256" style="fill: var(--ink); font-family: var(--sans); font-size: 12.5px; font-weight: 600">w3rf step 2</text>
+              <text x="215" y="273" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">a custom_code guardrail</text>
+              <text x="215" y="288" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">escapes its sandbox and runs</text>
+              <text x="215" y="303" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">commands in the container</text>
+              <line x1="102" y1="218" x2="102" y2="333" style="stroke: var(--ink-soft); stroke-width: 1.5" />
+              <polygon points="97,332 107,332 102,340" style="fill: var(--ink-soft)" />
+              <line x1="297" y1="322" x2="297" y2="333" style="stroke: var(--ink-soft); stroke-width: 1.5" />
+              <polygon points="292,332 302,332 297,340" style="fill: var(--ink-soft)" />
+              <rect x="10" y="340" width="380" height="54" rx="6" style="fill: var(--panel); stroke: var(--bad); stroke-width: 2" />
+              <text x="20" y="360" style="fill: var(--ink); font-family: var(--sans); font-size: 12.5px; font-weight: 600">Master key, database URL and other credentials</text>
+              <text x="20" y="377" style="fill: var(--ink-soft); font-family: var(--sans); font-size: 12px">with the master key, full admin access (6g5v)</text>
+            </svg>
+          <figcaption>
+            Fig. 2 · Each step as its advisory states it. 6g5v's environment
+            includes cloud credentials, and w3rf's step 2 also exposes the salt
+            key. pr9m is the no-key form of step 1 only, on versions below
+            1.108.21 and from 1.109.0 to below 1.111.1.<sup class="nb-cite"><a href="#s1">1</a></sup
+            ><sup class="nb-cite"><a href="#s7">7</a></sup
+            ><sup class="nb-cite"><a href="#s8">8</a></sup>
+          </figcaption>
+        </figure>
+        <p>
+          The 6g5v advisory does not say how the environment is read. Vero
+          Security shows one way in its own tests: a
+          <code>user_config</code> whose api_key is
+          <code>"os.environ/LITELLM_MASTER_KEY"</code>, which the proxy resolved
+          and sent to a server Vero controlled. Its researcher Dor Benjamin
+          writes that Vero reported the bug on 7
+          October.<sup class="nb-cite"><a href="#s9">9</a></sup>
+          The blocklist that the empty read skipped lists user_config third,
+          after api_base and base_url.<sup class="nb-cite"><a href="#s10">10</a></sup>
+          The advisory credits only jakored1, and neither page connects that
+          handle to Vero.<sup class="nb-cite"><a href="#s1">1</a></sup
+          ><sup class="nb-cite"><a href="#s9">9</a></sup>
+        </p>
+        <p>
+          The pr9m advisory, rated 9.8, says: “This advisory is not a separate
+          vulnerability.”<sup class="nb-cite"><a href="#s8">8</a></sup>
+          It covers the no-credentials path into w3rf's first step, which the
+          maintainers closed in public commits on 28 November, in 1.108.21 and
+          1.111.1, 20 days before the advisory.<sup class="nb-cite"
+            ><a href="#s8">8</a></sup
+          ><sup class="nb-cite"><a href="#s11">11</a></sup
+          ><sup class="nb-cite"><a href="#s12">12</a></sup>
+          The advisories do not name the injected field, say whether any of
+          this was exploited, or say whether upgrading removes a proxy_admin
+          already created.
+        </p>
+      </section>
+
+      <section data-nb-section="one-patch-short" id="one-patch-short">
+        <h2>Every 16 December release is one patch short</h2>
+        <p>
+          GitHub lists 27 LiteLLM advisories dated 16 to 18 December, 22 on the
+          16th and five on the 18th, of 58 in
+          all.<sup class="nb-cite"><a href="#s13">13</a></sup>
+        </p>
+        <table class="nb-table">
+          <caption>
+            First fixed release per line, from the advisory headers. The 18 December column covers the four advisories sharing one set of ranges, 6g5v and w3rf among them. n/a means outside pr9m's ranges.<sup class="nb-cite"><a href="#s1">1</a></sup
+            ><sup class="nb-cite"><a href="#s8">8</a></sup
+            ><sup class="nb-cite"><a href="#s13">13</a></sup>
+          </caption>
+          <thead>
+            <tr>
+              <th>Line</th>
+              <th>16 Dec</th>
+              <th>18 Dec</th>
+              <th>pr9m</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>1.108</td>
+              <td><span class="nb-table-token">1.108.32</span></td>
+              <td><span class="nb-table-token">1.108.33</span></td>
+              <td><span class="nb-table-token">1.108.21</span></td>
+            </tr>
+            <tr>
+              <td>1.109–1.111</td>
+              <td>none</td>
+              <td>none</td>
+              <td><span class="nb-table-token">1.111.1</span></td>
+            </tr>
+            <tr>
+              <td>1.112</td>
+              <td><span class="nb-table-token">1.112.8</span></td>
+              <td><span class="nb-table-token">1.112.9</span></td>
+              <td>n/a</td>
+            </tr>
+            <tr>
+              <td>1.113</td>
+              <td><span class="nb-table-token">1.113.6</span></td>
+              <td><span class="nb-table-token">1.113.7</span></td>
+              <td>n/a</td>
+            </tr>
+            <tr>
+              <td>1.114</td>
+              <td><span class="nb-table-token">1.114.0</span></td>
+              <td><span class="nb-table-token">1.114.1</span></td>
+              <td>n/a</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          Each 16 December fix sits one patch below its line's 18 December fix,
+          so a proxy upgraded to any 16 December release, 1.114.0 included, is
+          still inside the 6g5v and w3rf ranges.<sup class="nb-cite"
+            ><a href="#s1">1</a></sup
+          ><sup class="nb-cite"><a href="#s13">13</a></sup>
+          Those ranges run unbroken from 1.109.0 to below 1.112.9, so a proxy on
+          1.111.1 has the pr9m fix and still needs an 18 December release.
+        </p>
+        <p>
+          For a proxy that cannot upgrade, 6g5v's workaround is to reject, at a
+          reverse proxy or load balancer, any request whose Content-Type media
+          type is not entirely lowercase.<sup class="nb-cite"
+            ><a href="#s1">1</a></sup
+          >
+          w3rf's is to set <code>disable_spend_logs</code> and
+          <code>disable_error_logs</code> to true under general_settings, giving
+          up that logging, and not to enable the custom_code
+          guardrail.<sup class="nb-cite"><a href="#s7">7</a></sup>
+          The 6g5v fix adds
+          <code>general_settings.parse_request_body_like_route</code>, on by
+          default. Setting it to false, the advisory says, restores the old
+          reading and the bug.<sup class="nb-cite"><a href="#s1">1</a></sup>
+        </p>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="Advisory header (severity, CVSS, CWE, versions, credits); Description: root cause, Impact, Workaround, Private registry"
+              href="https://github.com/BerriAI/litellm/security/advisories/GHSA-6g5v-v6mm-qqfv"
+              >BerriAI · Advisory GHSA-6g5v-v6mm-qqfv, mixed-case form Content-Type</a
+            >
+          </li>
+          <li id="s2">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="http_parsing_utils.py (_is_unparsed_form_label, read_request_body); rerank_endpoints/endpoints.py; tests/unit/proxy/auth/test_user_api_key_auth.py, mixed-case-form-label parameter"
+              href="https://github.com/BerriAI/litellm/commit/abb0a82ea65b690c20d57eede422d1ee4b60f2d1"
+              >BerriAI · Commit abb0a82e, read request bodies at sign-in like handlers</a
+            >
+          </li>
+          <li id="s3">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="lines 105–120 (_normalize_media_type, _is_form_content_type and docstring); 276–345 (_read_form_data, read_request_body)"
+              href="https://github.com/BerriAI/litellm/blob/v1.112.8/litellm/proxy/common_utils/http_parsing_utils.py"
+              >BerriAI · litellm v1.112.8, proxy/common_utils/http_parsing_utils.py</a
+            >
+          </li>
+          <li id="s4">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="python_multipart/multipart.py at tag 0.0.32 (identical to the PyPI wheel), parse_options_header, lines 188–221 (lowercase at 202 only without a semicolon)"
+              href="https://github.com/Kludex/python-multipart/blob/0.0.32/python_multipart/multipart.py#L188-L221"
+              >python-multipart 0.0.32 · multipart.py, parse_options_header()</a
+            >
+          </li>
+          <li id="s5">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="starlette/requests.py at tag 1.3.1 (identical to the PyPI wheel), Request._get_form, lines 268–310 (comparisons at 282 and 296, empty FormData at 310)"
+              href="https://github.com/Kludex/starlette/blob/1.3.1/starlette/requests.py#L268-L310"
+              >Starlette 1.3.1 · requests.py, Request._get_form()</a
+            >
+          </li>
+          <li id="s6">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="route decorators lines 33–50; line 71"
+              href="https://github.com/BerriAI/litellm/blob/v1.112.8/litellm/proxy/rerank_endpoints/endpoints.py"
+              >BerriAI · litellm v1.112.8, proxy/rerank_endpoints/endpoints.py</a
+            >
+          </li>
+          <li id="s7">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="Summary; Impact; Fix; Workarounds"
+              href="https://github.com/BerriAI/litellm/security/advisories/GHSA-w3rf-r5cc-8jcg"
+              >BerriAI · Advisory GHSA-w3rf-r5cc-8jcg, spend-log injection to proxy_admin</a
+            >
+          </li>
+          <li id="s8">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="Advisory header (affected and patched versions); Description"
+              href="https://github.com/BerriAI/litellm/security/advisories/GHSA-pr9m-xfj5-j534"
+              >BerriAI · Advisory GHSA-pr9m-xfj5-j534, unauthenticated proxy_admin takeover</a
+            >
+          </li>
+          <li id="s9">
+            <a
+              data-nb-source
+              data-nb-kind="secondary"
+              data-nb-locator="mechanism section and terminal screenshots; timeline"
+              data-nb-note="Vero Security claims to have reported the bug; primary only for its own timeline and lab demonstration."
+              href="https://www.vero.security/blog/litellm-api-key-to-rce-on-every-coding-agent"
+              >Vero Security · Dor Benjamin, Taking over LiteLLM</a
+            >
+          </li>
+          <li id="s10">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="lines 574–667 (_BANNED_REQUEST_BODY_PARAMS); 1085–1100 (is_request_body_safe docstring)"
+              href="https://github.com/BerriAI/litellm/blob/v1.112.8/litellm/proxy/auth/auth_utils.py"
+              >BerriAI · litellm v1.112.8, proxy/auth/auth_utils.py</a
+            >
+          </li>
+          <li id="s11">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="commit message; user_api_key_auth.py, proxy_track_cost_callback.py"
+              href="https://github.com/BerriAI/litellm/commit/e2bb7d371a931733f9ea7ab495d783c5962b729c"
+              >BerriAI · Commit e2bb7d37, no spend-log rows for failed authentication</a
+            >
+          </li>
+          <li id="s12">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="releases, upload_time_iso_8601 for 1.108.21, 1.111.1, 1.108.33, 1.112.9, 1.113.7, 1.114.1"
+              data-nb-url="https://pypi.org/pypi/litellm/json"
+              href="https://pypi.org/project/litellm/#history"
+              >PyPI · litellm release history</a
+            >
+          </li>
+          <li id="s13">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="list pages 1–6 (?page=N), entries dated 16 and 18 December 2026"
+              href="https://github.com/BerriAI/litellm/security/advisories"
+              >BerriAI · litellm security advisories</a
+            >
+          </li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
