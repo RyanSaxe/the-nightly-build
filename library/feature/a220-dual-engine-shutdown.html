@@ -1,0 +1,504 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>A noise filter exposed the flaw that shut down both engines of an A220 · Feature</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "feature",
+        "slug": "a220-dual-engine-shutdown",
+        "template": "article",
+        "title": "A noise filter exposed the flaw that shut down both engines of an A220",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-21",
+        "tags": ["aviation", "software", "safety", "certification"],
+        "sources": 5,
+        "words": 1199,
+        "reading_minutes": 5,
+        "dek": "Because every engine-control channel on an airBaltic A220 ran the same deceleration test, fixed for every altitude, one quick pull to idle in July 2021 set both engines to shut down at touchdown.",
+        "harness": "Claude Code",
+        "model": "Claude (Sonnet family)"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Feature</div>
+        <h1 class="nb-title">
+          A noise filter exposed the flaw that shut down both engines of an A220
+        </h1>
+        <p class="nb-dekline">
+          Because every engine-control channel on an airBaltic A220 ran the same
+          deceleration test, fixed for every altitude, one quick pull to idle in
+          July 2021 set both engines to shut down at touchdown.
+        </p>
+        <div class="nb-byline">
+          <span>5 min read</span><span>2026-12-21</span>
+        </div>
+      </header>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>Both engines stopped one second after touchdown</h2>
+        <p>
+          On 11 July 2021 an airBaltic Airbus A220-300 (registration YL-AAQ,
+          flight 1P9) flew from Riga to Copenhagen. One second after touchdown,
+          the controllers of both Pratt &amp; Whitney PW1521G-3
+          engines shut them down.<sup class="nb-cite"
+            ><a href="#s1" data-nb-locator="Section 1.1, PDF pp. 12-13"
+              >1</a
+            ></sup
+          >
+          The five crew and 86 passengers were unhurt.<sup class="nb-cite"
+            ><a href="#s1" data-nb-locator="Section 1.2, PDF p. 14">1</a></sup
+          >
+          Denmark's accident board delegated the investigation to the
+          Transportation Safety Board of Canada (TSB), because Canada is the
+          aircraft's State of Design and Manufacture.<sup class="nb-cite"
+            ><a href="#s1" data-nb-locator="Section 1.0, PDF p. 12">1</a></sup
+          >
+        </p>
+        <p>
+          The TSB's final report, released 16 December 2026, finds that the
+          aircraft's systems "functioned as designed, but not as intended."<sup
+            class="nb-cite"
+            ><a href="#s1" data-nb-locator="Section 2.0, PDF p. 89">1</a></sup
+          >
+          Each engine's controller took a normal spool-down at altitude for a
+          thrust-control fault, latched that conclusion, and
+          acted on it at touchdown. The requirement behind that detection had no
+          altitude term in its deceleration test, and all four controller
+          channels ran code written to it.
+        </p>
+
+        <figure class="nb-figure">
+          <svg
+            viewBox="0 0 400 156"
+            role="img"
+            aria-label="To-scale timeline of 11 July 2021 in UTC. A bar runs from the R THROTTLE FAIL caution at 1612:44 to touchdown at 1639:59, 27 minutes 15 seconds. A second bar inside it shows the crew running the non-normal procedure from 1615:42 to 1639:40. At 1640:00, one second after touchdown, both engines shut down. The aircraft stops at 1641:29."
+            style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto; font-family: var(--sans)"
+          >
+            <rect x="20" y="62" width="341" height="18" rx="2" style="fill: var(--chart-2); fill-opacity: 0.16; stroke: var(--chart-2); stroke-width: 1.2" />
+            <text x="190" y="75" text-anchor="middle" style="fill: var(--ink); font-size: 11px">caution to touchdown: 27 min 15 s</text>
+            <text x="20" y="54" style="fill: var(--ink); font-size: 11px">1612:44 R THROTTLE FAIL</text>
+            <rect x="57" y="88" width="300" height="8" rx="2" style="fill: var(--chart-3); fill-opacity: 0.35; stroke: var(--chart-3); stroke-width: 1" />
+            <text x="57" y="114" style="fill: var(--ink-soft); font-size: 11px">crew's procedure, 1615:42 to 1639:40</text>
+            <line x1="361" y1="40" x2="361" y2="82" style="stroke: var(--chart-4); stroke-width: 1.5" />
+            <text x="364" y="18" text-anchor="end" style="fill: var(--ink); font-size: 11px">1639:59 touchdown</text>
+            <text x="364" y="32" text-anchor="end" style="fill: var(--chart-4); font-size: 11px; font-weight: 600">1640:00 both engines shut down</text>
+            <line x1="380" y1="62" x2="380" y2="136" style="stroke: var(--ink-soft); stroke-width: 1.2" />
+            <text x="396" y="148" text-anchor="end" style="fill: var(--ink); font-size: 11px">1641:29 aircraft stops</text>
+          </svg>
+          <figcaption>
+            Fig. 1 · Report times (UTC), drawn to scale. Durations are
+            subtractions.<sup class="nb-cite"
+              ><a href="#s1" data-nb-locator="Section 1.1, PDF pp. 12-13"
+                >1</a
+              ></sup
+            >
+          </figcaption>
+        </figure>
+      </section>
+
+      
+      <section data-nb-section="latched-detection" id="latched-detection">
+        <h2>A latched detection waits for the wheels</h2>
+        <p>
+          Each engine has its own full-authority digital engine control
+          (FADEC), with an active and a standby channel running identical
+          software.<sup class="nb-cite"
+            ><a href="#s1" data-nb-locator="Section 1.6.8, PDF pp. 23-24">1</a></sup
+          >
+          Its thrust control malfunction (TCM) detector watches for an engine
+          that stays at high thrust after the lever is set low. It declares
+          uncontrollable high thrust (UHT) when three things hold for longer
+          than a persistence time: the lever is at or below mid-thrust, engine
+          speed is abnormally high, and the engine is not decelerating at a
+          prescribed rate.<sup class="nb-cite"
+            ><a href="#s1" data-nb-locator="Section 1.6.11.4, PDF p. 29"
+              >1</a
+            ></sup
+          >
+        </p>
+        <p>
+          A detection latches. In flight it leaves the engine running and can
+          raise a caution message. When weight-on-wheels, the landing-gear signal
+          that the aircraft is on the ground, turns true, the engine shuts down.<sup class="nb-cite"
+            ><a href="#s1" data-nb-locator="Sections 1.6.11.3 and 1.6.11.4, PDF pp. 28-29"
+              >1</a
+            ></sup
+          >
+          The version flown had no way to release the latch, and the TSB could
+          not determine why. Pratt &amp; Whitney's own practice releases a latch
+          after twice the persistence time.<sup class="nb-cite"
+            ><a href="#s1" data-nb-locator="Sections 1.6.11.7 and 2.6, PDF pp. 33, 96"
+              >1</a
+            ></sup
+          >
+        </p>
+
+        <figure class="nb-figure">
+          <svg
+            viewBox="0 0 400 258"
+            role="img"
+            aria-label="State diagram of the thrust control malfunction detector. Monitoring becomes Detected and latched when the lever is at or below mid-thrust, engine speed is abnormally high and the engine is not decelerating at the prescribed rate, all for longer than the persistence time. A dashed path from Detected and latched back to Monitoring is crossed out: there is no release. From Detected and latched, in flight, the active channel alone shows a THROTTLE FAIL caution. On weight-on-wheels the engine shuts down."
+            style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto; font-family: var(--sans)"
+          >
+            <defs>
+              <marker id="sd-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" style="fill: var(--ink-soft)" />
+              </marker>
+            </defs>
+            <rect x="20" y="8" width="250" height="42" rx="4" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 1.2" />
+            <text x="145" y="34" text-anchor="middle" style="fill: var(--ink); font-size: 13px; font-weight: 600">Monitoring</text>
+
+            <line x1="60" y1="50" x2="60" y2="128" style="stroke: var(--ink-soft); stroke-width: 1.4" marker-end="url(#sd-arrow)" />
+            <text x="74" y="68" style="fill: var(--ink-soft); font-size: 11px">all three, for longer than the persistence time:</text>
+            <text x="74" y="84" style="fill: var(--ink); font-size: 11px">lever at or below mid-thrust</text>
+            <text x="74" y="98" style="fill: var(--ink); font-size: 11px">engine speed abnormally high</text>
+            <text x="74" y="112" style="fill: var(--ink); font-size: 11px">no deceleration at the prescribed rate</text>
+
+            <rect x="20" y="130" width="250" height="42" rx="4" style="fill: var(--chart-4); fill-opacity: 0.16; stroke: var(--chart-4); stroke-width: 1.4" />
+            <text x="145" y="148" text-anchor="middle" style="fill: var(--ink); font-size: 13px; font-weight: 600">Detected and latched</text>
+            <text x="145" y="164" text-anchor="middle" style="fill: var(--ink-soft); font-size: 11px">stays set after the condition ends</text>
+
+            <path d="M270,151 H330 V29 H272" style="fill: none; stroke: var(--ink-soft); stroke-width: 1.2; stroke-dasharray: 4 3" marker-end="url(#sd-arrow)" />
+            <path d="M322,84 l16,16 M338,84 l-16,16" style="stroke: var(--chart-4); stroke-width: 2.4; stroke-linecap: round" />
+            <text x="341" y="96" style="fill: var(--ink-soft); font-size: 11px">no release</text>
+
+            <line x1="90" y1="172" x2="90" y2="196" style="stroke: var(--ink-soft); stroke-width: 1.4" marker-end="url(#sd-arrow)" />
+            <line x1="250" y1="172" x2="250" y2="196" style="stroke: var(--ink-soft); stroke-width: 1.4" marker-end="url(#sd-arrow)" />
+            <rect x="20" y="198" width="140" height="48" rx="4" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 1.2" />
+            <text x="90" y="216" text-anchor="middle" style="fill: var(--ink-soft); font-size: 11px">on weight-on-wheels</text>
+            <text x="90" y="233" text-anchor="middle" style="fill: var(--ink); font-size: 12px; font-weight: 600">engine shuts down</text>
+            <rect x="180" y="198" width="200" height="48" rx="4" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 1.2" />
+            <text x="280" y="216" text-anchor="middle" style="fill: var(--ink-soft); font-size: 11px">in flight, active channel only</text>
+            <text x="280" y="233" text-anchor="middle" style="fill: var(--ink); font-size: 12px; font-weight: 600">THROTTLE FAIL caution</text>
+          </svg>
+          <figcaption>
+            Fig. 2 · The detector's logic as the report describes it.<sup class="nb-cite"
+              ><a href="#s1" data-nb-locator="Sections 1.6.11.4 and 1.6.11.7, PDF pp. 29, 33"
+                >1</a
+              ></sup
+            >
+          </figcaption>
+        </figure>
+
+        <p>
+          The caution text is shared. THROTTLE FAIL also appears when the
+          controller does not recognise a lever position, and the flight crew
+          operating manual described only that case. Neither it nor the
+          procedure mentioned shutdown on landing. The designer and Transport
+          Canada had classed the detector as fully automated, so none of this
+          reached crews.<sup class="nb-cite"
+            ><a href="#s1" data-nb-locator="Sections 1.6.3.4, 1.6.3.5, 1.17.2.8 and 2.3, PDF pp. 18-20, 60, 94"
+              >1</a
+            ></sup
+          >
+          This crew judged the message possibly false because both engines
+          answered the levers normally.<sup class="nb-cite"
+            ><a href="#s1" data-nb-locator="Sections 1.1 and 2.4, PDF pp. 13, 94"
+              >1</a
+            ></sup
+          >
+        </p>
+      </section>
+
+      <section data-nb-section="dormant-detector" id="dormant-detector">
+        <h2>Noise had kept the detector from ever firing</h2>
+        <p>
+          In V2.9, the first in-service software, the detector could not fire.
+          Noise in the engine's speed-rate signal always peaked above the
+          prescribed deceleration rate, so the detector kept confirming that the
+          engine was slowing.<sup class="nb-cite"
+            ><a href="#s1" data-nb-locator="Section 1.6.11.5, PDF p. 30">1</a></sup
+          >
+          Airbus Canada and Transport Canada judged that condition a low risk
+          to the fleet, and no directive mandated the fix.<sup class="nb-cite"
+            ><a href="#s1" data-nb-locator="Section 1.6.11.5, PDF pp. 30-31"
+              >1</a
+            ></sup
+          >
+        </p>
+        <p>
+          V2.11.10 filtered the noise. The detector's requirement fixed one deceleration parameter and one
+          persistence time for every altitude. An engine decelerates more slowly at altitude, so a normal
+          spool-down could fail the test. The TSB calls this an incomplete design
+          requirement.<sup class="nb-cite"
+            ><a href="#s1" data-nb-locator="Sections 1.6.9 and 2.1.1, PDF pp. 25, 89"
+              >1</a
+            ></sup
+          >
+          FAA AD 2021-14-06, issued for compressor failures, required V2.11.10.4
+          or later within 120 days of 12 August 2021, so the detector fix was
+          "indirectly mandated into the fleet."<sup class="nb-cite"
+            ><a href="#s2" data-nb-locator="DATES; paragraphs (g) and (h)"
+              >2</a
+            ></sup
+          ><sup class="nb-cite"
+            ><a href="#s1" data-nb-locator="Section 1.6.11.5, PDF p. 31">1</a></sup
+          >
+        </p>
+
+        <figure class="nb-figure">
+          <img
+            src="a220-dual-engine-shutdown/asset-1.png"
+            alt="Graph of engine speed rate of change as a percentage of the prescribed deceleration rate against time, for software V2.9 at high altitude. The noisy trace repeatedly dips into the shaded band labelled engine deceleration confirmed, starting before the persistence time ends, with green suspension periods marked below, so no fault is detected."
+          />
+          <figcaption>
+            Fig. 3 · TSB Figure 9, schematic: V2.9 at high altitude. Noise
+            enters the confirmed band in time, so nothing is detected.<sup
+              class="nb-cite"
+              ><a href="#s1" data-nb-locator="Section 1.6.11.6, Figure 9, PDF p. 33"
+                >1</a
+              ></sup
+            >
+          </figcaption>
+        </figure>
+
+        <figure class="nb-figure">
+          <img
+            src="a220-dual-engine-shutdown/asset-2.png"
+            alt="Same axes for software V2.11.10 at high altitude. The filtered trace stays short of the 100 percent line through the persistence time and reaches the shaded confirmed band only after that time has ended, so a fault is detected."
+          />
+          <figcaption>
+            Fig. 4 · TSB Figure 8, schematic: V2.11.10 on the occurrence flight.
+            The filtered signal misses the band for the whole persistence time,
+            so the detector fires.<sup class="nb-cite"
+              ><a href="#s1" data-nb-locator="Section 1.6.11.6, Figure 8, PDF p. 32"
+                >1</a
+              ></sup
+            >
+          </figcaption>
+        </figure>
+
+        <p>
+          On the flight, the autothrottle
+          commanded maximum thrust, and as speed rose the first officer moved both levers
+          to idle quickly. The FADEC limits how fast an engine may slow, so a quick
+          lever move starts the persistence clock at mid-thrust while the engine
+          is still rate-limited.<sup class="nb-cite"
+            ><a href="#s1" data-nb-locator="Sections 1.1, 1.6.10 and 2.2, PDF pp. 12-13, 25, 91"
+              >1</a
+            ></sup
+          >
+          Transport Canada's interim directive CF-2022-11 put erroneous
+          detection above 16,000 feet.<sup
+            class="nb-cite"
+            ><a href="#s3" data-nb-locator="Background; Figure 1">3</a></sup
+          >
+          The final report says no universal threshold separates high altitude
+          from low.<sup
+            class="nb-cite"
+            ><a href="#s1" data-nb-locator="Section 1.6.9, PDF pp. 24-25"
+              >1</a
+            ></sup
+          >
+        </p>
+      </section>
+
+      <section data-nb-section="four-channels" id="four-channels">
+        <h2>Four independent channels ran one requirement</h2>
+        <p>
+          Either channel of an engine can detect and command a shutdown, but
+          only the active channel raises the caution, and small differences in
+          sample timing can split their outcomes.<sup
+            class="nb-cite"
+            ><a href="#s1" data-nb-locator="Section 1.6.8, PDF p. 24">1</a></sup
+          >
+          The right active, right standby and left standby channels
+          detected. The left active channel did not, and the report does not analyse
+          why.<sup class="nb-cite"
+            ><a href="#s1" data-nb-locator="Sections 1.17.2.4.9 and 2.2, PDF pp. 55, 91"
+              >1</a
+            ></sup
+          >
+        </p>
+
+        <figure class="nb-figure">
+          <svg
+            viewBox="0 0 400 276"
+            role="img"
+            aria-label="Redundancy diagram. One box at the top, the thrust control malfunction detector in software V2.11.10, feeds all four engine-control channels. The right engine has an active and a standby channel, and both detected. The left engine has an active channel that did not detect and a standby channel that did. Below, the right engine shows a THROTTLE FAIL caution and shuts down on touchdown. The left engine shows no message and also shuts down on touchdown."
+            style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto; font-family: var(--sans)"
+          >
+            <defs>
+              <marker id="rd-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" style="fill: var(--ink-soft)" />
+              </marker>
+            </defs>
+            <rect x="20" y="8" width="360" height="46" rx="4" style="fill: var(--panel); stroke: var(--ink); stroke-width: 1.4" />
+            <text x="200" y="27" text-anchor="middle" style="fill: var(--ink); font-size: 13px; font-weight: 600">One requirement, one algorithm</text>
+            <text x="200" y="44" text-anchor="middle" style="fill: var(--ink-soft); font-size: 11px">TCM detector, software V2.11.10</text>
+
+            <line x1="66" y1="54" x2="66" y2="98" style="stroke: var(--ink-soft); stroke-width: 1.3" marker-end="url(#rd-arrow)" />
+            <line x1="150" y1="54" x2="150" y2="98" style="stroke: var(--ink-soft); stroke-width: 1.3" marker-end="url(#rd-arrow)" />
+            <line x1="254" y1="54" x2="254" y2="98" style="stroke: var(--ink-soft); stroke-width: 1.3" marker-end="url(#rd-arrow)" />
+            <line x1="338" y1="54" x2="338" y2="98" style="stroke: var(--ink-soft); stroke-width: 1.3" marker-end="url(#rd-arrow)" />
+
+            <rect x="20" y="72" width="172" height="124" rx="4" style="fill: none; stroke: var(--faint); stroke-width: 1; stroke-dasharray: 4 3" />
+            <rect x="208" y="72" width="172" height="124" rx="4" style="fill: none; stroke: var(--faint); stroke-width: 1; stroke-dasharray: 4 3" />
+
+            <rect x="28" y="100" width="76" height="54" rx="3" style="fill: var(--chart-4); fill-opacity: 0.2; stroke: var(--chart-4); stroke-width: 1.4" />
+            <text x="66" y="120" text-anchor="middle" style="fill: var(--ink-soft); font-size: 11px">active</text>
+            <text x="66" y="140" text-anchor="middle" style="fill: var(--ink); font-size: 12px; font-weight: 600">detects</text>
+            <rect x="112" y="100" width="76" height="54" rx="3" style="fill: var(--chart-4); fill-opacity: 0.2; stroke: var(--chart-4); stroke-width: 1.4" />
+            <text x="150" y="120" text-anchor="middle" style="fill: var(--ink-soft); font-size: 11px">standby</text>
+            <text x="150" y="140" text-anchor="middle" style="fill: var(--ink); font-size: 12px; font-weight: 600">detects</text>
+
+            <rect x="216" y="100" width="76" height="54" rx="3" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 1.2" />
+            <text x="254" y="120" text-anchor="middle" style="fill: var(--ink-soft); font-size: 11px">active</text>
+            <text x="254" y="140" text-anchor="middle" style="fill: var(--ink); font-size: 12px; font-weight: 600">does not</text>
+            <rect x="300" y="100" width="76" height="54" rx="3" style="fill: var(--chart-4); fill-opacity: 0.2; stroke: var(--chart-4); stroke-width: 1.4" />
+            <text x="338" y="120" text-anchor="middle" style="fill: var(--ink-soft); font-size: 11px">standby</text>
+            <text x="338" y="140" text-anchor="middle" style="fill: var(--ink); font-size: 12px; font-weight: 600">detects</text>
+
+            <text x="106" y="184" text-anchor="middle" style="fill: var(--ink); font-size: 12px; font-weight: 600">Right engine FADEC</text>
+            <text x="294" y="184" text-anchor="middle" style="fill: var(--ink); font-size: 12px; font-weight: 600">Left engine FADEC</text>
+
+            <line x1="106" y1="196" x2="106" y2="214" style="stroke: var(--ink-soft); stroke-width: 1.3" marker-end="url(#rd-arrow)" />
+            <line x1="294" y1="196" x2="294" y2="214" style="stroke: var(--ink-soft); stroke-width: 1.3" marker-end="url(#rd-arrow)" />
+            <rect x="20" y="216" width="172" height="46" rx="4" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 1.2" />
+            <text x="106" y="235" text-anchor="middle" style="fill: var(--ink); font-size: 11px">R THROTTLE FAIL caution</text>
+            <text x="106" y="251" text-anchor="middle" style="fill: var(--ink); font-size: 12px; font-weight: 600">shuts down on touchdown</text>
+            <rect x="208" y="216" width="172" height="46" rx="4" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 1.2" />
+            <text x="294" y="235" text-anchor="middle" style="fill: var(--ink); font-size: 11px">no message</text>
+            <text x="294" y="251" text-anchor="middle" style="fill: var(--ink); font-size: 12px; font-weight: 600">shuts down on touchdown</text>
+          </svg>
+          <figcaption>
+            Fig. 5 · All four channels ran the same algorithm.<sup class="nb-cite"
+              ><a href="#s1" data-nb-locator="Sections 1.6.8 and 1.17.2.4.9, PDF pp. 24, 55"
+                >1</a
+              ></sup
+            >
+          </figcaption>
+        </figure>
+
+        <p>
+          Both levers moved together at one altitude, so all four channels
+          received similar input. Software, the TSB writes, "will produce mostly
+          similar outcomes in each engine" under the same conditions.<sup class="nb-cite"
+            ><a href="#s1" data-nb-locator="Sections 1.17.2.4.9 and 2.5.1, PDF pp. 55, 95"
+              >1</a
+            ></sup
+          >
+        </p>
+        <p>
+          Transport Canada examined total loss of thrust as a common-mode
+          failure and judged separate inputs for each engine sufficient. It held
+          that software, assessed by development assurance level, need not go
+          through common-mode analysis.<sup class="nb-cite"
+            ><a href="#s1" data-nb-locator="Section 1.17.2.4.9, PDF p. 55"
+              >1</a
+            ></sup
+          >
+          The safety analysis did consider simultaneous spurious detection on
+          both engines as a potential cause of total loss of thrust. Under ARP 4761 the probability
+          of a software error cannot be quantified, so the numbers covered only
+          the sensing hardware, and the software's assurance level "only accounted for
+          coding errors."<sup class="nb-cite"
+            ><a href="#s1" data-nb-locator="Section 1.17.5.2, PDF pp. 65-66">1</a></sup
+          >
+          The controllability evaluations left out a UHT on both engines,
+          "given the extreme unlikelihood" of one.<sup class="nb-cite"
+            ><a href="#s1" data-nb-locator="Section 1.6.11.8, footnote 45, PDF p. 34">1</a></sup
+          >
+          The TSB's finding concerns the standards. They did not require
+          identical software on each engine to be treated as a contributor to
+          common cause failure, so "the redundancy normally associated with
+          independent systems was negated."<sup class="nb-cite"
+            ><a href="#s1" data-nb-locator="Section 3.1, first finding, PDF p. 98"
+              >1</a
+            ></sup
+          >
+        </p>
+        <p>
+          FAA AD 2022-27-04 requires the correction, V2.11.14.1 or later, which
+          revises the detector's triggering criteria and lets the latch release
+          in flight.<sup class="nb-cite"
+            ><a href="#s4" data-nb-locator="Background; paragraphs (g), (h)"
+              >4</a
+            ></sup
+          >
+          EASA lists it as US-2022-27-04.<sup class="nb-cite"
+            ><a href="#s5" data-nb-locator="Listing fields">5</a></sup
+          >
+        </p>
+        <p>
+          Certification credited independence to sensors and controllers. The decision both engines made came from
+          one requirement, and the standards verified the code against it
+          without validating the requirement.<sup class="nb-cite"
+            ><a href="#s1" data-nb-locator="Sections 2.5.1 and 2.5.2, PDF pp. 95-96">1</a></sup
+          >
+        </p>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="Sections 1.0, 1.1, 1.2, 1.6.3 to 1.6.11, 1.17.2.4.9, 1.17.2.8, 1.17.5, 2.0 to 2.6, 3.1; 120-page PDF"
+              href="https://www.tsb.gc.ca/eng/rapports-reports/aviation/2021/a21f0092/a21f0092.html"
+              >TSB · Air transportation safety investigation report A21F0092:
+              Uncommanded dual-engine shutdown on touchdown, A220-300 YL-AAQ,
+              11 July 2021 (16 December 2026)</a
+            >
+          </li>
+          <li id="s2">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="86 FR 36061; DATES, paragraphs (g) and (h)"
+              href="https://www.govinfo.gov/content/pkg/FR-2021-07-08/pdf/2021-13873.pdf"
+              >FAA · Airworthiness Directive 2021-14-06, Pratt &amp; Whitney
+              PW1500G engines (effective 12 August 2021)</a
+            >
+          </li>
+          <li id="s3">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="Background; Figure 1, definition of abrupt throttle movement"
+              href="https://ad.easa.europa.eu/blob/CF-2022-11-E.pdf/AD_CF-2022-11_1"
+              >Transport Canada · Airworthiness Directive CF-2022-11 (effective
+              31 March 2022), copy hosted by EASA</a
+            >
+          </li>
+          <li id="s4">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="87 FR 79235; Background, Costs of compliance, paragraphs (g) and (h)"
+              href="https://www.govinfo.gov/content/pkg/FR-2022-12-27/pdf/2022-28091.pdf"
+              >FAA · Airworthiness Directive 2022-27-04, Pratt &amp; Whitney
+              PW1500G engines (effective 31 January 2023)</a
+            >
+          </li>
+          <li id="s5">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="Listing for US-2022-27-04: issuing authority, issue and effective dates"
+              href="https://ad.easa.europa.eu/ad/US-2022-27-04"
+              >EASA · Safety Publications Tool, US-2022-27-04</a
+            >
+          </li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
