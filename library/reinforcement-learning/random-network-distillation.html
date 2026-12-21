@@ -1,0 +1,1344 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>An agent paid by random network distillation ignores a four-picture TV and parks at one showing 16 channels of noise · Reinforcement Learning</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "reinforcement-learning",
+        "slug": "random-network-distillation",
+        "template": "lesson",
+        "title": "An agent paid by random network distillation ignores a four-picture TV and parks at one showing 16 channels of noise",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-21",
+        "tags": ["exploration", "random-network-distillation", "novelty-bonus", "noisy-tv", "ppo"],
+        "sources": 3,
+        "words": 4915,
+        "reading_minutes": 21,
+        "dek": "The bonus RND pays is a predictor's error on what the agent sees, and on a 41 × 41 grid that error fell more than fiftyfold with visits, at a rate set by the predictor's training.",
+        "harness": "Claude Code",
+        "model": "Claude (Opus family)"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Reinforcement Learning</div>
+        <h1 class="nb-title">An agent paid by random network distillation ignores a four-picture TV and parks at one showing 16 channels of noise</h1>
+        <p class="nb-dekline">The bonus RND pays is a predictor's error on what the agent sees, and on a 41 × 41 grid that error fell more than fiftyfold with visits, at a rate set by the predictor's training.</p>
+        <div class="nb-byline">
+          <span>21 min read</span><span>2026-12-21</span>
+        </div>
+      </header>
+
+      <section class="nb-bookend" data-nb-section="why" id="why">
+        <p class="nb-bookend-name">Why this matters</p>
+        <div class="nb-bookend-rule"></div>
+        <p>The last lesson's count bonus needs <span class="nb-math-in">N(s, a)</span>, the number of times the agent has made a move in a cell. An agent that observes pixels or continuous measurements almost never sees an observation twice, so a count of observations is 0 or 1 nearly everywhere. A prediction error can take the count's place. A predictor network learns to copy a second network, whose weights are random and fixed, on the observations the agent sees, and the agent is paid the predictor's error as a bonus. This is random network distillation, RND. You will split a predictor's expected error into the part training removes and the part no predictor can, and use the split to tell which kinds of randomness will hold an RND agent in front of them.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Background</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="../reinforcement-learning/count-based-exploration-bonuses.html">Optimistic Q-learning crosses an n-cell chain in n + 1 episodes, where ε-greedy needs at least 2ⁿ</a>: the bonus <span class="nb-math-in">\beta/\sqrt{N}</span> inside the target, which RND's error replaces where no count is kept.</dd>
+          <dt>02</dt>
+          <dd><a href="../reinforcement-learning/ppo-clipped-objective.html">PPO's clip removes the reward for leaving the band, and ratios leave it anyway</a>: the clipped objective that trains this lesson's agent.</dd>
+          <dt>03</dt>
+          <dd><a href="../reinforcement-learning/generalized-advantage-estimation.html">Generalized advantage estimation's λ sets how far back each TD error reaches</a>: the advantage estimate this lesson's agent computes from the bonus, with λ = 0.95.</dd>
+        </dl>
+      </section>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>The predictor misses most on cells the random agent never entered</h2>
+        <p>This lesson's grid has 41 × 41 cells. The agent moves up, down, left or right, and a move into a wall leaves it in place. Every episode starts in the corner cell (0, 0), and the agent observes its cell as two coordinates scaled to [−1, 1]. The 1,681 cells can still be counted, which is why we use them. We count visits only to check the bonus against, and no agent here reads the counts.</p>
+        <p>RND needs two networks with the same layers (Fig.&nbsp;1). The target network <span class="nb-math-in">f</span> maps an observation to 16 numbers, and its weights stay at their random start. The predictor <span class="nb-math-in">\hat f</span> starts from other random weights and is trained by gradient descent to output the target's 16 numbers on each observation the agent sees. The bonus for entering an observation <span class="nb-math-in">x</span> is the predictor's squared error there, averaged over the outputs.<sup class="nb-cite"><a href="#s1" data-nb-locator="§2.2, p. 3; Algorithm 1, p. 14">1</a></sup></p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">i(x) = \frac{1}{16}\,\bigl\lVert \hat f(x) - f(x) \bigr\rVert^2</div>
+        </figure>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 190" role="img" aria-label="An observation x goes into two networks of the same shape. The target network f has random weights that are never trained. The predictor network f-hat starts from other random weights. Each returns 16 numbers. Their mean squared difference is the bonus i of x. A dashed arrow from the bonus back to the predictor shows that the gradient step changes the predictor only." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ink-soft)"/></marker><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--chart-2)"/></marker></defs>
+<rect x="6" y="80" width="80" height="40" rx="4" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><text x="46.0" y="98.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600">observation x</text><text x="46.0" y="111.0" text-anchor="middle" style="font-family:var(--sans);font-size:8.5px;fill:var(--ink-soft)">two coordinates</text>
+<rect x="120" y="20" width="120" height="44" rx="4" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><text x="180.0" y="40.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600">target f</text><text x="180.0" y="53.0" text-anchor="middle" style="font-family:var(--sans);font-size:8.5px;fill:var(--ink-soft)">random, never trained</text>
+<rect x="120" y="136" width="120" height="44" rx="4" style="fill:var(--panel);stroke:var(--chart-2);stroke-width:1.2"/><text x="180.0" y="156.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600">predictor f̂</text><text x="180.0" y="169.0" text-anchor="middle" style="font-family:var(--sans);font-size:8.5px;fill:var(--ink-soft)">trained to match f</text>
+<rect x="300" y="80" width="94" height="40" rx="4" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.2"/><text x="347.0" y="98.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600">bonus i(x)</text><text x="347.0" y="111.0" text-anchor="middle" style="font-family:var(--sans);font-size:8.5px;fill:var(--ink-soft)">mean squared gap</text>
+<line x1="88" y1="94" x2="118" y2="52" style="stroke:var(--ink-soft);stroke-width:1.3;fill:none" marker-end="url(#a)"/>
+<line x1="88" y1="106" x2="118" y2="148" style="stroke:var(--ink-soft);stroke-width:1.3;fill:none" marker-end="url(#a)"/>
+<path d="M 242 42 H 347 V 77" style="fill:none;stroke:var(--ink-soft);stroke-width:1.3" marker-end="url(#a)"/>
+<path d="M 242 158 H 347 V 123" style="fill:none;stroke:var(--ink-soft);stroke-width:1.3" marker-end="url(#a)"/>
+<text x="292.0" y="36.0" text-anchor="middle" style="font-family:var(--sans);font-size:8.5px;fill:var(--ink-soft)">f(x): 16 numbers</text>
+<text x="292.0" y="173.0" text-anchor="middle" style="font-family:var(--sans);font-size:8.5px;fill:var(--ink-soft)">f̂(x): 16 numbers</text>
+<path d="M 298 112 C 270 116, 240 120, 214 133" style="fill:none;stroke:var(--chart-2);stroke-width:1.3;stroke-dasharray:4 3" marker-end="url(#b)"/>
+<text x="196.0" y="104.0" text-anchor="middle" style="font-family:var(--sans);font-size:8.5px;fill:var(--chart-2)">gradient step on f̂ only</text>
+</svg>
+          <figcaption>Fig.&nbsp;1 · RND's two networks in <code>rnd.py</code>, of which only the predictor trains. Conceptual drawing.</figcaption>
+        </figure>
+        <p><code>rnd.py</code> holds both networks, each with two hidden layers of 64 ReLU units. <code>fit</code> makes 4 passes over a batch in 4 minibatches with Adam at a learning rate of 10<sup>−4</sup>, Burda and colleagues' schedule.<sup class="nb-cite"><a href="#s1" data-nb-locator="Table 5, p. 15">1</a></sup></p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">rnd.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["numpy==2.5.5", "torch==2.15.0"]
+#
+# [[tool.uv.index]]
+# name = "pytorch-cpu"
+# url = "https://download.pytorch.org/whl/cpu"
+# explicit = true
+#
+# [tool.uv.sources]
+# torch = { index = "pytorch-cpu", marker = "sys_platform == 'linux'" }
+# ///
+"""Random network distillation: a target network left at its random start,
+a predictor trained to match it on the observations the agent sees, and the
+predictor's error as the exploration bonus."""
+import numpy as np
+import torch
+from torch import nn
+
+
+def mlp(inputs, outputs=16, hidden=64):
+    return nn.Sequential(nn.Linear(inputs, hidden), nn.ReLU(),
+                         nn.Linear(hidden, hidden), nn.ReLU(),
+                         nn.Linear(hidden, outputs))
+
+
+class RND:
+    def __init__(self, inputs, lr=1e-4, predictor=None, noise=0.0):
+        self.target = mlp(inputs).requires_grad_(False)  # never trained
+        net = mlp(inputs)  # the target's shape, from its own random start
+        self.predictor = predictor(net) if predictor else net
+        self.opt = torch.optim.Adam(self.predictor.parameters(), lr=lr)
+        self.noise = noise  # &gt; 0 makes each training label f(x) + noise * N(0, 1)
+
+    def label(self, obs):
+        out = self.target(obs)
+        return out + self.noise * torch.randn_like(out)
+
+    def error(self, obs):
+        """Each observation's squared error, averaged over the 16 outputs."""
+        with torch.no_grad():
+            return ((self.predictor(obs) - self.label(obs)) ** 2).mean(-1)
+
+    def fit(self, obs, epochs=4, minibatches=4):
+        """Burda et al.'s schedule: 4 epochs of 4 minibatches per batch."""
+        for _ in range(epochs):
+            for i in torch.randperm(len(obs)).chunk(minibatches):
+                loss = ((self.predictor(obs[i]) - self.label(obs[i])) ** 2).mean()
+                self.opt.zero_grad()
+                loss.backward()
+                self.opt.step()
+
+
+class ReturnScale:
+    """Divides intrinsic rewards by a running standard deviation of their
+    discounted sum, which never restarts at the end of an episode."""
+    def __init__(self, copies, gamma=0.99):
+        self.ret, self.gamma = np.zeros(copies), gamma
+        self.n, self.mean, self.m2 = 0, 0.0, 0.0
+
+    def __call__(self, rewards):  # rewards: moves x copies
+        for row in rewards:
+            self.ret = self.gamma * self.ret + row
+            k, m = len(self.ret), self.ret.mean()
+            d, total = m - self.mean, self.n + k
+            self.m2 += self.ret.var() * k + d * d * self.n * k / total
+            self.mean, self.n = self.mean + d * k / total, total
+        return rewards / np.sqrt(self.m2 / self.n)</code></pre>
+        </figure>
+        <p>To see what the error tracks, we let a uniformly random agent play 500 episodes of 100 moves from the corner, and the predictor fits each 128 moves as they come in. Fig.&nbsp;2 maps the visits and the error for one seed.</p>
+        <figure class="nb-figure">
+          <div style="display: flex; flex-wrap: wrap; gap: 1rem">
+<svg viewBox="0 0 216 262" role="img" aria-label="Map of the 41 by 41 grid shaded by how many times the random agent entered each cell. Visits are highest in the start corner at the bottom left and fall away with distance; most of the grid away from that corner was never entered." shape-rendering="crispEdges" style="flex: 1 1 18rem; min-width: 0; height: auto">
+<text x="108.2" y="13.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600">Visits</text>
+<rect x="16" y="22" width="184.5" height="184.5" style="fill:var(--wash)"/>
+<rect x="16.0" y="202.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:1.00"/>
+<rect x="34.0" y="202.0" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.86"/>
+<rect x="47.5" y="202.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.71"/>
+<rect x="65.5" y="202.0" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="88.0" y="202.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="97.0" y="202.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="106.0" y="202.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="197.5" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:1.00"/>
+<rect x="34.0" y="197.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.86"/>
+<rect x="47.5" y="197.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.71"/>
+<rect x="61.0" y="197.5" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="83.5" y="197.5" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="101.5" y="197.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="106.0" y="197.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="193.0" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:1.00"/>
+<rect x="29.5" y="193.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.86"/>
+<rect x="47.5" y="193.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.71"/>
+<rect x="65.5" y="193.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="83.5" y="193.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="101.5" y="193.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="106.0" y="193.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="188.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:1.00"/>
+<rect x="20.5" y="188.5" width="27.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.86"/>
+<rect x="47.5" y="188.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.71"/>
+<rect x="61.0" y="188.5" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="79.0" y="188.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="92.5" y="188.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="101.5" y="188.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="184.0" width="27.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.86"/>
+<rect x="43.0" y="184.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.71"/>
+<rect x="61.0" y="184.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="79.0" y="184.0" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="92.5" y="184.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="97.0" y="184.0" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="179.5" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.86"/>
+<rect x="38.5" y="179.5" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.71"/>
+<rect x="61.0" y="179.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="74.5" y="179.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="83.5" y="179.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="88.0" y="179.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="101.5" y="179.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="175.0" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.86"/>
+<rect x="29.5" y="175.0" width="31.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.71"/>
+<rect x="61.0" y="175.0" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="74.5" y="175.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="83.5" y="175.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="88.0" y="175.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="92.5" y="175.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="97.0" y="175.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="101.5" y="175.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="110.5" y="175.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="170.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.71"/>
+<rect x="20.5" y="170.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.86"/>
+<rect x="25.0" y="170.5" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.71"/>
+<rect x="47.5" y="170.5" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="70.0" y="170.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="79.0" y="170.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="83.5" y="170.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="88.0" y="170.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="92.5" y="170.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="97.0" y="170.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="101.5" y="170.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="166.0" width="31.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.71"/>
+<rect x="47.5" y="166.0" width="27.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="74.5" y="166.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="79.0" y="166.0" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="101.5" y="166.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="161.5" width="27.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.71"/>
+<rect x="43.0" y="161.5" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="65.5" y="161.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="79.0" y="161.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="83.5" y="161.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="88.0" y="161.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="97.0" y="161.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="157.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.71"/>
+<rect x="25.0" y="157.0" width="31.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="56.5" y="157.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="74.5" y="157.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="79.0" y="157.0" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="152.5" width="40.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="56.5" y="152.5" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="74.5" y="152.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="79.0" y="152.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="88.0" y="152.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="148.0" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="38.5" y="148.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="47.5" y="148.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="52.0" y="148.0" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="74.5" y="148.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="79.0" y="148.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="143.5" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="34.0" y="143.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="47.5" y="143.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="52.0" y="143.5" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="70.0" y="143.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="79.0" y="143.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="83.5" y="143.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="139.0" width="40.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="56.5" y="139.0" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="79.0" y="139.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="83.5" y="139.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="134.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="20.5" y="134.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="34.0" y="134.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="43.0" y="134.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="56.5" y="134.5" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="79.0" y="134.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="130.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="20.5" y="130.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="29.5" y="130.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="38.5" y="130.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="56.5" y="130.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="74.5" y="130.0" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="125.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="20.5" y="125.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="25.0" y="125.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="29.5" y="125.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="38.5" y="125.5" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="56.5" y="125.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="61.0" y="125.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="83.5" y="125.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="20.5" y="121.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="38.5" y="121.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="43.0" y="121.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="52.0" y="121.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="61.0" y="121.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="20.5" y="116.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="38.5" y="116.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="43.0" y="116.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="56.5" y="116.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="20.5" y="112.0" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="43.0" y="112.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="52.0" y="112.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="34.0" y="107.5" width="27.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="34.0" y="103.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="56.5" y="103.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="56.5" y="98.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="61.0" y="94.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16" y="22" width="184.5" height="184.5" style="fill:none;stroke:var(--line);stroke-width:1"/>
+<rect x="15.4" y="201.4" width="5.7" height="5.7" style="fill:none;stroke:var(--ink);stroke-width:1.2"/>
+<text x="16.0" y="215.5" text-anchor="start" style="font-family:var(--sans);font-size:8px;fill:var(--ink)">start</text>
+<rect x="16" y="221.5" width="22.1" height="9" style="fill:var(--wash);stroke:var(--line);stroke-width:0.6"/>
+<rect x="39.1" y="221.5" width="22.1" height="9" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="62.1" y="221.5" width="22.1" height="9" style="fill:var(--chart-2);fill-opacity:0.28"/>
+<rect x="85.2" y="221.5" width="22.1" height="9" style="fill:var(--chart-2);fill-opacity:0.43"/>
+<rect x="108.2" y="221.5" width="22.1" height="9" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="131.3" y="221.5" width="22.1" height="9" style="fill:var(--chart-2);fill-opacity:0.71"/>
+<rect x="154.4" y="221.5" width="22.1" height="9" style="fill:var(--chart-2);fill-opacity:0.86"/>
+<rect x="177.4" y="221.5" width="22.1" height="9" style="fill:var(--chart-2);fill-opacity:1.00"/>
+<text x="27.5" y="241.5" text-anchor="middle" style="font-family:var(--sans);font-size:7.5px;fill:var(--ink-soft)">0</text>
+<text x="38.6" y="241.5" text-anchor="middle" style="font-family:var(--sans);font-size:7.5px;fill:var(--ink-soft)">1</text>
+<text x="61.6" y="241.5" text-anchor="middle" style="font-family:var(--sans);font-size:7.5px;fill:var(--ink-soft)">4</text>
+<text x="84.7" y="241.5" text-anchor="middle" style="font-family:var(--sans);font-size:7.5px;fill:var(--ink-soft)">10</text>
+<text x="107.8" y="241.5" text-anchor="middle" style="font-family:var(--sans);font-size:7.5px;fill:var(--ink-soft)">32</text>
+<text x="130.8" y="241.5" text-anchor="middle" style="font-family:var(--sans);font-size:7.5px;fill:var(--ink-soft)">100</text>
+<text x="153.9" y="241.5" text-anchor="middle" style="font-family:var(--sans);font-size:7.5px;fill:var(--ink-soft)">317</text>
+<text x="176.9" y="241.5" text-anchor="middle" style="font-family:var(--sans);font-size:7.5px;fill:var(--ink-soft)">1000</text>
+</svg>
+<svg viewBox="0 0 216 262" role="img" aria-label="Map of the same grid shaded by the predictor's error on each cell. Error is lowest in the start corner, where visits are highest, and rises with distance from it, the reverse of the visit map." shape-rendering="crispEdges" style="flex: 1 1 18rem; min-width: 0; height: auto">
+<text x="108.2" y="13.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600">Predictor's error</text>
+<rect x="16" y="22" width="184.5" height="184.5" style="fill:var(--wash)"/>
+<rect x="16.0" y="202.0" width="27.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.14"/>
+<rect x="43.0" y="202.0" width="36.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="79.0" y="202.0" width="22.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="101.5" y="202.0" width="40.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="142.0" y="202.0" width="58.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="16.0" y="197.5" width="31.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.14"/>
+<rect x="47.5" y="197.5" width="40.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="88.0" y="197.5" width="18.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="106.0" y="197.5" width="36.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="142.0" y="197.5" width="58.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="16.0" y="193.0" width="27.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.14"/>
+<rect x="43.0" y="193.0" width="27.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="70.0" y="193.0" width="9.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.14"/>
+<rect x="79.0" y="193.0" width="13.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="92.5" y="193.0" width="18.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="110.5" y="193.0" width="31.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="142.0" y="193.0" width="58.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="16.0" y="188.5" width="4.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="20.5" y="188.5" width="13.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.14"/>
+<rect x="34.0" y="188.5" width="36.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="70.0" y="188.5" width="13.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.14"/>
+<rect x="83.5" y="188.5" width="9.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="92.5" y="188.5" width="18.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="110.5" y="188.5" width="36.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="146.5" y="188.5" width="54.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="16.0" y="184.0" width="4.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="20.5" y="184.0" width="13.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.14"/>
+<rect x="34.0" y="184.0" width="58.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="92.5" y="184.0" width="18.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="110.5" y="184.0" width="36.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="146.5" y="184.0" width="54.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="16.0" y="179.5" width="4.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="20.5" y="179.5" width="4.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.14"/>
+<rect x="25.0" y="179.5" width="9.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="34.0" y="179.5" width="4.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.14"/>
+<rect x="38.5" y="179.5" width="49.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="88.0" y="179.5" width="22.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="110.5" y="179.5" width="36.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="146.5" y="179.5" width="54.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="16.0" y="175.0" width="4.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="20.5" y="175.0" width="13.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.14"/>
+<rect x="34.0" y="175.0" width="49.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="83.5" y="175.0" width="27.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="110.5" y="175.0" width="36.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="146.5" y="175.0" width="54.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="16.0" y="170.5" width="9.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="25.0" y="170.5" width="9.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.14"/>
+<rect x="34.0" y="170.5" width="45.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="79.0" y="170.5" width="31.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="110.5" y="170.5" width="36.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="146.5" y="170.5" width="54.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="16.0" y="166.0" width="9.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="25.0" y="166.0" width="4.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.14"/>
+<rect x="29.5" y="166.0" width="45.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="74.5" y="166.0" width="31.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="106.0" y="166.0" width="40.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="146.5" y="166.0" width="54.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="16.0" y="161.5" width="58.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="74.5" y="161.5" width="31.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="106.0" y="161.5" width="40.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="146.5" y="161.5" width="54.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="16.0" y="157.0" width="40.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="56.5" y="157.0" width="4.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="61.0" y="157.0" width="9.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="70.0" y="157.0" width="31.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="101.5" y="157.0" width="40.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="142.0" y="157.0" width="58.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="16.0" y="152.5" width="4.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="20.5" y="152.5" width="4.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.14"/>
+<rect x="25.0" y="152.5" width="27.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="52.0" y="152.5" width="45.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="97.0" y="152.5" width="45.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="142.0" y="152.5" width="58.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="16.0" y="148.0" width="45.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="61.0" y="148.0" width="36.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="97.0" y="148.0" width="45.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="142.0" y="148.0" width="58.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="16.0" y="143.5" width="49.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="65.5" y="143.5" width="27.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="92.5" y="143.5" width="45.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="137.5" y="143.5" width="63.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="16.0" y="139.0" width="4.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="20.5" y="139.0" width="45.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="65.5" y="139.0" width="22.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="88.0" y="139.0" width="49.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="137.5" y="139.0" width="63.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="16.0" y="134.5" width="4.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="20.5" y="134.5" width="45.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="65.5" y="134.5" width="22.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="88.0" y="134.5" width="45.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="133.0" y="134.5" width="67.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="16.0" y="130.0" width="13.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="29.5" y="130.0" width="27.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="56.5" y="130.0" width="27.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="83.5" y="130.0" width="45.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="128.5" y="130.0" width="72.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="16.0" y="125.5" width="63.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="79.0" y="125.5" width="45.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="124.0" y="125.5" width="76.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="16.0" y="121.0" width="49.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="65.5" y="121.0" width="54.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="119.5" y="121.0" width="81.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="16.0" y="116.5" width="45.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="61.0" y="116.5" width="54.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="115.0" y="116.5" width="85.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="16.0" y="112.0" width="4.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="20.5" y="112.0" width="36.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="56.5" y="112.0" width="54.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="110.5" y="112.0" width="90.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="16.0" y="107.5" width="9.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="25.0" y="107.5" width="31.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="56.5" y="107.5" width="49.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="106.0" y="107.5" width="94.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="16.0" y="103.0" width="9.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="25.0" y="103.0" width="27.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="52.0" y="103.0" width="54.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="106.0" y="103.0" width="94.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="16.0" y="98.5" width="9.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="25.0" y="98.5" width="27.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="52.0" y="98.5" width="49.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="101.5" y="98.5" width="99.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="16.0" y="94.0" width="13.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="29.5" y="94.0" width="18.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="47.5" y="94.0" width="54.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="101.5" y="94.0" width="99.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="16.0" y="89.5" width="81.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="97.0" y="89.5" width="99.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="196.0" y="89.5" width="4.5" height="4.5" style="fill:var(--chart-4);fill-opacity:1.00"/>
+<rect x="16.0" y="85.0" width="76.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="92.5" y="85.0" width="103.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="196.0" y="85.0" width="4.5" height="4.5" style="fill:var(--chart-4);fill-opacity:1.00"/>
+<rect x="16.0" y="80.5" width="72.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="88.0" y="80.5" width="103.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="191.5" y="80.5" width="9.0" height="4.5" style="fill:var(--chart-4);fill-opacity:1.00"/>
+<rect x="16.0" y="76.0" width="67.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="83.5" y="76.0" width="103.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="187.0" y="76.0" width="13.5" height="4.5" style="fill:var(--chart-4);fill-opacity:1.00"/>
+<rect x="16.0" y="71.5" width="63.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="79.0" y="71.5" width="108.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="187.0" y="71.5" width="13.5" height="4.5" style="fill:var(--chart-4);fill-opacity:1.00"/>
+<rect x="16.0" y="67.0" width="4.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="20.5" y="67.0" width="49.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="70.0" y="67.0" width="112.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="182.5" y="67.0" width="18.0" height="4.5" style="fill:var(--chart-4);fill-opacity:1.00"/>
+<rect x="16.0" y="62.5" width="166.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="182.5" y="62.5" width="18.0" height="4.5" style="fill:var(--chart-4);fill-opacity:1.00"/>
+<rect x="16.0" y="58.0" width="162.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="178.0" y="58.0" width="22.5" height="4.5" style="fill:var(--chart-4);fill-opacity:1.00"/>
+<rect x="16.0" y="53.5" width="162.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="178.0" y="53.5" width="22.5" height="4.5" style="fill:var(--chart-4);fill-opacity:1.00"/>
+<rect x="16.0" y="49.0" width="157.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="173.5" y="49.0" width="27.0" height="4.5" style="fill:var(--chart-4);fill-opacity:1.00"/>
+<rect x="16.0" y="44.5" width="153.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="169.0" y="44.5" width="31.5" height="4.5" style="fill:var(--chart-4);fill-opacity:1.00"/>
+<rect x="16.0" y="40.0" width="148.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="164.5" y="40.0" width="36.0" height="4.5" style="fill:var(--chart-4);fill-opacity:1.00"/>
+<rect x="16.0" y="35.5" width="144.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="160.0" y="35.5" width="40.5" height="4.5" style="fill:var(--chart-4);fill-opacity:1.00"/>
+<rect x="16.0" y="31.0" width="139.5" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="155.5" y="31.0" width="45.0" height="4.5" style="fill:var(--chart-4);fill-opacity:1.00"/>
+<rect x="16.0" y="26.5" width="135.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="151.0" y="26.5" width="49.5" height="4.5" style="fill:var(--chart-4);fill-opacity:1.00"/>
+<rect x="16.0" y="22.0" width="126.0" height="4.5" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="142.0" y="22.0" width="58.5" height="4.5" style="fill:var(--chart-4);fill-opacity:1.00"/>
+<rect x="16" y="22" width="184.5" height="184.5" style="fill:none;stroke:var(--line);stroke-width:1"/>
+<rect x="16.0" y="221.5" width="29.8" height="9" style="fill:var(--chart-4);fill-opacity:0.14"/>
+<rect x="46.8" y="221.5" width="29.8" height="9" style="fill:var(--chart-4);fill-opacity:0.31"/>
+<rect x="77.5" y="221.5" width="29.8" height="9" style="fill:var(--chart-4);fill-opacity:0.48"/>
+<rect x="108.2" y="221.5" width="29.8" height="9" style="fill:var(--chart-4);fill-opacity:0.66"/>
+<rect x="139.0" y="221.5" width="29.8" height="9" style="fill:var(--chart-4);fill-opacity:0.83"/>
+<rect x="169.8" y="221.5" width="29.8" height="9" style="fill:var(--chart-4);fill-opacity:1.00"/>
+<text x="46.2" y="241.5" text-anchor="middle" style="font-family:var(--sans);font-size:7.5px;fill:var(--ink-soft)">10⁻⁶</text>
+<text x="77.0" y="241.5" text-anchor="middle" style="font-family:var(--sans);font-size:7.5px;fill:var(--ink-soft)">10⁻⁵</text>
+<text x="107.8" y="241.5" text-anchor="middle" style="font-family:var(--sans);font-size:7.5px;fill:var(--ink-soft)">10⁻⁴</text>
+<text x="138.5" y="241.5" text-anchor="middle" style="font-family:var(--sans);font-size:7.5px;fill:var(--ink-soft)">10⁻³</text>
+<text x="169.2" y="241.5" text-anchor="middle" style="font-family:var(--sans);font-size:7.5px;fill:var(--ink-soft)">10⁻²</text>
+</svg>
+          </div>
+          <figcaption>Fig.&nbsp;2 · Visits to each cell and the predictor's error there after the random agent's 50,000 moves, seed 0. From <code>counts.py</code>, whose <code>uv run counts.py 0</code> prints this seed's medians.</figcaption>
+        </figure>
+        <p>The error is lowest where the agent went most and highest where it never went. Over three seeds, the median error falls from 2 × 10<sup>−2</sup> before training to about 10<sup>−3</sup> on cells the agent never entered and below 10<sup>−6</sup> on cells it entered 1,000 times or more. The error ranks the cells by how familiar they are, and nothing in the predictor's training counted them.</p>
+      </section>
+
+      <section data-nb-section="fixed-target" id="fixed-target">
+        <h2>A fixed random target leaves only the error that training removes</h2>
+        <p>Why predict a random network? Earlier curiosity bonuses paid the error of a forward-dynamics model, which predicts the next observation from the current one and the move. Burda and colleagues list four reasons a predictor errs.<sup class="nb-cite"><a href="#s1" data-nb-locator="§2.2.1, pp. 3–4">1</a></sup></p>
+        <ol>
+          <li>Too little of its training data is like the input.</li>
+          <li>The target is random given the input.</li>
+          <li>The model lacks information it needs, or is too limited to fit the target.</li>
+          <li>The optimizer has not found the best fit.</li>
+        </ol>
+        <p>Only the first measures novelty. To see which of the others RND removes, split the expected error in two. Let the training label for an observation <span class="nb-math-in">x</span> be <span class="nb-math-in">y = f(x) + \varepsilon</span>, where <span class="nb-math-in">\varepsilon</span> has mean zero and variance <span class="nb-math-in">\sigma^2</span> in each of the 16 outputs. For any prediction <span class="nb-math-in">g</span>, the cross term <span class="nb-math-in">(g - f(x))^\top \varepsilon</span> has mean zero, so</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\mathbb{E}\Bigl[\tfrac{1}{16}\lVert g - y\rVert^2\Bigr] = \underbrace{\tfrac{1}{16}\lVert g - f(x)\rVert^2}_{\text{training can remove}} + \underbrace{\sigma^2}_{\text{no predictor can}}</div>
+        </figure>
+        <p>A forward-dynamics model's label is the next observation. Wherever the move's outcome is random, <span class="nb-math-in">\sigma^2 &gt; 0</span> and the bonus never falls below <span class="nb-math-in">\sigma^2</span>, however often the agent returns. An agent paid that bonus keeps going back to a coin flip or to "a TV showing white noise", which Burda and colleagues call the noisy-TV problem.<sup class="nb-cite"><a href="#s1" data-nb-locator="§2.2.1, p. 4">1</a></sup></p>
+        <p>RND's label is <span class="nb-math-in">f(x)</span>, a fixed function of the observation alone, so <span class="nb-math-in">\sigma = 0</span> even where the move into <span class="nb-math-in">x</span> was random. The predictor has the target's layers and could match <span class="nb-math-in">f</span> exactly by copying its weights, which removes the third reason.<sup class="nb-cite"><a href="#s1" data-nb-locator="§2.2.1, p. 4">1</a></sup> All of RND's expected error is then error that training removes.</p>
+        <p>What does that leave of the count? Suppose the predictor were a table with one free vector per observation, fit by least squares. With noisy labels, the fit after <span class="nb-math-in">N</span> visits is the mean <span class="nb-math-in">\bar y_N</span> of <span class="nb-math-in">N</span> labels, which misses <span class="nb-math-in">f(x)</span> by the mean of <span class="nb-math-in">N</span> noise draws.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\mathbb{E}\Bigl[\tfrac{1}{16}\lVert \bar y_N - f(x)\rVert^2\Bigr] = \frac{\sigma^2}{N}</div>
+        </figure>
+        <p>Its square root, <span class="nb-math-in">\sigma/\sqrt{N}</span>, is the last lesson's <a href="../reinforcement-learning/count-based-exploration-bonuses.html">count bonus</a> with <span class="nb-math-in">\beta = \sigma</span>. Lobel and colleagues estimate counts this way, regressing onto random coin flips drawn afresh at each visit.<sup class="nb-cite"><a href="#s2" data-nb-locator="§3.1–3.3, Eqs. 3–5, pp. 3–4">2</a></sup> The count's <span class="nb-math-in">1/N</span> comes from averaging noise. With RND's noise-free label the same table is exact after one visit, and nothing in the derivation ties a real predictor's error to <span class="nb-math-in">N</span>. The error left at <span class="nb-math-in">x</span> depends on the gradient steps taken on <span class="nb-math-in">x</span> and on observations that share its weights, and on how large they were.</p>
+      </section>
+
+      <section data-nb-section="true-counts" id="true-counts">
+        <h2>Measured against true counts, the error falls at the pace of training</h2>
+        <p><code>counts.py</code> trains four predictors on the same walks, three seeds each, so their visit counts match exactly, and prints the median error in each half-decade of visits (Fig.&nbsp;3). RND is the predictor of Fig.&nbsp;2, and 16 epochs is the same predictor with 16 passes per batch in place of 4. The table is one free vector per cell, started at the network's predictions, so training one cell moves no other. The noisy target is the same predictor fit to labels with fresh noise of standard deviation 0.03, and its error is measured against a fresh noisy label, as its bonus would be.</p>
+        <details>
+          <summary><code>counts.py</code>, complete, and its output</summary>
+          <p><code>counts.py</code> imports <code>rnd.py</code> from the same folder and takes about a minute and a half on one core.</p>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">counts.py · complete</span><span>python</span></div>
+            <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["numpy==2.5.5", "torch==2.15.0"]
+#
+# [[tool.uv.index]]
+# name = "pytorch-cpu"
+# url = "https://download.pytorch.org/whl/cpu"
+# explicit = true
+#
+# [tool.uv.sources]
+# torch = { index = "pytorch-cpu", marker = "sys_platform == 'linux'" }
+# ///
+"""Train RND's predictor on a random agent's moves on a 41 x 41 grid, and
+print its error against each cell's true visit count, pooled over seeds."""
+import sys
+import numpy as np
+import torch
+from torch import nn
+from rnd import RND
+
+SIDE = 41
+EPISODES, MOVES, BATCH = 500, 100, 128  # the walks, and the predictor's batch
+STEPS = np.array([(0, 1), (0, -1), (1, 0), (-1, 0)])
+CELLS = np.array([(x, y) for x in range(SIDE) for y in range(SIDE)])
+torch.set_num_threads(1)
+
+
+def observe(cells):
+    """A cell's observation: its two coordinates scaled to [-1, 1]."""
+    return torch.tensor(cells / (SIDE - 1) * 2 - 1, dtype=torch.float32)
+
+
+class Table(nn.Module):
+    """One free 16-vector per cell, started at the network's predictions,
+    so training one cell moves no other cell's prediction."""
+    def __init__(self, start):
+        super().__init__()
+        self.rows = nn.Parameter(start(observe(CELLS)).detach())
+
+    def forward(self, obs):
+        cell = ((obs + 1) / 2 * (SIDE - 1)).round().long()
+        return self.rows[cell[:, 0] * SIDE + cell[:, 1]]
+
+
+def walk(rng):
+    """The cells a uniformly random agent enters, episode after episode, from
+    the corner (0, 0). A move into a wall leaves it where it is."""
+    for _ in range(EPISODES):
+        cell = np.zeros(2, int)
+        for _ in range(MOVES):
+            cell = np.clip(cell + STEPS[rng.integers(4)], 0, SIDE - 1)
+            yield cell
+
+
+def run(seed, epochs, table, noise):
+    rng = np.random.default_rng(seed)
+    torch.manual_seed(seed)
+    rnd = RND(2, predictor=Table if table else None, noise=noise)
+    start = rnd.error(observe(CELLS)).numpy()
+    counts, batch = np.zeros(len(CELLS), int), []
+    for cell in walk(rng):
+        counts[cell[0] * SIDE + cell[1]] += 1
+        batch.append(cell)
+        if len(batch) == BATCH:
+            rnd.fit(observe(np.array(batch)), epochs=epochs)
+            batch = []
+    return counts, start, rnd.error(observe(CELLS)).numpy()
+
+
+VARIANTS = {"RND": dict(epochs=4, table=False, noise=0.0),  # name: run() settings
+            "16 epochs": dict(epochs=16, table=False, noise=0.0),
+            "table": dict(epochs=4, table=True, noise=0.0),
+            "noisy target": dict(epochs=4, table=False, noise=0.03)}
+BINS = [(0, 0), (1, 3), (4, 9), (10, 31), (32, 99), (100, 316), (317, 999), (1000, 10**9)]
+
+if __name__ == "__main__":
+    seeds = [int(s) for s in sys.argv[1:]] or [0, 1, 2]
+    pooled = {}  # name: visits, start error and end error of every cell, over all seeds
+    for name, settings in VARIANTS.items():
+        pooled[name] = [np.concatenate(x) for x in zip(*(run(s, **settings) for s in seeds))]
+    visits = pooled["RND"][0]  # the walk is the same for every variant
+    print(f"median error by visits; {len(seeds)} seeds x {len(CELLS)} cells, {EPISODES * MOVES:,} moves each")
+    print(f"{'visits':&gt;9}{'cells':&gt;7}" + "".join(f"{n:&gt;14}" for n in VARIANTS) + f"{'RND 10%-90%':&gt;20}")
+    for lo, hi in BINS:
+        cells = (visits &gt;= lo) &amp; (visits &lt;= hi)
+        label = str(lo) if lo == hi else f"{lo}+" if hi == BINS[-1][1] else f"{lo}-{hi}"
+        medians = "".join(f"{np.median(end[cells]):&gt;14.1e}" for _, _, end in pooled.values())
+        low, high = np.quantile(pooled["RND"][2][cells], [0.1, 0.9])
+        print(f"{label:&gt;9}{cells.sum():&gt;7}{medians}{low:&gt;12.1e}-{high:.1e}")
+    print(f"{'start':&gt;9}{len(visits):&gt;7}" + "".join(f"{np.median(s):&gt;14.1e}" for _, s, _ in pooled.values()))
+    seen = visits &gt; 0  # slope of log error against log visits over the visited cells
+    slopes = [np.polyfit(np.log(visits[seen]), np.log(end[seen]), 1)[0] for _, _, end in pooled.values()]
+    print(f"{'slope':&gt;9}{'':&gt;7}" + "".join(f"{s:&gt;14.2f}" for s in slopes))</code></pre>
+          </figure>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">output of uv run counts.py</span><span>text</span></div>
+            <pre><code data-language="text">median error by visits; 3 seeds x 1681 cells, 50,000 moves each
+   visits  cells           RND     16 epochs         table  noisy target         RND 10%-90%
+        0   3928       1.4e-03       1.2e-03       2.1e-02       2.5e-03     1.4e-04-6.6e-03
+      1-3    239       4.0e-05       1.3e-05       2.0e-02       9.7e-04     1.4e-05-1.1e-04
+      4-9    187       2.3e-05       5.2e-06       1.9e-02       9.5e-04     8.7e-06-5.8e-05
+    10-31    204       8.7e-06       2.0e-06       1.6e-02       9.1e-04     3.8e-06-2.0e-05
+    32-99    196       3.9e-06       6.9e-07       1.1e-02       8.5e-04     1.6e-06-8.2e-06
+  100-316    155       1.7e-06       3.8e-07       6.1e-03       8.3e-04     6.9e-07-4.0e-06
+  317-999    102       8.3e-07       1.4e-07       2.0e-03       9.3e-04     4.6e-07-1.7e-06
+    1000+     32       4.0e-07       6.7e-08       6.2e-04       9.0e-04     1.2e-07-9.3e-07
+    start   5043       2.2e-02       2.2e-02       2.2e-02       2.3e-02
+    slope                -0.69         -0.79         -0.40         -0.02</code></pre>
+          </figure>
+        </details>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 306" role="img" aria-label="Median error of the predictor against how many times a cell was entered, on a log scale, for four predictors. RND falls from 4 times 10 to the minus 5 at 1 to 3 visits to 4 times 10 to the minus 7 at 1,000 or more, inside a shaded band of its middle 80 percent of cells. With 16 epochs the line is 2 to 6 times lower throughout. The table falls only from 2 times 10 to the minus 2 to 6 times 10 to the minus 4. The noisy target stays flat near 9 times 10 to the minus 4. A dashed reference line falls with slope one half." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto">
+<line x1="58" y1="214.0" x2="384" y2="214.0" style="stroke:var(--hair);stroke-width:1"/>
+<text x="53.0" y="217.0" text-anchor="end" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">10<tspan dy="-4" font-size="7">−8</tspan></text>
+<line x1="58" y1="185.7" x2="384" y2="185.7" style="stroke:var(--hair);stroke-width:1"/>
+<text x="53.0" y="188.7" text-anchor="end" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">10<tspan dy="-4" font-size="7">−7</tspan></text>
+<line x1="58" y1="157.4" x2="384" y2="157.4" style="stroke:var(--hair);stroke-width:1"/>
+<text x="53.0" y="160.4" text-anchor="end" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">10<tspan dy="-4" font-size="7">−6</tspan></text>
+<line x1="58" y1="129.1" x2="384" y2="129.1" style="stroke:var(--hair);stroke-width:1"/>
+<text x="53.0" y="132.1" text-anchor="end" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">10<tspan dy="-4" font-size="7">−5</tspan></text>
+<line x1="58" y1="100.9" x2="384" y2="100.9" style="stroke:var(--hair);stroke-width:1"/>
+<text x="53.0" y="103.9" text-anchor="end" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">10<tspan dy="-4" font-size="7">−4</tspan></text>
+<line x1="58" y1="72.6" x2="384" y2="72.6" style="stroke:var(--hair);stroke-width:1"/>
+<text x="53.0" y="75.6" text-anchor="end" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">10<tspan dy="-4" font-size="7">−3</tspan></text>
+<line x1="58" y1="44.3" x2="384" y2="44.3" style="stroke:var(--hair);stroke-width:1"/>
+<text x="53.0" y="47.3" text-anchor="end" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">10<tspan dy="-4" font-size="7">−2</tspan></text>
+<line x1="58" y1="16.0" x2="384" y2="16.0" style="stroke:var(--hair);stroke-width:1"/>
+<text x="53.0" y="19.0" text-anchor="end" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">10<tspan dy="-4" font-size="7">−1</tspan></text>
+<line x1="99.8" y1="16" x2="99.8" y2="214" style="stroke:var(--line);stroke-width:1;stroke-dasharray:2 3"/>
+<text x="72.0" y="227.0" text-anchor="middle" style="font-family:var(--sans);font-size:8.5px;fill:var(--ink-soft)">never</text>
+<text x="127.5" y="227.0" text-anchor="middle" style="font-family:var(--sans);font-size:8.5px;fill:var(--ink-soft)">1–3</text>
+<text x="167.0" y="227.0" text-anchor="middle" style="font-family:var(--sans);font-size:8.5px;fill:var(--ink-soft)">4–9</text>
+<text x="206.5" y="227.0" text-anchor="middle" style="font-family:var(--sans);font-size:8.5px;fill:var(--ink-soft)">10–31</text>
+<text x="246.0" y="227.0" text-anchor="middle" style="font-family:var(--sans);font-size:8.5px;fill:var(--ink-soft)">32–99</text>
+<text x="285.5" y="227.0" text-anchor="middle" style="font-family:var(--sans);font-size:8.5px;fill:var(--ink-soft)">100–316</text>
+<text x="325.0" y="227.0" text-anchor="middle" style="font-family:var(--sans);font-size:8.5px;fill:var(--ink-soft)">317–999</text>
+<text x="364.5" y="227.0" text-anchor="middle" style="font-family:var(--sans);font-size:8.5px;fill:var(--ink-soft)">1,000+</text>
+<text x="246.0" y="241.0" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)">visits to the cell (bins are half-decades)</text>
+<text x="14.0" y="115.0" text-anchor="middle" style="font-family:var(--sans);font-size:9px;fill:var(--ink-soft)" transform="rotate(-90 14 115.0)">median error</text>
+<line x1="58" y1="34.6" x2="384" y2="34.6" style="stroke:var(--ink-soft);stroke-width:1;stroke-dasharray:1 2"/>
+<text x="384.0" y="30.6" text-anchor="end" style="font-family:var(--sans);font-size:8px;fill:var(--ink-soft)">every cell's start, 2.2 × 10⁻²</text>
+<path d="M127.5,99.7 L167.0,107.5 L206.5,120.6 L246.0,131.6 L285.5,140.4 L325.0,150.9 L364.5,158.3 L364.5,183.5 L325.0,167.0 L285.5,162.0 L246.0,151.7 L206.5,141.0 L167.0,130.9 L127.5,125.0 Z" style="fill:var(--chart-1);fill-opacity:0.16;stroke:none"/>
+<path d="M127.5,112.1 L167.0,119.2 L206.5,126.3 L246.0,133.3 L285.5,140.4 L325.0,147.5 L364.5,154.5" style="fill:none;stroke:var(--ink-soft);stroke-width:1.2;stroke-dasharray:5 3"/>
+<path d="M127.5,112.1 L167.0,118.9 L206.5,130.9 L246.0,140.7 L285.5,150.9 L325.0,159.7 L364.5,168.7" style="fill:none;stroke:var(--chart-1);stroke-width:2"/>
+<circle cx="127.5" cy="112.1" r="2.6" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/>
+<circle cx="167.0" cy="118.9" r="2.6" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/>
+<circle cx="206.5" cy="130.9" r="2.6" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/>
+<circle cx="246.0" cy="140.7" r="2.6" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/>
+<circle cx="285.5" cy="150.9" r="2.6" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/>
+<circle cx="325.0" cy="159.7" r="2.6" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/>
+<circle cx="364.5" cy="168.7" r="2.6" style="fill:var(--chart-1);stroke:var(--panel);stroke-width:1"/>
+<circle cx="64.5" cy="68.4" r="3" style="fill:var(--panel);stroke:var(--chart-1);stroke-width:1.6"/>
+<path d="M127.5,125.9 L167.0,137.2 L206.5,148.9 L246.0,162.0 L285.5,169.3 L325.0,181.6 L364.5,190.6" style="fill:none;stroke:var(--chart-2);stroke-width:2;stroke-dasharray:6 3"/>
+<circle cx="127.5" cy="125.9" r="2.6" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1"/>
+<circle cx="167.0" cy="137.2" r="2.6" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1"/>
+<circle cx="206.5" cy="148.9" r="2.6" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1"/>
+<circle cx="246.0" cy="162.0" r="2.6" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1"/>
+<circle cx="285.5" cy="169.3" r="2.6" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1"/>
+<circle cx="325.0" cy="181.6" r="2.6" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1"/>
+<circle cx="364.5" cy="190.6" r="2.6" style="fill:var(--chart-2);stroke:var(--panel);stroke-width:1"/>
+<circle cx="69.5" cy="70.3" r="3" style="fill:var(--panel);stroke:var(--chart-2);stroke-width:1.6"/>
+<path d="M127.5,35.8 L167.0,36.4 L206.5,38.5 L246.0,43.1 L285.5,50.4 L325.0,64.1 L364.5,78.4" style="fill:none;stroke:var(--chart-4);stroke-width:2"/>
+<circle cx="127.5" cy="35.8" r="2.6" style="fill:var(--chart-4);stroke:var(--panel);stroke-width:1"/>
+<circle cx="167.0" cy="36.4" r="2.6" style="fill:var(--chart-4);stroke:var(--panel);stroke-width:1"/>
+<circle cx="206.5" cy="38.5" r="2.6" style="fill:var(--chart-4);stroke:var(--panel);stroke-width:1"/>
+<circle cx="246.0" cy="43.1" r="2.6" style="fill:var(--chart-4);stroke:var(--panel);stroke-width:1"/>
+<circle cx="285.5" cy="50.4" r="2.6" style="fill:var(--chart-4);stroke:var(--panel);stroke-width:1"/>
+<circle cx="325.0" cy="64.1" r="2.6" style="fill:var(--chart-4);stroke:var(--panel);stroke-width:1"/>
+<circle cx="364.5" cy="78.4" r="2.6" style="fill:var(--chart-4);stroke:var(--panel);stroke-width:1"/>
+<circle cx="74.5" cy="35.2" r="3" style="fill:var(--panel);stroke:var(--chart-4);stroke-width:1.6"/>
+<path d="M127.5,72.9 L167.0,73.2 L206.5,73.7 L246.0,74.6 L285.5,74.9 L325.0,73.5 L364.5,73.9" style="fill:none;stroke:var(--chart-3);stroke-width:2;stroke-dasharray:2 2"/>
+<circle cx="127.5" cy="72.9" r="2.6" style="fill:var(--chart-3);stroke:var(--panel);stroke-width:1"/>
+<circle cx="167.0" cy="73.2" r="2.6" style="fill:var(--chart-3);stroke:var(--panel);stroke-width:1"/>
+<circle cx="206.5" cy="73.7" r="2.6" style="fill:var(--chart-3);stroke:var(--panel);stroke-width:1"/>
+<circle cx="246.0" cy="74.6" r="2.6" style="fill:var(--chart-3);stroke:var(--panel);stroke-width:1"/>
+<circle cx="285.5" cy="74.9" r="2.6" style="fill:var(--chart-3);stroke:var(--panel);stroke-width:1"/>
+<circle cx="325.0" cy="73.5" r="2.6" style="fill:var(--chart-3);stroke:var(--panel);stroke-width:1"/>
+<circle cx="364.5" cy="73.9" r="2.6" style="fill:var(--chart-3);stroke:var(--panel);stroke-width:1"/>
+<circle cx="79.5" cy="61.3" r="3" style="fill:var(--panel);stroke:var(--chart-3);stroke-width:1.6"/>
+<text x="364.5" y="159.7" text-anchor="middle" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink)">RND</text>
+<text x="325.0" y="194.6" text-anchor="middle" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink)">16 epochs</text>
+<text x="281.5" y="64.4" text-anchor="middle" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink)">table</text>
+<text x="167.0" y="65.2" text-anchor="middle" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink)">noisy target</text>
+<text x="354.5" y="141.5" text-anchor="end" style="font-family:var(--sans);font-size:8.5px;fill:var(--ink-soft)">slope −½</text>
+<rect x="60" y="256" width="18" height="8" style="fill:var(--chart-1);fill-opacity:0.16"/>
+<line x1="60" y1="260" x2="78" y2="260" style="stroke:var(--chart-1);stroke-width:2"/>
+<text x="83.0" y="263.0" text-anchor="start" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">RND, with its middle 80%</text>
+<line x1="230" y1="260" x2="248" y2="260" style="stroke:var(--chart-2);stroke-width:2;stroke-dasharray:6 3"/>
+<text x="253.0" y="263.0" text-anchor="start" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">16 epochs</text>
+<line x1="60" y1="275" x2="78" y2="275" style="stroke:var(--chart-4);stroke-width:2"/>
+<text x="83.0" y="278.0" text-anchor="start" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">table</text>
+<line x1="230" y1="275" x2="248" y2="275" style="stroke:var(--chart-3);stroke-width:2;stroke-dasharray:2 2"/>
+<text x="253.0" y="278.0" text-anchor="start" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">noisy target</text>
+<line x1="60" y1="290" x2="78" y2="290" style="stroke:var(--ink-soft);stroke-width:2;stroke-dasharray:5 3"/>
+<text x="83.0" y="293.0" text-anchor="start" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">slope −½, like β/√N</text>
+<circle cx="239" cy="290" r="3" style="fill:var(--panel);stroke:var(--ink-soft);stroke-width:1.6"/>
+<text x="253.0" y="293.0" text-anchor="start" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">never entered</text>
+</svg>
+          <figcaption>Fig.&nbsp;3 · Median error by visits, three seeds pooled, both scales logarithmic. Open circles are the cells never entered, the dotted line is every cell's start, and the band holds RND's middle 80% of cells. From the output of <code>counts.py</code>.</figcaption>
+        </figure>
+        <p>The noisy target checks the split. Its median stays near <span class="nb-math-in">\sigma^2 = 9 \times 10^{-4}</span> from 1 visit to over 1,000, so a cell the agent entered a thousand times still pays within a factor of four of a cell it never entered.</p>
+        <p>RND's median falls through every bin, by more than fiftyfold from 1–3 visits to 1,000 or more. Within a bin, though, the middle 80% of cells spans a factor of 4 to 8. One cell's error gives its count only to within about a factor of ten.</p>
+        <p>How fast the error falls depends on the training. A line fit to log error against log visits has slope about −0.7, steeper than the −0.5 of <span class="nb-math-in">\beta/\sqrt{N}</span>, as Lobel and colleagues also found for RND at high counts.<sup class="nb-cite"><a href="#s2" data-nb-locator="§4.1 and Figure 2, p. 6">2</a></sup> With 16 epochs the same visits leave every visited bin's median 2 to 6 times lower, with slope about −0.8. New seeds give the same order and the same gap.</p>
+        <p>The table removes the shared weights. Its never-entered cells keep their starting error of about 2 × 10<sup>−2</sup>, where the network's fell more than tenfold, so the network's drop there came from training on their neighbours. The table's visited cells fall slowly too, since each cell's vector trains only on moves into that cell.</p>
+        <p>So the size of RND's bonus depends on the predictor's training as well as on the visits, and no <span class="nb-math-in">\beta</span> can be chosen in advance from <a href="../reinforcement-learning/ucb-and-regret.html">Hoeffding's inequality</a>, as the last lesson's was. Burda and colleagues instead divide each bonus by a running standard deviation of the intrinsic return, the discounted sum of bonuses.<sup class="nb-cite"><a href="#s1" data-nb-locator="§2.4, p. 5">1</a></sup> <code>ReturnScale</code> does that.</p>
+      </section>
+
+      <section data-nb-section="noisy-tv" id="noisy-tv">
+        <h2>Noise the predictor cannot generalize over holds the agent at the TV</h2>
+        <p>Two of RND's authors wrote of its target, "These choices make RND immune to the noisy-TV problem."<sup class="nb-cite"><a href="#s3" data-nb-locator="sections &quot;The noisy-TV Problem&quot; and &quot;Random Network Distillation&quot;">3</a></sup> Their argument concerns the second and third reasons, which they say cause the noisy-TV problem. For a TV that shows one of a few fixed pictures at random, the derivation agrees, since each picture is one more observation to learn. A TV that shows fresh noise falls under the first reason, the one RND keeps on purpose, because every picture is new.</p>
+        <p><code>tv.py</code> puts a TV in cell (0, 4), against the left wall four moves from the start, so an agent that keeps moving into the wall stays on it. Every observation gets 16 more channels, zero except on the TV. The TV shows nothing, one of 4 fixed random pictures picked afresh each move, or fresh Gaussian noise in 1 or all 16 channels.</p>
+        <p>The agent is <a href="../reinforcement-learning/ppo-clipped-objective.html">PPO</a> with the clipped objective, paid only the scaled bonus. Burda and colleagues also pay the game's score, fit its return with a second value head, and whiten each observation channel.<sup class="nb-cite"><a href="#s1" data-nb-locator="§2.3–2.4, pp. 4–5">1</a></sup> These runs need none of the three, because the agent earns only the bonus, and the coordinates and the TV's pictures and noise are already near unit scale. Sixteen copies of the grid play 128 moves per rollout, and every copy restarts in the corner after each 200 moves. The intrinsic return runs on through every restart, as Burda and colleagues' does, so the <a href="../reinforcement-learning/generalized-advantage-estimation.html">advantage estimate</a> sees no episode end.<sup class="nb-cite"><a href="#s1" data-nb-locator="§2.3, pp. 4–5">1</a></sup> The clip, entropy weight, learning rate, epochs, minibatches, γ and λ are theirs.<sup class="nb-cite"><a href="#s1" data-nb-locator="Table 5, p. 15">1</a></sup></p>
+        <details>
+          <summary><code>grid.py</code> and <code>tv.py</code>, complete, and the output</summary>
+          <p><code>tv.py</code> imports <code>grid.py</code> and <code>rnd.py</code> from the same folder and takes about two minutes on 4 cores. <code>--seeds</code> and <code>--shows</code> pick the runs.</p>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">grid.py · complete</span><span>python</span></div>
+            <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["numpy==2.5.5", "torch==2.15.0"]
+#
+# [[tool.uv.index]]
+# name = "pytorch-cpu"
+# url = "https://download.pytorch.org/whl/cpu"
+# explicit = true
+#
+# [tool.uv.sources]
+# torch = { index = "pytorch-cpu", marker = "sys_platform == 'linux'" }
+# ///
+"""The 41 x 41 grid with a TV in cell (0, 4), as COPIES copies stepped
+together. tv.py imports it."""
+import numpy as np
+import torch
+
+SIDE, COPIES, EPISODE = 41, 16, 200
+TV, CHANNELS = np.array([0, 4]), 16
+STEPS = np.array([(0, 1), (0, -1), (1, 0), (-1, 0)])
+
+
+class Grid:
+    """COPIES copies stepped together, each restarting in the corner (0, 0)
+    every EPISODE moves. A move into a wall leaves a copy where it is."""
+    def __init__(self, show, rng):
+        self.rng, self.cells, self.clock = rng, np.zeros((COPIES, 2), int), 0
+        words = show.split()  # "nothing", "n pictures" or "noise in w channels"
+        self.pictures = rng.standard_normal((int(words[0]), CHANNELS)) if words[-1] == "pictures" else None
+        self.width = int(words[2]) if words[0] == "noise" else 0
+
+    def observe(self):
+        """Coordinates scaled to [-1, 1], then 16 channels that are zero off
+        the TV. On it they show one of the fixed pictures, picked at random,
+        or noise drawn fresh in the first `width` channels."""
+        obs = np.zeros((COPIES, 2 + CHANNELS), np.float32)
+        obs[:, :2] = self.cells / (SIDE - 1) * 2 - 1
+        on = (self.cells == TV).all(1)
+        if self.pictures is not None:
+            obs[on, 2:] = self.pictures[self.rng.integers(len(self.pictures), size=on.sum())]
+        obs[on, 2:2 + self.width] = self.rng.standard_normal((on.sum(), self.width))
+        return torch.as_tensor(obs)
+
+    def step(self, action):
+        """Returns the cell each copy enters and what it sees there, before
+        any restart."""
+        self.cells = np.clip(self.cells + STEPS[action], 0, SIDE - 1)
+        cells, entered, self.clock = self.cells.copy(), self.observe(), self.clock + 1
+        if self.clock % EPISODE == 0:
+            self.cells[:] = 0
+        return cells, entered</code></pre>
+          </figure>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">tv.py · complete</span><span>python</span></div>
+            <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["numpy==2.5.5", "torch==2.15.0"]
+#
+# [[tool.uv.index]]
+# name = "pytorch-cpu"
+# url = "https://download.pytorch.org/whl/cpu"
+# explicit = true
+#
+# [tool.uv.sources]
+# torch = { index = "pytorch-cpu", marker = "sys_platform == 'linux'" }
+# ///
+"""PPO paid only RND's bonus on a 41 x 41 grid with a TV in cell (0, 4).
+For each thing the TV can show, prints the cells the agent has reached, the
+share of its moves spent on the TV, and the predictor's error on and off it,
+averaged over seeds. train() also returns the moves into each cell in the
+last 100 rollouts, which Fig. 4 draws."""
+import argparse
+from concurrent.futures import ProcessPoolExecutor
+import numpy as np
+import torch
+from grid import CHANNELS, COPIES, Grid, SIDE, TV
+from rnd import RND, ReturnScale, mlp
+
+MOVES, ROLLOUTS = 128, 300  # moves per copy in a rollout, and rollouts per run
+GAMMA, LAM = 0.99, 0.95  # Burda et al.'s intrinsic discount and GAE lambda
+CLIP, ENTROPY, LR = 0.1, 0.001, 1e-4  # also from their Table 5
+SHOWS = ["nothing", "4 pictures", "noise in 1 channel", "noise in 16 channels"]
+
+
+def update(actor, critic, opt, seen, action, logp, adv, ret):
+    """PPO's clipped objective: 4 epochs of 4 minibatches, as in Burda et al."""
+    for _ in range(4):
+        for i in torch.randperm(len(adv)).chunk(4):
+            a = (adv[i] - adv[i].mean()) / (adv[i].std() + 1e-8)
+            policy = torch.distributions.Categorical(logits=actor(seen[i]))
+            ratio = (policy.log_prob(action[i]) - logp[i]).exp()
+            gain = torch.min(ratio * a, ratio.clamp(1 - CLIP, 1 + CLIP) * a)
+            value_loss = ((critic(seen[i]).squeeze(-1) - ret[i]) ** 2).mean()
+            loss = -gain.mean() - ENTROPY * policy.entropy().mean() + 0.5 * value_loss
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
+
+
+def train(show, seed):
+    rng = np.random.default_rng(seed)
+    torch.manual_seed(seed)
+    torch.set_num_threads(1)
+    grid, rnd, scale = Grid(show, rng), RND(2 + CHANNELS, lr=LR), ReturnScale(COPIES, GAMMA)
+    actor, critic = mlp(2 + CHANNELS, 4), mlp(2 + CHANNELS, 1)
+    opt = torch.optim.Adam([*actor.parameters(), *critic.parameters()], lr=LR)
+    obs, reached, log = grid.observe(), np.zeros((SIDE, SIDE), bool), []
+    visits = np.zeros((SIDE, SIDE), int)
+    for _ in range(ROLLOUTS):
+        rows = []
+        for _ in range(MOVES):
+            with torch.no_grad():
+                policy = torch.distributions.Categorical(logits=actor(obs))
+                action = policy.sample()
+            cells, entered = grid.step(action.numpy())
+            reached[cells[:, 0], cells[:, 1]] = True
+            if len(log) &gt;= ROLLOUTS - 100:
+                np.add.at(visits, (cells[:, 0], cells[:, 1]), 1)
+            on_tv = torch.as_tensor((cells == TV).all(1))
+            rows.append((obs, action, policy.log_prob(action), entered, on_tv))
+            obs = grid.observe()
+        seen, action, logp, entered, on_tv = (torch.stack(x) for x in zip(*rows))
+        on_tv = on_tv.numpy()
+        error = rnd.error(entered).numpy()  # moves x copies
+        bonus = scale(error)
+        with torch.no_grad():
+            value = critic(torch.cat([seen, obs[None]])).squeeze(-1).numpy()
+        adv, last = np.zeros_like(bonus), 0.0
+        for t in reversed(range(MOVES)):  # no episode ends: the intrinsic return runs on
+            last = adv[t] = bonus[t] + GAMMA * value[t + 1] - value[t] + GAMMA * LAM * last
+        ret = torch.as_tensor(adv + value[:-1], dtype=torch.float32).flatten()
+        update(actor, critic, opt, seen.flatten(0, 1), action.flatten(), logp.flatten(),
+               torch.as_tensor(adv, dtype=torch.float32).flatten(), ret)
+        rnd.fit(entered.flatten(0, 1))
+        log.append((reached.sum(), on_tv.mean(), error[on_tv].mean() if on_tv.any() else np.nan,
+                    error[~on_tv].mean() if (~on_tv).any() else np.nan))
+    return np.array(log), visits
+
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
+    p.add_argument("--shows", nargs="+", default=SHOWS)
+    a = p.parse_args()
+    jobs = [(show, s) for show in a.shows for s in a.seeds]
+    with ProcessPoolExecutor(4) as pool:
+        logs = np.array([log for log, _ in pool.map(train, *zip(*jobs))])
+    logs = logs.reshape(len(a.shows), len(a.seeds), ROLLOUTS, 4)
+    print(f"mean of seeds {a.seeds}; a rollout is {COPIES} copies x {MOVES} moves")
+    print(f"{'rollouts':&gt;8}{'cells reached':&gt;15}{'moves on TV':&gt;13}{'error on TV':&gt;13}{'error off TV':&gt;14}")
+    for show, runs in zip(a.shows, logs):
+        print(f"TV shows {show}")
+        for end in range(100, ROLLOUTS + 1, 100):
+            w = runs[:, end - 100:end]
+            print(f"{end:&gt;8}{runs[:, end - 1, 0].mean():&gt;15.0f}{w[..., 1].mean():&gt;13.1%}"
+                  f"{np.nanmean(w[..., 2]):&gt;13.1e}{np.nanmean(w[..., 3]):&gt;14.1e}")</code></pre>
+          </figure>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">output of uv run tv.py</span><span>text</span></div>
+            <pre><code data-language="text">mean of seeds [0, 1, 2]; a rollout is 16 copies x 128 moves
+rollouts  cells reached  moves on TV  error on TV  error off TV
+TV shows nothing
+     100           1573         0.7%      5.5e-04       4.7e-04
+     200           1626         0.1%      3.1e-06       2.1e-06
+     300           1666         1.3%      4.3e-07       7.2e-07
+TV shows 4 pictures
+     100           1633         1.0%      1.8e-03       4.7e-04
+     200           1670         0.2%      2.8e-05       1.4e-06
+     300           1671         0.2%      6.2e-06       6.7e-07
+TV shows noise in 1 channel
+     100           1646         0.6%      7.9e-04       4.6e-04
+     200           1663         0.2%      5.9e-05       1.7e-06
+     300           1663         2.9%      1.0e-05       5.2e-07
+TV shows noise in 16 channels
+     100            533        37.4%      4.1e-03       4.6e-04
+     200            544        88.8%      7.4e-04       1.4e-05
+     300            547        95.1%      5.6e-04       2.2e-05</code></pre>
+          </figure>
+        </details>
+        <table class="nb-table">
+          <caption>Table&nbsp;1 · Rollouts 201 to 300, mean of three seeds: the share of moves onto the TV, and the predictor's mean error on those moves and on the rest. Cells reached counts every cell entered by rollout 300. From the output of <code>tv.py</code>.</caption>
+          <thead>
+            <tr><th class="txt">TV shows</th><th>Moves on TV</th><th>Error on TV</th><th>Error elsewhere</th><th>Cells reached</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="txt">nothing</td><td>1.3%</td><td>4.3 × 10<sup>−7</sup></td><td>7.2 × 10<sup>−7</sup></td><td>1,666</td></tr>
+            <tr><td class="txt">4 pictures</td><td>0.2%</td><td>6.2 × 10<sup>−6</sup></td><td>6.7 × 10<sup>−7</sup></td><td>1,671</td></tr>
+            <tr><td class="txt">noise in 1 channel</td><td>2.9%</td><td>1.0 × 10<sup>−5</sup></td><td>5.2 × 10<sup>−7</sup></td><td>1,663</td></tr>
+            <tr><td class="txt">noise in 16 channels</td><td>95.1%</td><td>5.6 × 10<sup>−4</sup></td><td>2.2 × 10<sup>−5</sup></td><td>547</td></tr>
+          </tbody>
+        </table>
+        <p>Four pictures and noise in 1 channel hold the agent for under 3% of its moves, and it reaches most of the grid. Noise in 16 channels holds it for 95% of its moves from rollout 200 on, and it reaches under two fifths of the grid (Fig.&nbsp;4). New seeds give the same split.</p>
+        <figure class="nb-figure">
+          <div style="display: flex; flex-wrap: wrap; gap: 1rem">
+<svg viewBox="0 0 216 262" role="img" aria-label="Map of moves into each cell over the last 100 rollouts when the TV shows nothing. The agent's moves spread over almost the whole grid, with the most along paths out of the start corner." shape-rendering="crispEdges" style="flex: 1 1 18rem; min-width: 0; height: auto">
+<text x="108.2" y="13.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600">TV shows nothing</text>
+<rect x="16" y="22" width="184.5" height="184.5" style="fill:var(--wash)"/>
+<rect x="16.0" y="202.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="20.5" y="202.0" width="76.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.79"/>
+<rect x="97.0" y="202.0" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="119.5" y="202.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="137.5" y="202.0" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="197.5" width="49.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="65.5" y="197.5" width="31.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.79"/>
+<rect x="97.0" y="197.5" width="27.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="124.0" y="197.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="137.5" y="197.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="193.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="34.0" y="193.0" width="45.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="79.0" y="193.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.79"/>
+<rect x="97.0" y="193.0" width="27.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="124.0" y="193.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="142.0" y="193.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="188.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="25.0" y="188.5" width="36.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="61.0" y="188.5" width="27.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="88.0" y="188.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.79"/>
+<rect x="97.0" y="188.5" width="31.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="128.5" y="188.5" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="146.5" y="188.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="184.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="34.0" y="184.0" width="31.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="65.5" y="184.0" width="27.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="92.5" y="184.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.79"/>
+<rect x="97.0" y="184.0" width="36.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="133.0" y="184.0" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="146.5" y="184.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="34.0" y="179.5" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="56.5" y="179.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="70.0" y="179.5" width="63.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="133.0" y="179.5" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="155.5" y="179.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="38.5" y="175.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="56.5" y="175.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="74.5" y="175.0" width="58.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="133.0" y="175.0" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="155.5" y="175.0" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="52.0" y="170.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="65.5" y="170.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="74.5" y="170.5" width="63.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="137.5" y="170.5" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="155.5" y="170.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="173.5" y="170.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="56.5" y="166.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="65.5" y="166.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="74.5" y="166.0" width="63.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="137.5" y="166.0" width="27.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="164.5" y="166.0" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="52.0" y="161.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="65.5" y="161.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="79.0" y="161.5" width="63.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="142.0" y="161.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="151.0" y="161.5" width="27.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="52.0" y="157.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="70.0" y="157.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="79.0" y="157.0" width="63.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="142.0" y="157.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="160.0" y="157.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="56.5" y="152.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="70.0" y="152.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="79.0" y="152.5" width="63.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="142.0" y="152.5" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="160.0" y="152.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="61.0" y="148.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="70.0" y="148.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="79.0" y="148.0" width="63.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="142.0" y="148.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="160.0" y="148.0" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="61.0" y="143.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="65.5" y="143.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="79.0" y="143.5" width="63.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="142.0" y="143.5" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="160.0" y="143.5" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="61.0" y="139.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="65.5" y="139.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="83.5" y="139.0" width="58.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="142.0" y="139.0" width="27.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="169.0" y="139.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="61.0" y="134.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="65.5" y="134.5" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="83.5" y="134.5" width="58.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="142.0" y="134.5" width="27.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="169.0" y="134.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="61.0" y="130.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="70.0" y="130.0" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="83.5" y="130.0" width="58.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="142.0" y="130.0" width="27.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="169.0" y="130.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="65.5" y="125.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="74.5" y="125.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="83.5" y="125.5" width="58.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="142.0" y="125.5" width="27.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="169.0" y="125.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="65.5" y="121.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="70.0" y="121.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="88.0" y="121.0" width="58.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="146.5" y="121.0" width="27.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="173.5" y="121.0" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="61.0" y="116.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="70.0" y="116.5" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="88.0" y="116.5" width="58.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="146.5" y="116.5" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="169.0" y="116.5" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="61.0" y="112.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="70.0" y="112.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="88.0" y="112.0" width="58.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="146.5" y="112.0" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="169.0" y="112.0" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="65.5" y="107.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="70.0" y="107.5" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="88.0" y="107.5" width="58.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="146.5" y="107.5" width="27.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="173.5" y="107.5" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="61.0" y="103.0" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="74.5" y="103.0" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="88.0" y="103.0" width="58.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="146.5" y="103.0" width="27.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="173.5" y="103.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="61.0" y="98.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="70.0" y="98.5" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="92.5" y="98.5" width="49.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="142.0" y="98.5" width="31.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="173.5" y="98.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="61.0" y="94.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="70.0" y="94.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="88.0" y="94.0" width="58.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="146.5" y="94.0" width="27.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="173.5" y="94.0" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="61.0" y="89.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="74.5" y="89.5" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="92.5" y="89.5" width="54.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="146.5" y="89.5" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="169.0" y="89.5" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="56.5" y="85.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="74.5" y="85.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="92.5" y="85.0" width="54.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="146.5" y="85.0" width="27.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="173.5" y="85.0" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="61.0" y="80.5" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="79.0" y="80.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="92.5" y="80.5" width="49.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="142.0" y="80.5" width="31.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="173.5" y="80.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="52.0" y="76.0" width="27.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="79.0" y="76.0" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="92.5" y="76.0" width="49.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="142.0" y="76.0" width="31.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="173.5" y="76.0" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="52.0" y="71.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="65.5" y="71.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="79.0" y="71.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="92.5" y="71.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="97.0" y="71.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="101.5" y="71.5" width="27.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="128.5" y="71.5" width="45.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="173.5" y="71.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="52.0" y="67.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="70.0" y="67.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="74.5" y="67.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="92.5" y="67.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="97.0" y="67.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="101.5" y="67.0" width="27.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="128.5" y="67.0" width="49.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="178.0" y="67.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="52.0" y="62.5" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="74.5" y="62.5" width="31.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="106.0" y="62.5" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="124.0" y="62.5" width="49.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="173.5" y="62.5" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="38.5" y="58.0" width="36.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="74.5" y="58.0" width="31.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="106.0" y="58.0" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="119.5" y="58.0" width="54.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="173.5" y="58.0" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="191.5" y="58.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="52.0" y="53.5" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="74.5" y="53.5" width="36.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="110.5" y="53.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="119.5" y="53.5" width="54.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="173.5" y="53.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="191.5" y="53.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="52.0" y="49.0" width="22.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="74.5" y="49.0" width="94.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="169.0" y="49.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="191.5" y="49.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="52.0" y="44.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="70.0" y="44.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="74.5" y="44.5" width="94.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="169.0" y="44.5" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="191.5" y="44.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="56.5" y="40.0" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="70.0" y="40.0" width="99.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="169.0" y="40.0" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="191.5" y="40.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="29.5" y="35.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="56.5" y="35.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="70.0" y="35.5" width="94.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="164.5" y="35.5" width="31.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="29.5" y="31.0" width="40.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="70.0" y="31.0" width="99.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="169.0" y="31.0" width="31.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="52.0" y="26.5" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="70.0" y="26.5" width="31.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="101.5" y="26.5" width="18.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="119.5" y="26.5" width="58.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="178.0" y="26.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="182.5" y="26.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="187.0" y="26.5" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="56.5" y="22.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="65.5" y="22.0" width="13.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="79.0" y="22.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="83.5" y="22.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="88.0" y="22.0" width="45.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="133.0" y="22.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="137.5" y="22.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="146.5" y="22.0" width="40.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="187.0" y="22.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16" y="22" width="184.5" height="184.5" style="fill:none;stroke:var(--line);stroke-width:1"/>
+<rect x="15.4" y="183.4" width="5.7" height="5.7" style="fill:none;stroke:var(--ink);stroke-width:1.2"/>
+<line x1="20.5" y1="186.2" x2="28.5" y2="172.2" style="stroke:var(--ink);stroke-width:0.8"/>
+<text x="30.5" y="175.2" text-anchor="start" style="font-family:var(--sans);font-size:8.5px;fill:var(--ink)">TV</text>
+<rect x="16" y="221.5" width="29.8" height="9" style="fill:var(--wash);stroke:var(--line);stroke-width:0.6"/>
+<rect x="46.8" y="221.5" width="29.8" height="9" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="77.5" y="221.5" width="29.8" height="9" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="108.2" y="221.5" width="29.8" height="9" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="139.0" y="221.5" width="29.8" height="9" style="fill:var(--chart-2);fill-opacity:0.79"/>
+<rect x="169.8" y="221.5" width="29.8" height="9" style="fill:var(--chart-2);fill-opacity:1.00"/>
+<text x="31.4" y="241.5" text-anchor="middle" style="font-family:var(--sans);font-size:7.5px;fill:var(--ink-soft)">0</text>
+<text x="46.2" y="241.5" text-anchor="middle" style="font-family:var(--sans);font-size:7.5px;fill:var(--ink-soft)">1</text>
+<text x="77.0" y="241.5" text-anchor="middle" style="font-family:var(--sans);font-size:7.5px;fill:var(--ink-soft)">10</text>
+<text x="107.8" y="241.5" text-anchor="middle" style="font-family:var(--sans);font-size:7.5px;fill:var(--ink-soft)">100</text>
+<text x="138.5" y="241.5" text-anchor="middle" style="font-family:var(--sans);font-size:7.5px;fill:var(--ink-soft)">1000</text>
+<text x="169.2" y="241.5" text-anchor="middle" style="font-family:var(--sans);font-size:7.5px;fill:var(--ink-soft)">10⁴</text>
+</svg>
+<svg viewBox="0 0 216 262" role="img" aria-label="Map of moves into each cell over the last 100 rollouts when the TV shows fresh noise in 16 channels. Almost every move is into the TV cell, four cells above the start corner on the left wall, and the rest of the grid is empty." shape-rendering="crispEdges" style="flex: 1 1 18rem; min-width: 0; height: auto">
+<text x="108.2" y="13.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600">TV shows noise in 16 channels</text>
+<rect x="16" y="22" width="184.5" height="184.5" style="fill:var(--wash)"/>
+<rect x="16.0" y="202.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="20.5" y="202.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="197.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.79"/>
+<rect x="20.5" y="197.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="193.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.79"/>
+<rect x="20.5" y="193.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="16.0" y="188.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.79"/>
+<rect x="20.5" y="188.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="16.0" y="184.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:1.00"/>
+<rect x="20.5" y="184.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="16.0" y="179.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="16.0" y="175.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="20.5" y="175.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="170.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="20.5" y="170.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="166.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="20.5" y="166.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="161.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="20.5" y="161.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="157.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="20.5" y="157.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="152.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="20.5" y="152.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="148.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="20.5" y="148.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="143.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="20.5" y="143.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="139.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="20.5" y="139.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="134.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="20.5" y="134.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="130.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="16.0" y="125.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="20.5" y="125.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="121.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="20.5" y="121.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="116.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="20.5" y="116.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="112.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="20.5" y="112.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="107.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="20.5" y="107.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="103.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="20.5" y="103.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="98.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="20.5" y="98.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="94.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="20.5" y="94.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="89.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="20.5" y="89.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="85.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="20.5" y="85.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="80.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="20.5" y="80.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="76.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="20.5" y="76.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="71.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="20.5" y="71.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="16.0" y="67.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="20.5" y="67.0" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="62.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="20.5" y="62.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="58.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="20.5" y="58.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="53.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="20.5" y="53.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="49.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="20.5" y="49.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="44.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="20.5" y="44.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="40.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="20.5" y="40.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="35.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="20.5" y="35.5" width="9.0" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="31.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="20.5" y="31.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="26.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="20.5" y="26.5" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16.0" y="22.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="20.5" y="22.0" width="4.5" height="4.5" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="16" y="22" width="184.5" height="184.5" style="fill:none;stroke:var(--line);stroke-width:1"/>
+<rect x="15.4" y="183.4" width="5.7" height="5.7" style="fill:none;stroke:var(--ink);stroke-width:1.2"/>
+<line x1="20.5" y1="186.2" x2="28.5" y2="172.2" style="stroke:var(--ink);stroke-width:0.8"/>
+<text x="30.5" y="175.2" text-anchor="start" style="font-family:var(--sans);font-size:8.5px;fill:var(--ink)">TV</text>
+<rect x="16" y="221.5" width="29.8" height="9" style="fill:var(--wash);stroke:var(--line);stroke-width:0.6"/>
+<rect x="46.8" y="221.5" width="29.8" height="9" style="fill:var(--chart-2);fill-opacity:0.14"/>
+<rect x="77.5" y="221.5" width="29.8" height="9" style="fill:var(--chart-2);fill-opacity:0.35"/>
+<rect x="108.2" y="221.5" width="29.8" height="9" style="fill:var(--chart-2);fill-opacity:0.57"/>
+<rect x="139.0" y="221.5" width="29.8" height="9" style="fill:var(--chart-2);fill-opacity:0.79"/>
+<rect x="169.8" y="221.5" width="29.8" height="9" style="fill:var(--chart-2);fill-opacity:1.00"/>
+<text x="31.4" y="241.5" text-anchor="middle" style="font-family:var(--sans);font-size:7.5px;fill:var(--ink-soft)">0</text>
+<text x="46.2" y="241.5" text-anchor="middle" style="font-family:var(--sans);font-size:7.5px;fill:var(--ink-soft)">1</text>
+<text x="77.0" y="241.5" text-anchor="middle" style="font-family:var(--sans);font-size:7.5px;fill:var(--ink-soft)">10</text>
+<text x="107.8" y="241.5" text-anchor="middle" style="font-family:var(--sans);font-size:7.5px;fill:var(--ink-soft)">100</text>
+<text x="138.5" y="241.5" text-anchor="middle" style="font-family:var(--sans);font-size:7.5px;fill:var(--ink-soft)">1000</text>
+<text x="169.2" y="241.5" text-anchor="middle" style="font-family:var(--sans);font-size:7.5px;fill:var(--ink-soft)">10⁴</text>
+</svg>
+          </div>
+          <figcaption>Fig.&nbsp;4 · Moves into each cell over rollouts 201 to 300, seed 0, with the TV outlined. With noise in 16 channels, 96% of them are onto the TV. From <code>tv.py</code>, whose <code>uv run tv.py --seeds 0</code> prints this seed's numbers.</figcaption>
+        </figure>
+        <p>Watching the TV trains the predictor on it. Four pictures repeat, and the predictor generalizes across noise in 1 channel as it does across neighbouring cells. On both, the error in the last 100 rollouts is 80 to 300 times below its mean in the first 100. Across noise in 16 channels the predictor generalizes little. Its error there falls only 7-fold, though the agent spends about three quarters of its moves on the TV, and the agent, paid on every move there, stays.</p>
+        <p>Noise in 4 channels, which <code>uv run tv.py --shows "noise in 4 channels"</code> runs, draws the agent back to the TV late in the run on some seeds and not on others. These runs do not settle how much variety a TV needs before it holds the agent.</p>
+        <aside class="nb-note">
+          <span class="nb-note-label">Problems</span>
+          <p>1. From cell (20, 20), every move lands in (20, 19) or (20, 21), with probability 1/2 each. A forward-dynamics model predicts the next observation's two coordinates from the current observation and the move. After many visits, what does its error on moves out of (20, 20) fall to, averaged over its two outputs? What does RND's bonus on (20, 19) and (20, 21) fall to?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>The best prediction is the mean of the two outcomes, which scales to (0, 0), since cell 20 maps to 20/40 × 2 − 1 = 0. Each outcome misses it by 0.05 in the second coordinate and by nothing in the first, so <span class="nb-math-in">\sigma^2</span> averaged over the two outputs is <span class="nb-math-in">(0 + 0.05^2)/2 = 1.25 \times 10^{-3}</span>. That is about what RND leaves on cells nobody entered. The forward-dynamics bonus keeps paying at (20, 20) after a thousand visits. RND's label on (20, 19) or (20, 21) has no noise, so its error falls with visits like any cell's in Fig.&nbsp;3.</p>
+          </details>
+          <p>2. Show that a table fit by least squares to <span class="nb-math-in">N</span> noisy labels has expected error <span class="nb-math-in">\sigma^2(1 + 1/N)</span> per output against a fresh label.</p>
+          <details>
+            <summary>Answer</summary>
+            <p>The prediction misses <span class="nb-math-in">f(x)</span> by the mean <span class="nb-math-in">\bar\varepsilon_N</span> of the <span class="nb-math-in">N</span> earlier draws, and the fresh label adds an independent <span class="nb-math-in">\varepsilon</span>. Both have mean zero, so each output's expected squared miss is <span class="nb-math-in">\operatorname{Var}(\bar\varepsilon_N) + \operatorname{Var}(\varepsilon) = \sigma^2/N + \sigma^2</span>. The count shows only on top of a floor that no number of visits removes.</p>
+          </details>
+        </aside>
+      </section>
+
+      <section class="nb-bookend" data-nb-section="takeaway" id="takeaway">
+        <p class="nb-bookend-name">The takeaway</p>
+        <div class="nb-bookend-rule"></div>
+        <p>RND pays an agent the error of a predictor trained to copy a fixed random network on what the agent sees. The target is a noise-free function of the observation that the predictor can match, so no floor holds the error up, and what remains is what training has not yet removed. On the 41 × 41 grid the median error fell more than fiftyfold from 1–3 visits to 1,000 or more, at a rate that 16 epochs per batch changed, so RND scales its bonus by a running standard deviation. Fresh noise in 1 channel, which the predictor generalized over, held the agent for under 3% of its moves. Noise in 16 channels, which it generalized over little, held the agent for 95%.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Go deeper</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="https://arxiv.org/abs/1810.12894">Burda, Edwards, Storkey and Klimov, Exploration by Random Network Distillation</a>: §2.2.1 (pp. 3–4) lists the four sources of prediction error, and §2.3–2.4 (pp. 4–5) give the two value heads and both normalizations.</dd>
+          <dt>02</dt>
+          <dd><a href="https://arxiv.org/abs/2306.03186">Lobel, Bagaria and Konidaris, Flipping Coins to Estimate Pseudocounts for Exploration in Reinforcement Learning</a>: §3 (pp. 3–4) turns regression onto coin flips into a count, and Figure 2 (p. 6) plots RND's bonus against true counts on a 42 × 42 grid of images.</dd>
+          <dt>03</dt>
+          <dd><a href="https://arxiv.org/abs/2102.04399">Mavor-Parker, Young, Barry and Griffin, How to Stay Curious while Avoiding Noisy TVs using Aleatoric Uncertainty Estimation</a>: §4.2 (pp. 5–6) runs RND in MiniGrid with and without a noisy TV, and measures the states each agent visits.</dd>
+          <dt>04</dt>
+          <dd><a href="https://arxiv.org/abs/1808.04355">Burda, Edwards, Pathak, Storkey, Darrell and Efros, Large-Scale Study of Curiosity-Driven Learning</a>: §5 (p. 10) puts a TV with a channel-changing action into a maze and shows it slowing forward-dynamics curiosity, the noisy-TV problem RND was built to avoid.</dd>
+          <dt>05</dt>
+          <dd><a href="https://arxiv.org/abs/2602.19964">Zanger, Wu, Van der Vaart, Boehmer and Spaan, On the Equivalence of Random Network Distillation, Deep Ensembles, and Bayesian Inference</a>: Corollary 3.2 (pp. 3–4) shows that for infinitely wide networks trained to convergence, RND's expected squared error equals the variance of an ensemble.</dd>
+        </dl>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1"><a data-nb-source data-nb-kind="primary" data-nb-note="ICLR 2019. Read in arXiv v1, which matches the Edinburgh peer-reviewed deposit sentence for sentence; page numbers are the arXiv PDF's." href="https://arxiv.org/abs/1810.12894">arXiv &middot; Yuri Burda, Harrison Edwards, Amos Storkey and Oleg Klimov, Exploration by Random Network Distillation, 2018</a></li>
+          <li id="s2"><a data-nb-source data-nb-kind="primary" data-nb-note="ICML 2023, PMLR 202. Read in arXiv v1." href="https://arxiv.org/abs/2306.03186">arXiv &middot; Lobel, Bagaria and Konidaris, Flipping Coins to Estimate Pseudocounts for Exploration in Reinforcement Learning, 2023</a></li>
+          <li id="s3"><a data-nb-source data-nb-kind="primary" data-nb-note="Blog post by Yura Burda and Harri Edwards, dated 31 October 2018." href="https://openai.com/index/reinforcement-learning-with-prediction-based-rewards/">OpenAI &middot; Yura Burda and Harri Edwards, Reinforcement learning with prediction-based rewards, 2018</a></li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
