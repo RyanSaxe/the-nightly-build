@@ -1,0 +1,619 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>A NumPy CartPole steps 4,096 copies in less time than SyncVectorEnv needs for 64 · Reinforcement Learning</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "reinforcement-learning",
+        "slug": "fast-environments",
+        "template": "lesson",
+        "title": "A NumPy CartPole steps 4,096 copies in less time than SyncVectorEnv needs for 64",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-24",
+        "tags": ["vector-environments", "environment-speed", "numpy", "cartpole", "gymnasium"],
+        "sources": 8,
+        "words": 4487,
+        "reading_minutes": 20,
+        "dek": "Each copy that SyncVectorEnv steps costs about 5 µs on one Xeon core, and CartPole's arithmetic needs at most 0.04 µs of it.",
+        "harness": "Claude Code",
+        "model": "Claude"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Reinforcement Learning</div>
+        <h1 class="nb-title">A NumPy CartPole steps 4,096 copies in less time than SyncVectorEnv needs for 64</h1>
+        <p class="nb-dekline">Each copy that SyncVectorEnv steps costs about 5 µs on one Xeon core, and CartPole's arithmetic needs at most 0.04 µs of it.</p>
+        <div class="nb-byline">
+          <span>20 min read</span><span>2026-12-24</span>
+        </div>
+      </header>
+
+      <section class="nb-bookend" data-nb-section="why" id="why">
+        <p class="nb-bookend-name">Why this matters</p>
+        <div class="nb-bookend-rule"></div>
+        <p>An agent trains on steps, and on a CPU every step costs a call to an environment's <code>step</code>. SyncVectorEnv and AsyncVectorEnv still run a whole Python step for each copy on every call. For light dynamics such as CartPole's, the arithmetic needs at most 1% of that Python step's time. Written once over arrays that hold every copy, CartPole's step runs its few dozen NumPy operations once for the whole batch instead of once per copy. Gymnasium calls a class like that a custom vector environment. The lesson models a call as a fixed cost a plus a cost b per copy and measures both, for CartPole and for a step that does nothing. You can then time your own environment with <code>timing.py</code>, fit its a and b as <code>bench.py</code> does to predict how many copies it needs, and check a batched rewrite against SyncVectorEnv bit for bit with <code>check_equivalence.py</code>.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Background</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="../reinforcement-learning/vector-environments-and-autoreset.html">Gymnasium's default autoreset records a move that never happened</a>: SyncVectorEnv, AsyncVectorEnv, seeding copy i with seed + i, and the next-step autoreset that BatchedCartPole copies.</dd>
+          <dt>02</dt>
+          <dd><a href="../reinforcement-learning/dqn-replay-and-target-networks.html">Each step on a Q-network moves the target it aims at</a>: CartPole-v1's four state numbers, its two pushes and its 500-step limit.</dd>
+          <dt>03</dt>
+          <dd><a href="../reinforcement-learning/checking-a-custom-environment.html">Gymnasium's environment checker passes a grid with a backward slip</a>: PassiveEnvChecker, which <code>gym.make</code> adds and which checks each copy's first reset and first two steps.</dd>
+          <dt>04</dt>
+          <dd><a href="../reinforcement-learning/termination-and-truncation.html">Q-learning that treats its time limit as terminal learns the values of a different grid</a>: the TimeLimit wrapper, one of the three wrappers every <code>gym.make</code> step passes through.</dd>
+        </dl>
+      </section>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>Each extra copy costs SyncVectorEnv a whole step</h2>
+        <p>Take CartPole-v1, the pole-balancing task from the lesson on <a href="../reinforcement-learning/dqn-replay-and-target-networks.html">DQN</a>, and step N copies of it with one call. We time two ways of doing that. SyncVectorEnv, from the lesson on <a href="../reinforcement-learning/vector-environments-and-autoreset.html">vector environments</a>, holds N copies made by <code>gym.make</code> and steps them one after another in a Python loop.<sup class="nb-cite"><a href="#s1" data-nb-locator="module docstring, L1" data-nb-url="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/vector/sync_vector_env.py#L1">1</a></sup> BatchedCartPole, which this lesson writes, keeps the state of all N copies in one array and steps them with one set of NumPy operations.</p>
+        <p>Fig.&nbsp;1 shows the time of one call with 1 copy and with 256. With one copy, BatchedCartPole is the slower of the two. With 256 copies, SyncVectorEnv takes about 100 times as long as it does for one, and BatchedCartPole less than twice as long. Each copy that SyncVectorEnv adds costs it nearly half its time for one copy. BatchedCartPole spends most of its time on something it pays once per call, however many copies the call carries.</p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 154" role="img" aria-label="Bars to scale for one call to step. SyncVectorEnv takes 11.2 microseconds with one copy and 1,230 with 256. BatchedCartPole takes 22.8 with one copy and 38.5 with 256." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto">
+<text x="10.0" y="18.0" text-anchor="start" style="font-family: var(--sans); font-size: 11px; fill: var(--ink-soft)">SyncVectorEnv, 1 copy</text>
+<rect x="10" y="23" width="2.9" height="11" style="fill: var(--chart-1)"/>
+<text x="17.9" y="32.5" text-anchor="start" style="font-family: var(--sans); font-size: 11px; fill: var(--ink)">11.2 µs</text>
+<text x="10.0" y="54.0" text-anchor="start" style="font-family: var(--sans); font-size: 11px; fill: var(--ink-soft)">SyncVectorEnv, 256 copies</text>
+<rect x="10" y="59" width="320.0" height="11" style="fill: var(--chart-1)"/>
+<text x="335.0" y="68.5" text-anchor="start" style="font-family: var(--sans); font-size: 11px; fill: var(--ink)">1,230 µs</text>
+<text x="10.0" y="90.0" text-anchor="start" style="font-family: var(--sans); font-size: 11px; fill: var(--ink-soft)">BatchedCartPole, 1 copy</text>
+<rect x="10" y="95" width="5.9" height="11" style="fill: var(--chart-2)"/>
+<text x="20.9" y="104.5" text-anchor="start" style="font-family: var(--sans); font-size: 11px; fill: var(--ink)">22.8 µs</text>
+<text x="10.0" y="126.0" text-anchor="start" style="font-family: var(--sans); font-size: 11px; fill: var(--ink-soft)">BatchedCartPole, 256 copies</text>
+<rect x="10" y="131" width="10.0" height="11" style="fill: var(--chart-2)"/>
+<text x="25.0" y="140.5" text-anchor="start" style="font-family: var(--sans); font-size: 11px; fill: var(--ink)">38.5 µs</text></svg>
+          <figcaption>Fig.&nbsp;1 · Wall-clock time of one call to <code>step</code>, drawn to scale. Numbers from the output of <code>bench.py</code>.</figcaption>
+        </figure>
+        <p>Every timing here comes from one cloud virtual machine with Python 3.13.18, NumPy 2.5.5 and Gymnasium 1.4.0. It reports its CPU as an Intel Xeon at 2.30 GHz with 4 logical CPUs. It isn't a laptop, and your rates will differ in scale. The lesson relies only on the ratios between the forms and the shapes of their curves.</p>
+      </section>
+
+      <section data-nb-section="cost-model" id="cost-model">
+        <h2>A fixed cost per call plus a cost per copy</h2>
+        <p>A straight line in N describes both forms. Write t(N) for the wall-clock time of one call to <code>step</code> with N copies.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} t(N) &amp;= \htmlClass{nb-mc1}{a} + \htmlClass{nb-mc2}{b}\,N \\ S(N) &amp;= \frac{N}{t(N)} = \frac{N}{a + bN} = \frac{1}{b} \cdot \frac{N}{N + a/b} \end{aligned}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">a</span><span>the fixed cost of a call, paid whatever N is</span></li>
+            <li><span class="nb-math-term nb-mc2">b</span><span>the cost of each copy in the call</span></li>
+            <li><span class="nb-math-term">S(N)</span><span>steps per second with N copies per call</span></li>
+          </ul>
+          <figcaption>The cost model, and the steps per second it predicts.</figcaption>
+        </figure>
+        <p>Steps per second, S(N), is N divided by t(N), and its last form comes from dividing the top and bottom by b. The second factor is below 1 and approaches 1 as N grows, so S rises toward a ceiling of 1/b. At N = a/b the factor is exactly 1/2, so a/b is the number of copies a form needs to reach half its ceiling. A form with a large b has a low ceiling however many copies it gets. A form with a large a needs many copies before it gets near its ceiling.</p>
+        <p>In Fig.&nbsp;1, SyncVectorEnv has a large b and BatchedCartPole a large a. The rest of the lesson fits a and b for each form and finds how much of each comes from CartPole's step.</p>
+      </section>
+
+      <section data-nb-section="batched" id="batched">
+        <h2>Writing CartPole once for every copy</h2>
+        <p>Gymnasium's <code>CartPoleEnv.step</code> works on one copy.<sup class="nb-cite"><a href="#s2" data-nb-locator="CartPoleEnv.step, L165–227" data-nb-url="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/envs/classic_control/cartpole.py#L165-L227">2</a></sup> It checks the action and reads the four state numbers as NumPy scalars. Then it runs a few dozen NumPy operations on them: a cosine, a sine, two squares and the arithmetic of one Euler step. Last, it builds a new state array and a float32 observation. Each operation's cost has the same shape as a call to <code>step</code>: a fixed part, paid however many values the operation acts on, and a part for each value. <code>gym.make</code> wraps the environment in TimeLimit, PassiveEnvChecker and OrderEnforcing, which refuses a step before the first reset.<sup class="nb-cite"><a href="#s3" data-nb-locator="make, the wrappers added at L801–816; order_enforce at L80" data-nb-url="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/envs/registration.py#L801-L816">3</a></sup> Every step passes through each wrapper's Python method.</p>
+        <p>BatchedCartPole keeps the state as a (4, N) array, with one row per state number and one column per copy. The same equations, written once, act on whole rows. BatchedCartPole pays each operation's fixed part once per call to <code>step</code>, and SyncVectorEnv pays the fixed parts of CartPole's operations once per copy. Gymnasium's CartPole documentation calls a class like this a custom vector environment.<sup class="nb-cite"><a href="#s2" data-nb-locator="CartPoleEnv docstring, Vectorized environment, L94–96" data-nb-url="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/envs/classic_control/cartpole.py#L94-L96">2</a></sup> Following Gymnasium's <code>VectorEnv</code> contract, the class sets <code>num_envs</code>, the spaces of a single copy, and the batched spaces that <code>batch_space</code> builds from them. It declares its autoreset mode in <code>metadata["autoreset_mode"]</code>.<sup class="nb-cite"><a href="#s4" data-nb-locator="VectorEnv class docstring, autoreset mode at L65–68, attributes at L120–126" data-nb-url="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/vector/vector_env.py#L65-L126">4</a></sup> The mode is next-step, Gymnasium's default. <code>restarting</code> marks the copies whose episode ended on the previous call, and on this call they restart, return reward 0 and set neither flag.</p>
+        <p>SyncVectorEnv's <code>reset(seed=s)</code> seeds copy i with s + i, and each copy then draws every start from its own generator.<sup class="nb-cite"><a href="#s1" data-nb-locator="reset, seed + i at L211–214" data-nb-url="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/vector/sync_vector_env.py#L211-L214">1</a></sup> CartPole's reset draws each of the four state numbers uniformly between −0.05 and 0.05.<sup class="nb-cite"><a href="#s2" data-nb-locator="CartPoleEnv.reset, the bounds −0.05 and 0.05 at L238–243" data-nb-url="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/envs/classic_control/cartpole.py#L238-L243">2</a></sup> BatchedCartPole keeps one generator per copy, seeded the same way, so it can draw the same starts. Under the random actions the timings use, an episode lasts a few dozen steps, so with thousands of copies many restart on every call. Drawing each start separately would put a generator call's fixed part back into b. So each copy draws 32 starts in one call and uses them in order. One draw of 32 × 4 numbers gives the same numbers, in the same order, as 32 resets that draw four each.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">batched_cartpole.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.5.5"]
+# ///
+"""CartPole-v1 for num_envs copies, stepped together with array operations.
+
+Given the same seed and actions, it returns what SyncVectorEnv returns over
+gym.make("CartPole-v1") copies: next-step autoreset, a 500-step limit, and
+copy i drawing its starts from its own generator, seeded seed + i.
+"""
+import math
+
+import numpy as np
+from gymnasium.spaces import Box, Discrete
+from gymnasium.vector import AutoresetMode, VectorEnv
+from gymnasium.vector.utils import batch_space
+
+# The constants of CartPoleEnv in Gymnasium 1.4.0's cartpole.py
+GRAVITY, MASSCART, MASSPOLE, LENGTH, FORCE_MAG, TAU = 9.8, 1.0, 0.1, 0.5, 10.0, 0.02
+TOTAL_MASS = MASSPOLE + MASSCART
+POLEMASS_LENGTH = MASSPOLE * LENGTH
+X_LIMIT, THETA_LIMIT = 2.4, 12 * 2 * math.pi / 360
+
+
+class BatchedCartPole(VectorEnv):
+    metadata = {"autoreset_mode": AutoresetMode.NEXT_STEP}
+
+    def __init__(self, num_envs, max_episode_steps=500, block=32):
+        self.num_envs, self.max_episode_steps, self.block = (
+            num_envs, max_episode_steps, block)
+        high = np.array([X_LIMIT * 2, np.inf, THETA_LIMIT * 2, np.inf], dtype=np.float32)
+        self.single_observation_space = Box(-high, high, dtype=np.float32)
+        self.single_action_space = Discrete(2)
+        self.observation_space = batch_space(self.single_observation_space, num_envs)
+        self.action_space = batch_space(self.single_action_space, num_envs)
+        self.rngs = [np.random.default_rng() for _ in range(num_envs)]
+        self.starts = np.zeros((num_envs, block, 4))  # each copy's next `block` starts
+        self.used = np.full(num_envs, block)  # how many of them each copy has used
+
+    def _next_starts(self, copies):
+        """The next start of each copy in `copies`, as a (4, len(copies)) array.
+        A copy whose drawn starts have run out draws `block` more in one call."""
+        for i in copies[self.used[copies] == self.block]:
+            self.starts[i] = self.rngs[i].uniform(-0.05, 0.05, size=(self.block, 4))
+            self.used[i] = 0
+        start = self.starts[copies, self.used[copies]]
+        self.used[copies] += 1
+        return start.T
+
+    def reset(self, *, seed=None, options=None):
+        if seed is not None:
+            self.rngs = [np.random.default_rng(seed + i) for i in range(self.num_envs)]
+            self.used[:] = self.block
+        # The state has rows x, x_dot, theta, theta_dot and one column per copy.
+        self.state = self._next_starts(np.arange(self.num_envs))
+        self.steps = np.zeros(self.num_envs, dtype=np.int64)
+        self.restarting = np.zeros(self.num_envs, dtype=bool)
+        return self.state.T.astype(np.float32), {}
+
+    def step(self, actions):
+        x, x_dot, theta, theta_dot = self.state
+        force = np.where(actions == 1, FORCE_MAG, -FORCE_MAG)
+        costheta, sintheta = np.cos(theta), np.sin(theta)
+        temp = (force + POLEMASS_LENGTH * np.square(theta_dot) * sintheta) / TOTAL_MASS
+        thetaacc = (GRAVITY * sintheta - costheta * temp) / (
+            LENGTH * (4.0 / 3.0 - MASSPOLE * np.square(costheta) / TOTAL_MASS))
+        xacc = temp - POLEMASS_LENGTH * thetaacc * costheta / TOTAL_MASS
+        x, theta = x + TAU * x_dot, theta + TAU * theta_dot
+        self.state = np.stack((x, x_dot + TAU * xacc, theta, theta_dot + TAU * thetaacc))
+        terminated = ((x &lt; -X_LIMIT) | (x &gt; X_LIMIT)
+                      | (theta &lt; -THETA_LIMIT) | (theta &gt; THETA_LIMIT))
+        self.steps += 1
+        truncated = self.steps &gt;= self.max_episode_steps
+        reward = np.ones(self.num_envs)
+        # Next-step autoreset: a copy whose episode ended on the last call restarts now.
+        restart = self.restarting
+        if restart.any():
+            self.state[:, restart] = self._next_starts(np.flatnonzero(restart))
+            self.steps[restart] = 0
+            reward[restart] = 0.0
+            terminated[restart] = truncated[restart] = False
+        self.restarting = terminated | truncated
+        return self.state.T.astype(np.float32), reward, terminated, truncated, {}</code></pre>
+        </figure>
+        <p><code>check_equivalence.py</code> steps BatchedCartPole beside SyncVectorEnv over eight <code>gym.make</code> copies for 20,000 calls, with the same seed and actions. It compares the observations, rewards and both flags, value for value and dtype for dtype. Its policy pushes toward the side the pole is falling to and pushes at random one time in four, so episodes end both by a fall and at the 500-step limit.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">check_equivalence.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.5.5"]
+# ///
+"""Step a vector env beside SyncVectorEnv over gym.make("CartPole-v1") copies,
+with the same seed and the same actions, and report the first call on which
+anything the two return differs."""
+import gymnasium as gym
+import numpy as np
+from gymnasium.vector import SyncVectorEnv
+
+from batched_cartpole import BatchedCartPole
+
+N, CALLS, SEED = 8, 20_000, 0
+RETURNS = ("obs", "reward", "terminated", "truncated")
+
+
+def act(obs, rng):
+    """Push toward the side the pole is falling to, and at random 1 time in 4."""
+    lean = (obs[:, 2] + obs[:, 3] &gt; 0).astype(np.int64)
+    return np.where(rng.random(len(obs)) &lt; 0.25, rng.integers(0, 2, len(obs)), lean)
+
+
+def first_difference(envs):
+    reference = SyncVectorEnv([lambda: gym.make("CartPole-v1") for _ in range(N)])
+    rng = np.random.default_rng(SEED)
+    obs, ref_obs = envs.reset(seed=SEED)[0], reference.reset(seed=SEED)[0]
+    if not np.array_equal(obs, ref_obs):
+        return f"first difference on reset(seed={SEED}), in obs"
+    falls = cuts = 0
+    ends = np.zeros(N, dtype=np.int64)  # the episodes each copy has ended
+    for call in range(CALLS):
+        actions = act(ref_obs, rng)
+        out, ref = envs.step(actions), reference.step(actions)
+        for name, got, want in zip(RETURNS, out, ref):
+            if got.dtype != want.dtype or not np.array_equal(got, want):
+                return f"first difference on call {call}, in {name}"
+        ref_obs = ref[0]
+        falls += ref[2].sum()
+        cuts += (ref[3] &amp; ~ref[2]).sum()
+        ends += ref[2] | ref[3]
+    return (f"identical on all {CALLS} calls x {N} copies,\n"
+            f"through {falls} falls and {cuts} episodes cut at 500 steps,\n"
+            f"and every copy ended at least {ends.min()} episodes")
+
+
+if __name__ == "__main__":
+    print(f"BatchedCartPole: {first_difference(BatchedCartPole(N))}")</code></pre>
+        </figure>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run check_equivalence.py</span><span>text</span></div>
+          <pre><code data-language="text">BatchedCartPole: identical on all 20000 calls x 8 copies,
+through 492 falls and 64 episodes cut at 500 steps,
+and every copy ended at least 67 episodes</code></pre>
+        </figure>
+        <p>BatchedCartPole matches on every call. Every copy ends at least 67 episodes, so it uses more than two blocks of 32 starts. The match also makes the timings comparable, since the two forms compute the same episodes.</p>
+      </section>
+
+      <section data-nb-section="measuring" id="measuring">
+        <h2>Measuring a and b by the wall clock</h2>
+        <p><code>timing.py</code> holds the measurement, and you can point it at any vector environment. <code>time_step</code> samples every action with a fixed seed before a clock starts, and resets with the same seed, so the timed calls do nothing but step. It makes 100 untimed calls first. The first two steps of each <code>gym.make</code> copy run PassiveEnvChecker's checks, from the lesson on <a href="../reinforcement-learning/checking-a-custom-environment.html">checking a custom environment</a>, and the warm-up keeps them out of the timing. It then times five runs and keeps the fastest. Python's documentation for <code>timeit</code> advises the minimum, because the slower runs usually come from other processes interfering with the timing.<sup class="nb-cite"><a href="#s5" data-nb-locator="timeit, Timer.repeat, the note on taking the minimum" data-nb-url="https://docs.python.org/3/library/timeit.html#timeit.Timer.repeat">5</a></sup></p>
+        <p><code>time_step</code> reads two clocks. <code>time.perf_counter</code> is the wall clock. <code>time.process_time</code> counts only the CPU time of the calling process, so it leaves out other processes and time spent waiting.<sup class="nb-cite"><a href="#s5" data-nb-locator="time, the perf_counter() and process_time() entries" data-nb-url="https://docs.python.org/3/library/time.html#time.process_time">5</a></sup> <code>machine</code> names the CPU and versions that head each output, since rates differ between machines.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">timing.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["numpy==2.5.5"]
+# ///
+"""Time one call of a vector environment's step, and name the machine."""
+import os
+import platform
+import time
+
+import numpy as np
+
+
+def time_step(envs, calls, seed=0, warmup=100, repeats=5):
+    """Seconds per envs.step call, by the wall clock and by this process's CPU
+    clock, from the fastest of `repeats` runs of `calls` calls each. The actions
+    are sampled with a fixed seed before any clock starts, and `warmup` untimed
+    calls come first."""
+    envs.action_space.seed(seed)
+    actions = [envs.action_space.sample() for _ in range(warmup + calls)]
+    envs.reset(seed=seed)
+    for action in actions[:warmup]:
+        envs.step(action)
+    best = (float("inf"), float("inf"))
+    for _ in range(repeats):
+        wall, cpu = time.perf_counter(), time.process_time()
+        for action in actions[warmup:]:
+            envs.step(action)
+        best = min(best, (time.perf_counter() - wall, time.process_time() - cpu))
+    return best[0] / calls, best[1] / calls
+
+
+def machine():
+    """The CPU model (read from /proc/cpuinfo on Linux), the number of logical
+    CPUs, and the Python and NumPy versions."""
+    cpu = platform.processor() or platform.machine()
+    if os.path.exists("/proc/cpuinfo"):  # Linux
+        with open("/proc/cpuinfo") as f:
+            cpu = next((line.split(":", 1)[1].strip() for line in f
+                        if line.startswith("model name")), cpu)
+    return (f"{cpu}, {os.cpu_count()} logical CPUs, Python {platform.python_version()},"
+            f" NumPy {np.__version__}")</code></pre>
+        </figure>
+        <p><code>bench.py</code> times each form at five values of N and fits a and b by least squares on relative error: it brings (a + bN)/t as close to 1 as it can for every measured time t. Each point then counts the same, so the small N settle a and the large N settle b.</p>
+        <details>
+          <summary><code>bench.py</code>, complete</summary>
+          <p>It imports <code>batched_cartpole.py</code> and <code>timing.py</code>, and each run takes under a minute here.</p>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">bench.py · complete</span><span>python</span></div>
+            <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.5.5"]
+# ///
+"""Time CartPole's step in three vector forms over a range of copy counts, and
+fit time per call = a + b * N to each form. With --noop, every form steps an
+environment whose step does no physics, which leaves only the call path."""
+import sys
+
+import gymnasium as gym
+import numpy as np
+from gymnasium.vector import AsyncVectorEnv, SyncVectorEnv
+
+from batched_cartpole import BatchedCartPole
+from timing import machine, time_step
+
+
+class NoOpCartPole(gym.Env):
+    """CartPole's spaces, and a step that does no physics."""
+
+    def __init__(self):
+        self.observation_space = gym.make("CartPole-v1").observation_space
+        self.action_space = gym.spaces.Discrete(2)
+
+    def reset(self, *, seed=None, options=None):
+        super().reset(seed=seed)
+        return np.zeros(4, dtype=np.float32), {}
+
+    def step(self, action):
+        return np.zeros(4, dtype=np.float32), 1.0, False, False, {}
+
+
+class BatchedNoOp(BatchedCartPole):
+    """BatchedCartPole's spaces and reset, and a step that returns stored arrays."""
+
+    def __init__(self, num_envs):
+        super().__init__(num_envs)
+        done = np.zeros(num_envs, dtype=bool)
+        self.result = (np.zeros((num_envs, 4), np.float32), np.ones(num_envs),
+                       done, done, {})
+
+    def step(self, actions):
+        return self.result
+
+
+gym.register("NoOpCartPole-v0", entry_point=NoOpCartPole, max_episode_steps=500)
+NOOP = "--noop" in sys.argv
+ENV_ID = "NoOpCartPole-v0" if NOOP else "CartPole-v1"
+FORMS = {  # name: (constructor for N copies, the copy counts to time)
+    "SyncVectorEnv": (lambda n: SyncVectorEnv([lambda: gym.make(ENV_ID)] * n),
+                      [1, 4, 16, 64, 256]),
+    "AsyncVectorEnv": (lambda n: AsyncVectorEnv([lambda: gym.make(ENV_ID)] * n),
+                       [1, 2, 4, 8, 16]),
+    "BatchedCartPole": (BatchedNoOp if NOOP else BatchedCartPole,
+                        [1, 16, 256, 4096, 65536]),
+}
+
+
+def sig(x):
+    """x rounded to three significant figures."""
+    x = float(f"{x:.3g}")
+    return f"{x:,.0f}" if x &gt;= 100 else f"{x:g}"
+
+
+if __name__ == "__main__":
+    print(machine(), "| no-op step" if NOOP else "| CartPole-v1")
+    print(f"{'form':16} {'N':&gt;6} {'us/call':&gt;9} {'steps/s':&gt;11} {'CPU/wall':&gt;8}")
+    fits = {}
+    for name, (make, sizes) in FORMS.items():
+        per_call = []
+        for n in sizes:
+            envs = make(n)
+            wall, cpu = time_step(envs, calls=max(20, 20_000 // n))
+            envs.close()
+            per_call.append(wall)
+            print(f"{name:16} {n:6} {sig(wall * 1e6):&gt;9} {sig(n / wall):&gt;11}"
+                  f" {cpu / wall:8.2f}")
+        # Least squares on t / t_measured, so that each N counts by its relative error
+        t, n = np.array(per_call), np.array(sizes)
+        fits[name] = np.linalg.lstsq(np.stack([1 / t, n / t], 1), np.ones(len(t)),
+                                     rcond=None)[0]
+    print(f"\n{'form':16} {'a (us)':&gt;8} {'b (us/copy)':&gt;12}"
+          f" {'1/b (steps/s)':&gt;14} {'a/b (copies)':&gt;13}")
+    for name, (a, b) in fits.items():
+        if b &lt; 1e-10:  # no measurable cost per copy
+            b_us, peak, half = "&lt;0.0001", "-", "-"
+        else:
+            b_us, peak, half = sig(b * 1e6), sig(1 / b), sig(a / b)
+        print(f"{name:16} {sig(a * 1e6):&gt;8} {b_us:&gt;12} {peak:&gt;14} {half:&gt;13}")</code></pre>
+          </figure>
+        </details>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run bench.py</span><span>text</span></div>
+          <pre><code data-language="text">Intel(R) Xeon(R) Processor @ 2.30GHz, 4 logical CPUs, Python 3.13.18, NumPy 2.5.5 | CartPole-v1
+form                  N   us/call     steps/s CPU/wall
+SyncVectorEnv         1      11.2      89,500     1.00
+SyncVectorEnv         4      27.6     145,000     1.00
+SyncVectorEnv        16      87.3     183,000     1.00
+SyncVectorEnv        64       322     199,000     1.00
+SyncVectorEnv       256     1,230     208,000     1.00
+AsyncVectorEnv        1       110       9,110     0.51
+AsyncVectorEnv        2       126      15,800     0.74
+AsyncVectorEnv        4       185      21,600     0.85
+AsyncVectorEnv        8       318      25,100     0.92
+AsyncVectorEnv       16       631      25,400     0.78
+BatchedCartPole       1      22.8      43,900     1.00
+BatchedCartPole      16      26.9     596,000     1.00
+BatchedCartPole     256      38.5   6,650,000     1.00
+BatchedCartPole    4096       179  22,900,000     1.00
+BatchedCartPole   65536     2,860  22,900,000     1.00
+
+form               a (us)  b (us/copy)  1/b (steps/s)  a/b (copies)
+SyncVectorEnv        6.46         4.96        202,000           1.3
+AsyncVectorEnv       69.3         31.9         31,300          2.17
+BatchedCartPole      24.7        0.041     24,400,000           603</code></pre>
+        </figure>
+        <p>In Fig.&nbsp;2 the fitted curves pass close to the measured rates. SyncVectorEnv's b is about 5 µs, so its ceiling is about 200,000 steps per second. Its a/b is under 2 copies, so it passes half its ceiling by two copies. Nearly all of its time is b, which the copies don't share.</p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 256" role="img" aria-label="Log-log plot of steps per second against copies per call, with measured points, fitted curves N/(a + bN) and a dashed ceiling 1/b for each form. SyncVectorEnv levels off near 200,000 steps per second within a few copies. AsyncVectorEnv stays below 30,000 up to 16 copies. BatchedCartPole starts below SyncVectorEnv at one copy, passes it within a few copies, and levels off near 24 million, reaching half of that near 600 copies." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto">
+<line x1="56" y1="198.6" x2="370" y2="198.6" style="stroke: var(--ink-soft); stroke-width: 0.4; stroke-opacity: 0.35"/>
+<text x="51.0" y="202.1" text-anchor="end" style="font-family: var(--sans); font-size: 10.5px; fill: var(--ink-soft)">10k</text>
+<line x1="56" y1="147.3" x2="370" y2="147.3" style="stroke: var(--ink-soft); stroke-width: 0.4; stroke-opacity: 0.35"/>
+<text x="51.0" y="150.8" text-anchor="end" style="font-family: var(--sans); font-size: 10.5px; fill: var(--ink-soft)">100k</text>
+<line x1="56" y1="96.1" x2="370" y2="96.1" style="stroke: var(--ink-soft); stroke-width: 0.4; stroke-opacity: 0.35"/>
+<text x="51.0" y="99.6" text-anchor="end" style="font-family: var(--sans); font-size: 10.5px; fill: var(--ink-soft)">1M</text>
+<line x1="56" y1="44.9" x2="370" y2="44.9" style="stroke: var(--ink-soft); stroke-width: 0.4; stroke-opacity: 0.35"/>
+<text x="51.0" y="48.4" text-anchor="end" style="font-family: var(--sans); font-size: 10.5px; fill: var(--ink-soft)">10M</text>
+<line x1="56.0" y1="214" x2="56.0" y2="218" style="stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="56.0" y="230.0" text-anchor="middle" style="font-family: var(--sans); font-size: 10.5px; fill: var(--ink-soft)">1</text>
+<line x1="134.5" y1="214" x2="134.5" y2="218" style="stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="134.5" y="230.0" text-anchor="middle" style="font-family: var(--sans); font-size: 10.5px; fill: var(--ink-soft)">16</text>
+<line x1="213.0" y1="214" x2="213.0" y2="218" style="stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="213.0" y="230.0" text-anchor="middle" style="font-family: var(--sans); font-size: 10.5px; fill: var(--ink-soft)">256</text>
+<line x1="291.5" y1="214" x2="291.5" y2="218" style="stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="291.5" y="230.0" text-anchor="middle" style="font-family: var(--sans); font-size: 10.5px; fill: var(--ink-soft)">4,096</text>
+<line x1="370.0" y1="214" x2="370.0" y2="218" style="stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="370.0" y="230.0" text-anchor="middle" style="font-family: var(--sans); font-size: 10.5px; fill: var(--ink-soft)">65,536</text>
+<line x1="56" y1="214" x2="370" y2="214" style="stroke: var(--ink-soft); stroke-width: 0.8"/>
+<line x1="56" y1="14" x2="56" y2="214" style="stroke: var(--ink-soft); stroke-width: 0.8"/>
+<text x="213.0" y="246.0" text-anchor="middle" style="font-family: var(--sans); font-size: 11px; fill: var(--ink-soft)">copies per call, N (log scale)</text>
+<text transform="translate(13 114.0) rotate(-90)" text-anchor="middle" style="font-family: var(--sans); font-size: 11px; fill: var(--ink-soft)">steps per second (log scale)</text>
+<line x1="56" y1="131.7" x2="370" y2="131.7" style="stroke: var(--chart-1); stroke-width: 0.9; stroke-dasharray: 3 3"/>
+<path d="M 56.0 150.3 L 58.5 149.2 L 60.9 148.2 L 63.4 147.2 L 65.8 146.3 L 68.3 145.4 L 70.7 144.5 L 73.2 143.7 L 75.6 142.9 L 78.1 142.1 L 80.5 141.4 L 83.0 140.8 L 85.4 140.2 L 87.9 139.6 L 90.3 139.0 L 92.8 138.5 L 95.2 138.0 L 97.7 137.5 L 100.2 137.1 L 102.6 136.7 L 105.1 136.3 L 107.5 136.0 L 110.0 135.7 L 112.4 135.4 L 114.9 135.1 L 117.3 134.8 L 119.8 134.6 L 122.2 134.4 L 124.7 134.2 L 127.1 134.0 L 129.6 133.8 L 132.0 133.6 L 134.5 133.5 L 137.0 133.3 L 139.4 133.2 L 141.9 133.1 L 144.3 133.0 L 146.8 132.9 L 149.2 132.8 L 151.7 132.7 L 154.1 132.6 L 156.6 132.5 L 159.0 132.5 L 161.5 132.4 L 163.9 132.4 L 166.4 132.3 L 168.8 132.3 L 171.3 132.2 L 173.8 132.2 L 176.2 132.1 L 178.7 132.1 L 181.1 132.1 L 183.6 132.0 L 186.0 132.0 L 188.5 132.0 L 190.9 132.0 L 193.4 132.0 L 195.8 131.9 L 198.3 131.9 L 200.7 131.9 L 203.2 131.9 L 205.6 131.9 L 208.1 131.9 L 210.5 131.9 L 213.0 131.8" style="fill: none; stroke: var(--chart-1); stroke-width: 1.6"/>
+<circle cx="56.0" cy="149.8" r="3.2" style="fill: var(--panel); stroke: var(--chart-1); stroke-width: 1.4"/>
+<circle cx="95.2" cy="139.1" r="3.2" style="fill: var(--panel); stroke: var(--chart-1); stroke-width: 1.4"/>
+<circle cx="134.5" cy="133.9" r="3.2" style="fill: var(--panel); stroke: var(--chart-1); stroke-width: 1.4"/>
+<circle cx="173.8" cy="132.0" r="3.2" style="fill: var(--panel); stroke: var(--chart-1); stroke-width: 1.4"/>
+<circle cx="213.0" cy="131.0" r="3.2" style="fill: var(--panel); stroke: var(--chart-1); stroke-width: 1.4"/>
+<line x1="56" y1="173.1" x2="370" y2="173.1" style="stroke: var(--chart-3); stroke-width: 0.9; stroke-dasharray: 3 3"/>
+<path d="M 56.0 198.8 L 58.5 197.5 L 60.9 196.3 L 63.4 195.0 L 65.8 193.9 L 68.3 192.7 L 70.7 191.6 L 73.2 190.5 L 75.6 189.5 L 78.1 188.5 L 80.5 187.6 L 83.0 186.7 L 85.4 185.8 L 87.9 185.0 L 90.3 184.2 L 92.8 183.5 L 95.2 182.8 L 97.7 182.1 L 100.2 181.5 L 102.6 180.9 L 105.1 180.4 L 107.5 179.9 L 110.0 179.4 L 112.4 178.9 L 114.9 178.5 L 117.3 178.1 L 119.8 177.7 L 122.2 177.4 L 124.7 177.1 L 127.1 176.8 L 129.6 176.5 L 132.0 176.2 L 134.5 176.0" style="fill: none; stroke: var(--chart-3); stroke-width: 1.6"/>
+<circle cx="56.0" cy="200.6" r="3.2" style="fill: var(--panel); stroke: var(--chart-3); stroke-width: 1.4"/>
+<circle cx="75.6" cy="188.4" r="3.2" style="fill: var(--panel); stroke: var(--chart-3); stroke-width: 1.4"/>
+<circle cx="95.2" cy="181.4" r="3.2" style="fill: var(--panel); stroke: var(--chart-3); stroke-width: 1.4"/>
+<circle cx="114.9" cy="178.1" r="3.2" style="fill: var(--panel); stroke: var(--chart-3); stroke-width: 1.4"/>
+<circle cx="134.5" cy="177.8" r="3.2" style="fill: var(--panel); stroke: var(--chart-3); stroke-width: 1.4"/>
+<line x1="56" y1="25.0" x2="370" y2="25.0" style="stroke: var(--chart-2); stroke-width: 0.9; stroke-dasharray: 3 3"/>
+<path d="M 56.0 167.5 L 58.5 165.6 L 60.9 163.6 L 63.4 161.7 L 65.8 159.8 L 68.3 157.9 L 70.7 155.9 L 73.2 154.0 L 75.6 152.1 L 78.1 150.2 L 80.5 148.3 L 83.0 146.3 L 85.4 144.4 L 87.9 142.5 L 90.3 140.6 L 92.8 138.7 L 95.2 136.8 L 97.7 134.8 L 100.2 132.9 L 102.6 131.0 L 105.1 129.1 L 107.5 127.2 L 110.0 125.3 L 112.4 123.4 L 114.9 121.5 L 117.3 119.6 L 119.8 117.7 L 122.2 115.8 L 124.7 113.9 L 127.1 112.0 L 129.6 110.1 L 132.0 108.2 L 134.5 106.3 L 137.0 104.5 L 139.4 102.6 L 141.9 100.7 L 144.3 98.9 L 146.8 97.0 L 149.2 95.2 L 151.7 93.3 L 154.1 91.5 L 156.6 89.7 L 159.0 87.8 L 161.5 86.0 L 163.9 84.2 L 166.4 82.4 L 168.8 80.7 L 171.3 78.9 L 173.8 77.2 L 176.2 75.4 L 178.7 73.7 L 181.1 72.0 L 183.6 70.3 L 186.0 68.6 L 188.5 67.0 L 190.9 65.4 L 193.4 63.8 L 195.8 62.2 L 198.3 60.6 L 200.7 59.1 L 203.2 57.6 L 205.6 56.1 L 208.1 54.7 L 210.5 53.3 L 213.0 51.9 L 215.5 50.6 L 217.9 49.3 L 220.4 48.0 L 222.8 46.8 L 225.3 45.6 L 227.7 44.5 L 230.2 43.4 L 232.6 42.3 L 235.1 41.3 L 237.5 40.3 L 240.0 39.4 L 242.4 38.5 L 244.9 37.6 L 247.3 36.8 L 249.8 36.0 L 252.2 35.3 L 254.7 34.6 L 257.2 34.0 L 259.6 33.3 L 262.1 32.7 L 264.5 32.2 L 267.0 31.7 L 269.4 31.2 L 271.9 30.7 L 274.3 30.3 L 276.8 29.9 L 279.2 29.6 L 281.7 29.2 L 284.1 28.9 L 286.6 28.6 L 289.0 28.3 L 291.5 28.1 L 294.0 27.8 L 296.4 27.6 L 298.9 27.4 L 301.3 27.2 L 303.8 27.0 L 306.2 26.9 L 308.7 26.7 L 311.1 26.6 L 313.6 26.5 L 316.0 26.3 L 318.5 26.2 L 320.9 26.1 L 323.4 26.0 L 325.8 26.0 L 328.3 25.9 L 330.8 25.8 L 333.2 25.7 L 335.7 25.7 L 338.1 25.6 L 340.6 25.6 L 343.0 25.5 L 345.5 25.5 L 347.9 25.5 L 350.4 25.4 L 352.8 25.4 L 355.3 25.4 L 357.7 25.3 L 360.2 25.3 L 362.6 25.3 L 365.1 25.3 L 367.5 25.2 L 370.0 25.2" style="fill: none; stroke: var(--chart-2); stroke-width: 1.6"/>
+<circle cx="56.0" cy="165.7" r="3.2" style="fill: var(--panel); stroke: var(--chart-2); stroke-width: 1.4"/>
+<circle cx="134.5" cy="107.6" r="3.2" style="fill: var(--panel); stroke: var(--chart-2); stroke-width: 1.4"/>
+<circle cx="213.0" cy="53.9" r="3.2" style="fill: var(--panel); stroke: var(--chart-2); stroke-width: 1.4"/>
+<circle cx="291.5" cy="26.4" r="3.2" style="fill: var(--panel); stroke: var(--chart-2); stroke-width: 1.4"/>
+<circle cx="370.0" cy="26.4" r="3.2" style="fill: var(--panel); stroke: var(--chart-2); stroke-width: 1.4"/>
+<text x="305.0" y="125.7" text-anchor="middle" style="font-family: var(--sans); font-size: 11px; fill: var(--chart-1); font-weight: 600">SyncVectorEnv</text>
+<text x="305.0" y="188.1" text-anchor="middle" style="font-family: var(--sans); font-size: 11px; fill: var(--chart-3); font-weight: 600">AsyncVectorEnv</text>
+<text x="67.5" y="19.0" text-anchor="start" style="font-family: var(--sans); font-size: 11px; fill: var(--chart-2); font-weight: 600">BatchedCartPole</text>
+<line x1="237.2" y1="40.4" x2="237.2" y2="214" style="stroke: var(--chart-2); stroke-width: 0.8; stroke-dasharray: 1.5 2"/>
+<circle cx="237.2" cy="40.4" r="2.4" style="fill: var(--chart-2)"/>
+<text x="243.2" y="54.4" text-anchor="start" style="font-family: var(--sans); font-size: 10.5px; fill: var(--chart-2)">N = a/b: half its ceiling</text></svg>
+          <figcaption>Fig.&nbsp;2 · Steps per second against copies per call. Circles are measured, solid curves are N/(a + bN) with each form's fitted a and b, and dashed lines are the ceilings 1/b. The dotted line marks BatchedCartPole's a/b. Numbers from the output of <code>bench.py</code>.</figcaption>
+        </figure>
+        <p>BatchedCartPole's b is about 0.04 µs, so its ceiling is about 24 million steps per second, about 100 times SyncVectorEnv's. Its a, about 25 µs, is large, and it needs about 600 copies to reach half its ceiling. The two lines cross where 24.7 + 0.041N = 6.46 + 4.96N, at N ≈ 4. With fewer copies than that, the batched form is slower, which is the one-copy result in Fig.&nbsp;1. At 4,096 copies it takes 179 µs a call, less than SyncVectorEnv's 322 µs for 64.</p>
+        <p>AsyncVectorEnv is the slowest form at every N. Its b, about 30 µs, is about six times a whole SyncVectorEnv copy. Its CPU/wall column reads 0.5 to 0.9, because its main process waits while the workers step. A rate taken from <code>process_time</code> would overstate it by up to two times, which is why <code>time_step</code> reports the wall clock.</p>
+        <p>Whole runs of <code>bench.py</code> differ more than the five timed runs inside one, so run it more than once. In a few runs every SyncVectorEnv point was about 1.5 times slower, for reasons these runs don't show, which raised the ratio of the ceilings toward 200.</p>
+      </section>
+
+      <section data-nb-section="step-removed" id="step-removed">
+        <h2>CartPole's arithmetic needs at most 1% of what SyncVectorEnv spends on a copy</h2>
+        <p><code>bench.py --noop</code> keeps each form's path to the step and removes what the step does. <code>NoOpCartPole</code>'s step returns a fresh zero observation, and SyncVectorEnv and AsyncVectorEnv still reach it through the same <code>gym.make</code> wrappers. <code>BatchedNoOp</code>'s step returns arrays stored when it was made, so it drops every operation in the step: the physics, the flags, the autoreset and the float32 copy. The output's BatchedCartPole rows time BatchedNoOp, which takes 0.02 to 0.06 µs per call at every N, so its steps per second grow only because N does.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run bench.py --noop</span><span>text</span></div>
+          <pre><code data-language="text">Intel(R) Xeon(R) Processor @ 2.30GHz, 4 logical CPUs, Python 3.13.18, NumPy 2.5.5 | no-op step
+form                  N   us/call     steps/s CPU/wall
+SyncVectorEnv         1      6.53     153,000     1.00
+SyncVectorEnv         4      10.4     385,000     1.00
+SyncVectorEnv        16        24     668,000     1.00
+SyncVectorEnv        64        74     865,000     1.00
+SyncVectorEnv       256       277     926,000     1.00
+AsyncVectorEnv        1      94.8      10,500     0.55
+AsyncVectorEnv        2       108      18,500     0.82
+AsyncVectorEnv        4       176      22,700     0.98
+AsyncVectorEnv        8       309      25,900     0.98
+AsyncVectorEnv       16       537      29,800     0.95
+BatchedCartPole       1    0.0335  29,900,000     1.00
+BatchedCartPole      16    0.0212 756,000,000     1.00
+BatchedCartPole     256    0.0246 10,400,000,000     1.00
+BatchedCartPole    4096    0.0351 117,000,000,000     1.01
+BatchedCartPole   65536    0.0603 1,090,000,000,000     1.01
+
+form               a (us)  b (us/copy)  1/b (steps/s)  a/b (copies)
+SyncVectorEnv        5.66         1.08        922,000          5.22
+AsyncVectorEnv       58.4         29.8         33,500          1.96
+BatchedCartPole    0.0257      &lt;0.0001              -             -</code></pre>
+        </figure>
+        <p>In SyncVectorEnv, b falls from about 5 µs to about 1 µs. That microsecond is the path to the step and back: SyncVectorEnv's loop over the copies,<sup class="nb-cite"><a href="#s1" data-nb-locator="step, the loop over copies at L289–338" data-nb-url="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/vector/sync_vector_env.py#L289-L338">1</a></sup> the three wrappers, the call itself and a new observation. The other 3.9 µs are what CartPole's own step does. Its arithmetic, the floating-point work that turns one copy's state and action into the next state and flags, is the same in BatchedCartPole, which does it within a b of about 0.04 µs. So the arithmetic needs at most 0.04 µs a copy, about 1% of the 3.9 µs. Nearly all the rest is the fixed parts of the step's few dozen operations, paid one copy at a time. Fig.&nbsp;3 draws one call with 16 copies.</p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 175" role="img" aria-label="One call to step with 16 copies, drawn to scale. SyncVectorEnv: a fixed part a of 6.46 microseconds, then 16 copies of 4.96 microseconds each, each split into about 1 microsecond of loop, wrappers and call and 3.9 of CartPole's step; about 86 in all. BatchedCartPole: a fixed part of 24.7 microseconds, the fixed parts of the operations in its step, then 0.7 microseconds for the per-copy work of 16 copies." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto">
+<text x="14.0" y="18.0" text-anchor="start" style="font-family: var(--sans); font-size: 11px; fill: var(--ink); font-weight: 600">SyncVectorEnv, 16 copies: 86 µs</text>
+<rect x="14" y="25" width="25.8" height="18" style="fill: var(--ink-soft); fill-opacity: 0.35"/>
+<rect x="39.84" y="25" width="4.32" height="18" style="fill: var(--chart-4)"/>
+<rect x="44.16" y="25" width="14.72" height="18" style="fill: var(--chart-1); fill-opacity: 0.8"/>
+<rect x="59.68" y="25" width="4.32" height="18" style="fill: var(--chart-4)"/>
+<rect x="64.00" y="25" width="14.72" height="18" style="fill: var(--chart-1); fill-opacity: 0.8"/>
+<rect x="79.52" y="25" width="4.32" height="18" style="fill: var(--chart-4)"/>
+<rect x="83.84" y="25" width="14.72" height="18" style="fill: var(--chart-1); fill-opacity: 0.8"/>
+<rect x="99.36" y="25" width="4.32" height="18" style="fill: var(--chart-4)"/>
+<rect x="103.68" y="25" width="14.72" height="18" style="fill: var(--chart-1); fill-opacity: 0.8"/>
+<rect x="119.20" y="25" width="4.32" height="18" style="fill: var(--chart-4)"/>
+<rect x="123.52" y="25" width="14.72" height="18" style="fill: var(--chart-1); fill-opacity: 0.8"/>
+<rect x="139.04" y="25" width="4.32" height="18" style="fill: var(--chart-4)"/>
+<rect x="143.36" y="25" width="14.72" height="18" style="fill: var(--chart-1); fill-opacity: 0.8"/>
+<rect x="158.88" y="25" width="4.32" height="18" style="fill: var(--chart-4)"/>
+<rect x="163.20" y="25" width="14.72" height="18" style="fill: var(--chart-1); fill-opacity: 0.8"/>
+<rect x="178.72" y="25" width="4.32" height="18" style="fill: var(--chart-4)"/>
+<rect x="183.04" y="25" width="14.72" height="18" style="fill: var(--chart-1); fill-opacity: 0.8"/>
+<rect x="198.56" y="25" width="4.32" height="18" style="fill: var(--chart-4)"/>
+<rect x="202.88" y="25" width="14.72" height="18" style="fill: var(--chart-1); fill-opacity: 0.8"/>
+<rect x="218.40" y="25" width="4.32" height="18" style="fill: var(--chart-4)"/>
+<rect x="222.72" y="25" width="14.72" height="18" style="fill: var(--chart-1); fill-opacity: 0.8"/>
+<rect x="238.24" y="25" width="4.32" height="18" style="fill: var(--chart-4)"/>
+<rect x="242.56" y="25" width="14.72" height="18" style="fill: var(--chart-1); fill-opacity: 0.8"/>
+<rect x="258.08" y="25" width="4.32" height="18" style="fill: var(--chart-4)"/>
+<rect x="262.40" y="25" width="14.72" height="18" style="fill: var(--chart-1); fill-opacity: 0.8"/>
+<rect x="277.92" y="25" width="4.32" height="18" style="fill: var(--chart-4)"/>
+<rect x="282.24" y="25" width="14.72" height="18" style="fill: var(--chart-1); fill-opacity: 0.8"/>
+<rect x="297.76" y="25" width="4.32" height="18" style="fill: var(--chart-4)"/>
+<rect x="302.08" y="25" width="14.72" height="18" style="fill: var(--chart-1); fill-opacity: 0.8"/>
+<rect x="317.60" y="25" width="4.32" height="18" style="fill: var(--chart-4)"/>
+<rect x="321.92" y="25" width="14.72" height="18" style="fill: var(--chart-1); fill-opacity: 0.8"/>
+<rect x="337.44" y="25" width="4.32" height="18" style="fill: var(--chart-4)"/>
+<rect x="341.76" y="25" width="14.72" height="18" style="fill: var(--chart-1); fill-opacity: 0.8"/>
+<text x="26.9" y="56.0" text-anchor="middle" style="font-family: var(--sans); font-size: 10.5px; fill: var(--ink-soft)">a</text>
+<line x1="39.8" y1="46" x2="58.9" y2="46" style="stroke: var(--ink-soft); stroke-width: 0.9"/>
+<text x="39.8" y="56.0" text-anchor="start" style="font-family: var(--sans); font-size: 10.5px; fill: var(--ink-soft)">one copy, b</text>
+<rect x="14" y="66" width="10" height="10" style="fill: var(--chart-4)"/>
+<text x="29.0" y="75.0" text-anchor="start" style="font-family: var(--sans); font-size: 10.5px; fill: var(--ink)">loop, wrappers and call: about 1 µs per copy</text>
+<rect x="14" y="82" width="10" height="10" style="fill: var(--chart-1); fill-opacity: 0.8"/>
+<text x="29.0" y="91.0" text-anchor="start" style="font-family: var(--sans); font-size: 10.5px; fill: var(--ink)">CartPole's step: 3.9 µs per copy</text>
+<text x="14.0" y="123.0" text-anchor="start" style="font-family: var(--sans); font-size: 11px; fill: var(--ink); font-weight: 600">BatchedCartPole, 16 copies: 25 µs</text>
+<rect x="14" y="130" width="98.8" height="18" style="fill: var(--chart-2); fill-opacity: 0.35"/>
+<rect x="112.8" y="130" width="2.62" height="18" style="fill: var(--chart-2)"/>
+<text x="121.4" y="139.0" text-anchor="start" style="font-family: var(--sans); font-size: 10.5px; fill: var(--ink)">16 × b = 0.7 µs:</text>
+<text x="121.4" y="152.0" text-anchor="start" style="font-family: var(--sans); font-size: 10.5px; fill: var(--ink)">the per-copy work of 16 copies</text>
+<text x="14.0" y="167.0" text-anchor="start" style="font-family: var(--sans); font-size: 10.5px; fill: var(--ink-soft)">a: the fixed parts of the step's operations</text></svg>
+          <figcaption>Fig.&nbsp;3 · One call with 16 copies, drawn to scale from the fitted a and b. The split of each SyncVectorEnv copy comes from b in the output of <code>bench.py --noop</code>.</figcaption>
+        </figure>
+        <p>BatchedCartPole's a falls from about 25 µs to under 0.1 µs, so nearly all of a is the fixed parts of the operations in its step. Those fixed parts come to about six times CartPole's 3.9 µs for about as many operations: an operation on an array has a larger fixed part than one on a NumPy scalar, for reasons these runs don't show. So batching replaces CartPole's fixed parts, paid for every copy, with a larger set paid once per call, which is why BatchedCartPole is slower below about four copies.</p>
+        <p>AsyncVectorEnv's a and b change little, because CartPole's step runs in the worker processes. Its main process pays for the exchange. On every call it sends each copy a pickled message through that copy's pipe and then reads each reply.<sup class="nb-cite"><a href="#s6" data-nb-locator="step_async, one send per copy at L502–504; step_wait, one recv per copy at L544–553" data-nb-url="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/vector/async_vector_env.py#L502-L553">6</a></sup> AsyncVectorEnv wins when one copy's step costs more than the exchange and free cores can run the copies side by side.<sup class="nb-cite"><a href="#s7" data-nb-locator="Section 4.3, Vectorization, paragraphs 2–3, and Figure 3 (a) and (b)" data-nb-url="https://arxiv.org/html/2407.17032v4">7</a></sup></p>
+        <p>Batching can take at most the Python part of a step out of b. EnvPool's authors stepped one Atari, MuJoCo or dm_control environment at a time, and replacing its whole Python step with C++ made it only 1.27 to 1.87 times faster on a laptop.<sup class="nb-cite"><a href="#s8" data-nb-locator="Appendix C, Table 2, laptop rows (arXiv v2, p. 16)" data-nb-url="https://arxiv.org/abs/2206.10558">8</a></sup> So batching those simulators could gain no more. CartPole gains about 100 times because its arithmetic is light.</p>
+        <aside class="nb-note">
+          <span class="nb-note-label">Problems</span>
+          <p>1. Another environment's step has a Python part like CartPole's, plus one call into a compiled simulator that takes 40 µs per copy. A batched version runs the simulator for all copies at the same 40 µs per copy. From the SyncVectorEnv numbers above, estimate both forms' ceilings and the speedup batching buys at large N.</p>
+          <details>
+            <summary>Answer</summary>
+            <p>SyncVectorEnv's b becomes about 5 + 40 = 45 µs, a ceiling near 22,000 steps per second. The batched b is about 40 µs, a ceiling near 25,000. Batching gains about 12%, because the 5 µs it moves out of b is now about a ninth of b.</p>
+          </details>
+          <p>2. A rollout is collected from BatchedCartPole for PPO. Copy 3's episode ends on row 40. Which row must the batch leave out, and which of the arrays <code>step</code> returns let the training loop find it? The lesson on <a href="../reinforcement-learning/vector-environments-and-autoreset.html">vector environments</a> treats the same case for SyncVectorEnv.</p>
+          <details>
+            <summary>Answer</summary>
+            <p>Row 41 of copy 3 is a reset row. BatchedCartPole ignores that copy's action, returns its new start with reward 0, and sets neither flag. The loop finds it from row 40's flags, terminated or truncated, exactly as <code>collect</code> in <code>vector_gae.py</code> does, since next-step autoreset behaves the same in both forms.</p>
+          </details>
+        </aside>
+      </section>
+
+      <section class="nb-bookend" data-nb-section="takeaway" id="takeaway">
+        <p class="nb-bookend-name">The takeaway</p>
+        <div class="nb-bookend-rule"></div>
+        <p>One call to <code>step</code> costs a fixed a plus b for each copy, so steps per second rise toward 1/b and reach half of it at N = a/b. SyncVectorEnv's b, about 5 µs on one Xeon core, is a whole Python step for every copy, and CartPole's arithmetic needs at most 0.04 µs of it. The fixed parts of the step's operations and of the calls that reach it make up nearly all the rest. AsyncVectorEnv pays about 30 µs per copy, mostly for the pipe exchange. Written once over arrays, the step pays a larger set of fixed parts once per call, an a of about 25 µs, and the ceiling rises about 100 times. That gain needs light dynamics. When the arithmetic is heavy, the fixed parts are a small share of b.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Go deeper</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="https://arxiv.org/abs/2206.10558">Weng et al., EnvPool</a>: Section 4.1 and Table 1 set one laptop's Python loop, subprocesses and C++ thread pool side by side. Appendix C's Table 2 shows how little a heavy simulator gains when the Python step goes.</dd>
+          <dt>02</dt>
+          <dd><a href="https://arxiv.org/html/2407.17032v4">Towers et al., Gymnasium</a>: Section 4.3 and Figure 3, the maintainers' own timing of SyncVectorEnv against AsyncVectorEnv on two machines, where the order between them flips.</dd>
+          <dt>03</dt>
+          <dd><a href="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/envs/classic_control/cartpole.py#L356-L514">Gymnasium 1.4.0, CartPoleVectorEnv</a>: a complete <code>VectorEnv</code> in about 160 lines, with next-step autoreset done by a mask, and the single generator that keeps it from matching SyncVectorEnv.</dd>
+          <dt>04</dt>
+          <dd><a href="https://rlj.cs.umass.edu/2025/papers/Paper151.html">Suarez, PufferLib 2.0</a>: Section 3.4 on shared arrays, several copies per worker and the other ways it cuts a and b for fast environments, from the library's author.</dd>
+        </dl>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1"><a data-nb-source data-nb-kind="primary" data-nb-note="The file at the v1.4.0 tag, identical to the PyPI 1.4.0 wheel. Line numbers are the file's own." href="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/vector/sync_vector_env.py">GitHub &middot; Gymnasium 1.4.0 source, gymnasium/vector/sync_vector_env.py</a></li>
+          <li id="s2"><a data-nb-source data-nb-kind="primary" data-nb-note="The file at the v1.4.0 tag, read from the PyPI 1.4.0 wheel. Line numbers are the file's own." href="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/envs/classic_control/cartpole.py">GitHub &middot; Gymnasium 1.4.0 source, gymnasium/envs/classic_control/cartpole.py</a></li>
+          <li id="s3"><a data-nb-source data-nb-kind="primary" data-nb-note="The file at the v1.4.0 tag, read from the PyPI 1.4.0 wheel. Line numbers are the file's own." href="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/envs/registration.py">GitHub &middot; Gymnasium 1.4.0 source, gymnasium/envs/registration.py</a></li>
+          <li id="s4"><a data-nb-source data-nb-kind="primary" data-nb-note="The file at the v1.4.0 tag. Line numbers are the file's own." href="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/vector/vector_env.py">GitHub &middot; Gymnasium 1.4.0 source, gymnasium/vector/vector_env.py</a></li>
+          <li id="s5"><a data-nb-source data-nb-kind="primary" data-nb-note="The CPython documentation for the time and timeit modules, read in its 3.15 edition." href="https://docs.python.org/3/library/time.html">Python Software Foundation &middot; Python documentation, time and timeit</a></li>
+          <li id="s6"><a data-nb-source data-nb-kind="primary" data-nb-note="The file at the v1.4.0 tag, identical to the PyPI 1.4.0 wheel. Line numbers are the file's own." href="https://github.com/Farama-Foundation/Gymnasium/blob/v1.4.0/gymnasium/vector/async_vector_env.py">GitHub &middot; Gymnasium 1.4.0 source, gymnasium/vector/async_vector_env.py</a></li>
+          <li id="s7"><a data-nb-source data-nb-kind="primary" data-nb-note="arXiv v4, 2 November 2025, accepted at NeurIPS 2025 Datasets and Benchmarks. Figure 3 has no data table, and its caption gives neither the Gymnasium version nor a core count." href="https://arxiv.org/abs/2407.17032">arXiv &middot; Towers et al., Gymnasium: A Standardized Interface for Reinforcement Learning Environments, 2025</a></li>
+          <li id="s8"><a data-nb-source data-nb-kind="primary" data-nb-note="NeurIPS 2022 Datasets and Benchmarks; arXiv v2, 12 October 2022. The laptop is a 12-core Intel Core i7-8750H. The authors built EnvPool, and the Python baselines are 2022 Gym-era vectorizers." href="https://proceedings.neurips.cc/paper_files/paper/2022/hash/8caaf08e49ddbad6694fae067442ee21-Abstract-Datasets_and_Benchmarks.html">NeurIPS &middot; Weng et al., EnvPool: A Highly Parallel Reinforcement Learning Environment Execution Engine, 2022</a></li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
