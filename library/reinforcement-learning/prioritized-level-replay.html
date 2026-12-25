@@ -1,0 +1,745 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Prioritized Level Replay as tuned for Procgen gives nine replays in ten to one level · Reinforcement Learning</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "reinforcement-learning",
+        "slug": "prioritized-level-replay",
+        "template": "lesson",
+        "title": "Prioritized Level Replay as tuned for Procgen gives nine replays in ten to one level",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-25",
+        "tags": ["curriculum", "prioritized-level-replay", "level-sampling", "generalized-advantage-estimation", "ppo", "stable-baselines3", "procedural-generation"],
+        "sources": 4,
+        "words": 4842,
+        "reading_minutes": 21,
+        "dek": "PPO trained with it on 200 LevelGrid barrier levels reached 0.95 held-out return no sooner than with uniform draws, and without its staleness term about four levels in five were never replayed.",
+        "harness": "Claude Code",
+        "model": "claude-opus-5-5"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Reinforcement Learning</div>
+        <h1 class="nb-title">Prioritized Level Replay as tuned for Procgen gives nine replays in ten to one level</h1>
+        <p class="nb-dekline">PPO trained with it on 200 LevelGrid barrier levels reached 0.95 held-out return no sooner than with uniform draws, and without its staleness term about four levels in five were never replayed.</p>
+        <div class="nb-byline">
+          <span>21 min read</span><span>2026-12-25</span>
+        </div>
+      </header>
+
+      <section class="nb-bookend" data-nb-section="why" id="why">
+        <p class="nb-bookend-name">Why this matters</p>
+        <div class="nb-bookend-rule"></div>
+        <p>A fixed pool of training levels holds three kinds at once: levels the agent already solves, levels it cannot solve yet, and levels it solves some of the time. Drawing levels uniformly gives every level the same share of episodes. A sampler could instead favor the levels where the critic still misjudges the return, measured by the average size of an episode's GAE advantages, and choose among them by rank. Prioritized Level Replay, PLR, chooses this way whenever it replays a level it has played before, and mixes in staleness, which favors the levels drawn longest ago. From two short derivations you can predict how much of each replay the paper's settings give one level, and how few levels a run replays without staleness. LevelGrid runs with Stable-Baselines3 check both and test the paper's claim of faster training.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Background</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="../reinforcement-learning/held-out-levels.html">Held-out levels catch a grid agent that memorized its training levels</a>: LevelGrid, its view, the toward_goal rule, and the levels.py that barriers.py imports.</dd>
+          <dt>02</dt>
+          <dd><a href="../reinforcement-learning/generalized-advantage-estimation.html">Generalized advantage estimation's λ sets how far back each TD error reaches</a>: GAE(γ, λ), the advantage estimate whose magnitude PLR averages into a level's score.</dd>
+          <dt>03</dt>
+          <dd><a href="../reinforcement-learning/training-an-off-the-shelf-agent.html">PPO's greedy arrows outscore the sampled moves its training curve averages</a>: SB3's PPO as a library call, why a run is scored by its frozen greedy policy, and the 3 standard errors a gap should span.</dd>
+          <dt>04</dt>
+          <dd><a href="../reinforcement-learning/vector-environments-and-autoreset.html">Gymnasium's default autoreset records a move that never happened</a>: how a vector environment resets a finished copy, which decides where the sampler has to live.</dd>
+        </dl>
+      </section>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>A barrier between the start and the goal</h2>
+        <p>We give <a href="../reinforcement-learning/held-out-levels.html#generator">LevelGrid</a> a new kind of level. <code>barriers.py</code> keeps the grid, the moves, the reward, the 40-move limit and the view, and changes what a level's seed draws. Each seed now draws a barrier of 0 to 5 walls from the left edge along row 2, 3 or 4, and puts the goal below it, left of its open end (Fig.&nbsp;1).</p>
+        <p><code>toward_goal</code>, the rule that solved every held-out level in that lesson, moves toward the goal's row first. Here that move runs into the barrier, and the rule has nothing left that points toward the goal. <code>around_barrier</code> adds one rule: go right when that move is blocked. It solves all 500 held-out levels, so a policy that sees only the view can solve every level. Random moves reach the goal on 24% of open levels and on 1% of 5-cell barriers.</p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 397 175" role="img" aria-label="Three LevelGrid barrier levels: an open level, a 2-cell barrier and a 5-cell barrier. On each, around_barrier's route reaches the goal; on the two barrier levels, toward_goal stops on the cell above the barrier." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto">
+<text x="59.5" y="14" text-anchor="middle" style="font-family: var(--sans); font-size: 11px; fill: var(--ink)">open level</text>
+<rect x="0" y="22" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="17" y="22" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="34" y="22" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="51" y="22" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="68" y="22" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="85" y="22" width="17" height="17" style="fill: var(--ink-soft); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="102" y="22" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="0" y="39" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="17" y="39" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="34" y="39" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="51" y="39" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="68" y="39" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="85" y="39" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="102" y="39" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="0" y="56" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="17" y="56" width="17" height="17" style="fill: var(--ink-soft); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="34" y="56" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="51" y="56" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="68" y="56" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="85" y="56" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="102" y="56" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="0" y="73" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="17" y="73" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="34" y="73" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="51" y="73" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="68" y="73" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="85" y="73" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="102" y="73" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="0" y="90" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="17" y="90" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="34" y="90" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="51" y="90" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="68" y="90" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="85" y="90" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="102" y="90" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="0" y="107" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="17" y="107" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="34" y="107" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="51" y="107" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="68" y="107" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="85" y="107" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="102" y="107" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="0" y="124" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="17" y="124" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="34" y="124" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="51" y="124" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="68" y="124" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="85" y="124" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="102" y="124" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="3" y="127" width="11" height="11" style="fill: var(--chart-3)"/>
+<polyline points="8.5,30.5 8.5,47.5 8.5,64.5 8.5,81.5 8.5,98.5 8.5,115.5 8.5,132.5" style="fill: none; stroke: var(--chart-1); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round"/>
+<circle cx="8.5" cy="30.5" r="3.5" style="fill: var(--chart-1)"/>
+<text x="59.5" y="155" text-anchor="middle" style="font-family: var(--sans); font-size: 10px; fill: var(--ink-soft)">level 100050</text>
+<text x="59.5" y="168" text-anchor="middle" style="font-family: var(--sans); font-size: 10px; fill: var(--ink-soft)">6 moves</text>
+<text x="198.5" y="14" text-anchor="middle" style="font-family: var(--sans); font-size: 11px; fill: var(--ink)">2-cell barrier</text>
+<rect x="139" y="22" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="156" y="22" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="173" y="22" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="190" y="22" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="207" y="22" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="224" y="22" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="241" y="22" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="139" y="39" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="156" y="39" width="17" height="17" style="fill: var(--ink-soft); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="173" y="39" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="190" y="39" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="207" y="39" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="224" y="39" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="241" y="39" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="139" y="56" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="156" y="56" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="173" y="56" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="190" y="56" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="207" y="56" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="224" y="56" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="241" y="56" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="139" y="73" width="17" height="17" style="fill: var(--ink-soft); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="156" y="73" width="17" height="17" style="fill: var(--ink-soft); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="173" y="73" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="190" y="73" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="207" y="73" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="224" y="73" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="241" y="73" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="139" y="90" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="156" y="90" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="173" y="90" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="190" y="90" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="207" y="90" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="224" y="90" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="241" y="90" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="139" y="107" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="156" y="107" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="173" y="107" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="190" y="107" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="207" y="107" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="224" y="107" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="241" y="107" width="17" height="17" style="fill: var(--ink-soft); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="139" y="124" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="156" y="124" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="173" y="124" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="190" y="124" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="207" y="124" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="224" y="124" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="241" y="124" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="142" y="127" width="11" height="11" style="fill: var(--chart-3)"/>
+<polyline points="147.5,30.5 147.5,47.5 147.5,64.5 164.5,64.5 181.5,64.5 181.5,81.5 181.5,98.5 181.5,115.5 181.5,132.5 164.5,132.5 147.5,132.5" style="fill: none; stroke: var(--chart-1); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round"/>
+<circle cx="147.5" cy="30.5" r="3.5" style="fill: var(--chart-1)"/>
+<path d="M143.5,60.5 L151.5,68.5 M143.5,68.5 L151.5,60.5" style="stroke: var(--chart-2); stroke-width: 2.5; stroke-linecap: round"/>
+<text x="198.5" y="155" text-anchor="middle" style="font-family: var(--sans); font-size: 10px; fill: var(--ink-soft)">level 100026</text>
+<text x="198.5" y="168" text-anchor="middle" style="font-family: var(--sans); font-size: 10px; fill: var(--ink-soft)">10 moves</text>
+<text x="337.5" y="14" text-anchor="middle" style="font-family: var(--sans); font-size: 11px; fill: var(--ink)">5-cell barrier</text>
+<rect x="278" y="22" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="295" y="22" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="312" y="22" width="17" height="17" style="fill: var(--ink-soft); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="329" y="22" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="346" y="22" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="363" y="22" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="380" y="22" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="278" y="39" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="295" y="39" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="312" y="39" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="329" y="39" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="346" y="39" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="363" y="39" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="380" y="39" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="278" y="56" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="295" y="56" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="312" y="56" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="329" y="56" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="346" y="56" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="363" y="56" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="380" y="56" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="278" y="73" width="17" height="17" style="fill: var(--ink-soft); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="295" y="73" width="17" height="17" style="fill: var(--ink-soft); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="312" y="73" width="17" height="17" style="fill: var(--ink-soft); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="329" y="73" width="17" height="17" style="fill: var(--ink-soft); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="346" y="73" width="17" height="17" style="fill: var(--ink-soft); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="363" y="73" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="380" y="73" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="278" y="90" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="295" y="90" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="312" y="90" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="329" y="90" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="346" y="90" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="363" y="90" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="380" y="90" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="278" y="107" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="295" y="107" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="312" y="107" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="329" y="107" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="346" y="107" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="363" y="107" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="380" y="107" width="17" height="17" style="fill: var(--ink-soft); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="278" y="124" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="295" y="124" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="312" y="124" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="329" y="124" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="346" y="124" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="363" y="124" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="380" y="124" width="17" height="17" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="281" y="127" width="11" height="11" style="fill: var(--chart-3)"/>
+<polyline points="286.5,30.5 286.5,47.5 286.5,64.5 303.5,64.5 320.5,64.5 337.5,64.5 354.5,64.5 371.5,64.5 371.5,81.5 371.5,98.5 371.5,115.5 371.5,132.5 354.5,132.5 337.5,132.5 320.5,132.5 303.5,132.5 286.5,132.5" style="fill: none; stroke: var(--chart-1); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round"/>
+<circle cx="286.5" cy="30.5" r="3.5" style="fill: var(--chart-1)"/>
+<path d="M282.5,60.5 L290.5,68.5 M282.5,68.5 L290.5,60.5" style="stroke: var(--chart-2); stroke-width: 2.5; stroke-linecap: round"/>
+<text x="337.5" y="155" text-anchor="middle" style="font-family: var(--sans); font-size: 10px; fill: var(--ink-soft)">level 100037</text>
+<text x="337.5" y="168" text-anchor="middle" style="font-family: var(--sans); font-size: 10px; fill: var(--ink-soft)">16 moves</text>
+</svg>
+          <figcaption>Fig.&nbsp;1 · Three held-out levels with barriers of 0, 2 and 5 cells. The line is <code>around_barrier</code>'s route from the top-left start to the goal, and a cross marks where <code>toward_goal</code> stops. Drawn from <code>barriers.py</code>.</figcaption>
+        </figure>
+        <p>The pool therefore holds all three kinds. An agent that walks toward the goal solves the open levels. It cannot yet solve a 5-cell barrier, where it must first walk along the barrier to its open end, away from the goal's column. It solves a 1-cell barrier whenever a sampled move happens to take it around the end.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">barriers.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.10"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.5.5"]
+# ///
+"""Barrier levels for LevelGrid. A level's seed also draws a barrier, a run of
+0 to 5 walls from the left edge along row 2, 3 or 4, and puts the goal below
+it, left of its open end. Up to two loose walls stay apart from each other,
+from the barrier's row and the rows beside it, and from the goal's row and
+column. Each reset can ask a level sampler for the next level."""
+import gymnasium as gym
+import numpy as np
+from gymnasium.utils.env_checker import check_env
+from levels import SIZE, START, LevelGrid, toward_goal
+
+def make_barrier_level(level_seed):
+    """The level's walls, goal and barrier length, from its seed."""
+    rng = np.random.default_rng(level_seed)
+    length, row = int(rng.integers(6)), int(rng.integers(2, 5))
+    goal = (int(rng.integers(row + 1, SIZE)), int(rng.integers(max(length, 1))))
+    walls = [(row, c) for c in range(length)]
+    loose = []
+    for i in rng.permutation(SIZE * SIZE):
+        r, c = divmod(int(i), SIZE)
+        if len(loose) &lt; 2 and (r, c) != START and abs(r - row) &gt; 1 \
+                and r != goal[0] and c != goal[1] \
+                and all(max(abs(r - wr), abs(c - wc)) &gt; 1 for wr, wc in loose):
+            loose.append((r, c))
+    return frozenset(walls + loose), goal, length
+
+class BarrierGrid(LevelGrid):
+    """LevelGrid's moves and view on barrier levels. A reset plays
+    options["level"] if given, else asks `sampler` for a level, else draws one
+    uniformly from `levels` with self.np_random, as LevelGrid does."""
+
+    def __init__(self, levels, sampler=None):
+        super().__init__(levels, "view")
+        self.sampler = sampler
+
+    def reset(self, *, seed=None, options=None):
+        gym.Env.reset(self, seed=seed)  # seeds self.np_random if seed is given
+        if options and "level" in options:
+            self.level = options["level"]
+        elif self.sampler is not None:
+            self.level = self.sampler.sample()
+        else:
+            self.level = self.levels[self.np_random.integers(len(self.levels))]
+        self.walls, self.goal, _ = make_barrier_level(self.level)
+        self.cell = START
+        return self.obs(), {"level": self.level}
+
+def around_barrier(view):
+    """toward_goal, except that a blocked move toward the goal's row turns
+    right, or left if right is blocked too."""
+    up, right, down, left, rows, cols = (int(v) for v in view)
+    if (rows == 2 and down) or (rows == 0 and up):
+        return 3 if right else 1
+    return toward_goal(view)
+
+if __name__ == "__main__":
+    check_env(BarrierGrid(range(10)), skip_render_check=True)
+    held_out, rng = range(100_000, 100_500), np.random.default_rng(0)
+    env = BarrierGrid(held_out)
+    lengths = np.array([make_barrier_level(level)[2] for level in held_out])
+    rules = {"toward_goal": (toward_goal, 1), "around_barrier": (around_barrier, 1),
+             "random moves": (lambda view: int(rng.integers(4)), 20)}
+    print("share of 500 held-out levels solved within 40 moves, by barrier length")
+    print(f"{'barrier length':16s}" + "".join(f"{k:7d}" for k in range(6)))
+    print(f"{'levels':16s}" + "".join(f"{n:7d}" for n in np.bincount(lengths)))
+    for name, (rule, episodes) in rules.items():
+        solved = np.zeros(len(held_out))
+        for i, level in enumerate(held_out):
+            for _ in range(episodes):  # rule-based episodes are deterministic
+                obs, _ = env.reset(options={"level": level})
+                for _ in range(40):
+                    move = rule(obs)
+                    if move is None:  # toward_goal has no open move toward the goal
+                        break
+                    obs, reward, terminated, _, _ = env.step(move)
+                    if terminated:
+                        solved[i] += 1 / episodes
+                        break
+        print(f"{name:16s}" + "".join(f"{solved[lengths == k].mean():7.2f}"
+                                      for k in range(6)))</code></pre>
+        </figure>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run barriers.py</span><span>text</span></div>
+          <pre><code data-language="text">share of 500 held-out levels solved within 40 moves, by barrier length
+barrier length        0      1      2      3      4      5
+levels               77     83     82     90     77     91
+toward_goal        1.00   0.00   0.00   0.00   0.00   0.00
+around_barrier     1.00   1.00   1.00   1.00   1.00   1.00
+random moves       0.24   0.11   0.07   0.03   0.02   0.01</code></pre>
+        </figure>
+      </section>
+
+      <section data-nb-section="score" id="score">
+        <h2>A level's score is the critic's latest error there</h2>
+        <p>To favor some levels, the sampler needs a number per level that says how much the agent can still learn there. PLR uses the critic's error. Each new episode on level i replaces the level's score S<sub>i</sub> with the mean magnitude of that episode's <a href="../reinforcement-learning/generalized-advantage-estimation.html#lambda-return">GAE advantages</a>.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 3, Eq. 2 and Algorithm 2, pp. 3–4" data-nb-url="https://arxiv.org/pdf/2010.03934v4#page=4">1</a></sup> In the authors' code, as in <code>train.py</code> below, the new score arrives when the rollout that played the episode ends.<sup class="nb-cite"><a href="#s2" data-nb-locator="train.py, line 183" data-nb-url="https://github.com/facebookresearch/level-replay/blob/ccecf452ee3342217ece964aaf10c2831625f9b3/train.py#L183">2</a></sup></p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">S_i = \frac{1}{T} \sum_{t=0}^{T-1} \bigl\lvert \htmlClass{nb-mc1}{\hat A_t} \bigr\rvert, \qquad \htmlClass{nb-mc1}{\hat A_t} = \sum_{k \ge 0} (\gamma\lambda)^k \, \htmlClass{nb-mc2}{\delta_{t+k}}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">\hat A_t</span><span>GAE(γ, λ) at step t of the level's latest episode, with PPO's own γ and λ</span></li>
+            <li><span class="nb-math-term nb-mc2">\delta_{t+k}</span><span>the TD error k steps later, 0 once the episode has ended</span></li>
+            <li><span class="nb-math-term">T</span><span>the number of steps in that episode</span></li>
+          </ul>
+          <figcaption>A level's score, the paper's Eq.&nbsp;2,<sup class="nb-cite"><a href="#s1" data-nb-locator="Eq. 2, p. 4; Appendix A.1, p. 12" data-nb-url="https://arxiv.org/pdf/2010.03934v4#page=4">1</a></sup> as the mean over the episode's T steps that the authors' code takes.<sup class="nb-cite"><a href="#s2" data-nb-locator="level_replay/level_sampler.py, lines 120–126" data-nb-url="https://github.com/facebookresearch/level-replay/blob/ccecf452ee3342217ece964aaf10c2831625f9b3/level_replay/level_sampler.py#L120-L126">2</a></sup></figcaption>
+        </figure>
+        <p>SB3's PPO trains the critic toward the <a href="../reinforcement-learning/generalized-advantage-estimation.html#lambda-return">λ-return</a> G<sup>λ</sup><sub>t</sub> = Â<sub>t</sub> + v̂(S<sub>t</sub>), so |Â<sub>t</sub>| is the critic's error at step t,<sup class="nb-cite"><a href="#s3" data-nb-locator="stable_baselines3/common/buffers.py, RolloutBuffer.compute_returns_and_advantage, lines 403–438" data-nb-url="https://github.com/DLR-RM/stable-baselines3/blob/v2.9.2/stable_baselines3/common/buffers.py#L403-L438">3</a></sup> and the paper calls the score the L1 value loss.</p>
+        <p>Take a level the agent solves half the time, with a critic that says 0.5 in every cell. In one episode the agent reaches the goal on its third move. At SB3's γ = 0.99 and λ = 0.95, the first two TD errors are 0.99 × 0.5 − 0.5 = −0.005 and the last is 1 − 0.5 = 0.5. Run backward, the advantages are 0.43, 0.47 and 0.5, and the score is 0.47. A failed episode of 40 moves has a TD error of −0.005 at every step and scores 0.05. Only the latest episode counts, so this level reads 0.47 or 0.05 by how its last one went.</p>
+        <p>The paper's case for this score is its Value Correction Hypothesis: levels &ldquo;at the limit of the agent's current abilities&rdquo; keep changing their value targets until the agent solves them consistently, so their errors stay high. On levels beyond those abilities, the hypothesis expects &ldquo;stationary value targets signaling failure&rdquo; and low errors.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 3, Value Correction Hypothesis, p. 4" data-nb-url="https://arxiv.org/pdf/2010.03934v4#page=4">1</a></sup> Rutherford and colleagues measured this score on 2,500 levels of another environment, along with the success rate there of an agent trained by PLR with a different score. The two had almost no straight-line relation, a Pearson correlation of 0.07.<sup class="nb-cite"><a href="#s4" data-nb-locator="Section 4.2, p. 5; Appendix F, Figure 13a, p. 21" data-nb-url="https://arxiv.org/pdf/2408.15099v3#page=21">4</a></sup> A straight-line measure can miss the peak at middling success rates that the hypothesis predicts, so the 0.07 neither supports the hypothesis nor rules it out.</p>
+      </section>
+
+      <section data-nb-section="ranks" id="ranks">
+        <h2>Rank prioritization at β = 0.1 is nearly greedy</h2>
+        <p>PLR picks a level at the start of each episode, and we call that a draw. A level is seen once it has been drawn. At each draw PLR replays a seen level with probability equal to the share of the pool already seen, and otherwise draws an unseen level uniformly.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 3 and Algorithm 2, p. 3" data-nb-url="https://arxiv.org/pdf/2010.03934v4#page=3">1</a></sup></p>
+        <p>To pick the level to replay, PLR turns scores into probabilities through ranks. It sorts the seen levels by score, highest first, gives level i the weight 1/rank(S<sub>i</sub>), and raises the weights to the power 1/β, where β is a temperature, before normalizing.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 3, Eq. 3, p. 4" data-nb-url="https://arxiv.org/pdf/2010.03934v4#page=4">1</a></sup></p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">P_S(l_i) = \frac{h(S_i)^{1/\beta}}{\sum_j h(S_j)^{1/\beta}}, \qquad h(S_i) = \frac{1}{\operatorname{rank}(S_i)}</div>
+          <figcaption>The score-prioritized distribution over the seen levels, the paper's Eq.&nbsp;3 with rank prioritization.<sup class="nb-cite"><a href="#s1" data-nb-locator="Eq. 3, p. 4" data-nb-url="https://arxiv.org/pdf/2010.03934v4#page=4">1</a></sup></figcaption>
+        </figure>
+        <p><code>plr.py</code> starts from four seen levels, A to D, with scores set by hand to 0.47, 0.03, 0.12 and 0.01, so they rank 1, 3, 2 and 4. At β = 1 the weights are 1, 1/3, 1/2 and 1/4, and A gets 0.48 of P<sub>S</sub>. At β = 0.1, the paper's setting for Procgen and MiniGrid,<sup class="nb-cite"><a href="#s1" data-nb-locator="Appendix A, Table 3, p. 13" data-nb-url="https://arxiv.org/pdf/2010.03934v4#page=13">1</a></sup> they are 1, 3<sup>−10</sup>, 2<sup>−10</sup> and 4<sup>−10</sup>, and A gets 0.99901.</p>
+        <p>The pool's size hardly matters. At β = 0.1 the rank-r weight is r<sup>−10</sup>, and any number of these weights add up to less than the infinite sum.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} \sum_{r=1}^{N} r^{-10} &amp;\;&lt;\; \sum_{r=1}^{\infty} r^{-10} = \zeta(10) = 1.000995 \\ P_S(\text{rank } 1) &amp;\;&gt;\; \frac{1}{1.000995} = 0.99901 \end{aligned}</div>
+          <figcaption>Why the top-ranked level's share is the same for 3 levels as for 200, as <code>plr.py</code> prints.</figcaption>
+        </figure>
+        <p>Only the order of the scores enters, so A at 0.13 against C's 0.12 would also get 0.999.</p>
+      </section>
+
+      <section data-nb-section="staleness" id="staleness">
+        <h2>Why the ranking needs staleness</h2>
+        <p>A score describes the policy that played the level's last episode, and only a new episode on the level changes it. Set ρ, the weight below, to 0 for now, so that P<sub>S</sub> alone picks each replay. Scores change only when a rollout ends, so the level ranked first when a rollout begins stays first to the rollout's end and takes 0.999 of its replays. Then that level's score is replaced by its latest episode's, which can rank it lower, as the worked example's 0.47 and 0.05 show. Each rollout replays about one level, so a run of R rollouts replays about R levels, or fewer if a level stays first for several rollouts.</p>
+        <p>The rest of the pool keeps the scores of its first episodes. A barrier level scored 0.05 after an early failure may now be where the agent could learn most, and nothing measures it again. On Procgen, the paper found scores alone, at ρ = 0, considerably worse than uniform sampling.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 5.1, p. 5; Appendix B.1, p. 14; Figure 3, p. 6" data-nb-url="https://arxiv.org/pdf/2010.03934v4#page=14">1</a></sup></p>
+        <p>Staleness favors the levels drawn longest ago. With c the draws so far and C<sub>i</sub> the draw that last picked level i, the paper defines P<sub>C</sub> and mixes it into P<sub>S</sub> with the staleness coefficient ρ.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 3.2, Eq. 4, p. 4; Section 3, Eq. 1, p. 3" data-nb-url="https://arxiv.org/pdf/2010.03934v4#page=3">1</a></sup></p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} P_{\text{replay}}(l_i) &amp;= (1-\rho)\, \htmlClass{nb-mc1}{P_S(l_i)} + \rho\, \htmlClass{nb-mc2}{P_C(l_i)} \\ \htmlClass{nb-mc2}{P_C(l_i)} &amp;= \frac{c - C_i}{\sum_j (c - C_j)} \end{aligned}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">P_S(l_i)</span><span>the rank distribution of the scores</span></li>
+            <li><span class="nb-math-term nb-mc2">P_C(l_i)</span><span>each seen level's share of the draws since it was last drawn</span></li>
+          </ul>
+          <figcaption>The replay distribution over the seen levels, the paper's Eqs.&nbsp;1 and 4.<sup class="nb-cite"><a href="#s1" data-nb-locator="Eqs. 1 and 4, pp. 3–4" data-nb-url="https://arxiv.org/pdf/2010.03934v4#page=3">1</a></sup></figcaption>
+        </figure>
+        <p>The mixture puts a floor under the longest-waiting level, the one drawn longest ago. Its count c − C<sub>i</sub> is the largest of the N seen levels' counts and so at least their mean, and P<sub>C</sub> gives it at least 1/N.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">P_{\text{replay}}(l_{\text{oldest}}) \;\ge\; \rho \, \frac{\max_j (c - C_j)}{\sum_j (c - C_j)} \;\ge\; \frac{\rho}{N}</div>
+          <figcaption>The longest-waiting level's chance at every replay, whatever the scores.</figcaption>
+        </figure>
+        <p>A level that is not drawn keeps waiting until it is the longest-waiting, so every seen level is replayed in time, whatever its score. In Table&nbsp;1, D is last in rank and longest-waiting, with a P<sub>S</sub> of about 4<sup>−10</sup> but a P<sub>replay</sub> of 0.066, while A falls from 0.999 to 0.900.</p>
+        <table class="nb-table">
+          <caption>Table&nbsp;1 · <code>plr.py</code>'s four levels, with hand-set scores and draws since each was last drawn, and the chance that the next replay picks each, with P<sub>replay</sub> at β = 0.1 and ρ = 0.1. From the output of <code>uv run plr.py</code> below.</caption>
+          <thead>
+            <tr><th>Level</th><th>Score</th><th>Rank</th><th>Draws since drawn</th><th>P<sub>S</sub>, <span style="text-transform: none">β</span> = 0.1</th><th>P<sub>S</sub>, <span style="text-transform: none">β</span> = 1</th><th>P<sub>C</sub></th><th>P<sub>replay</sub></th></tr>
+          </thead>
+          <tbody>
+            <tr><td>A</td><td>0.47</td><td>1</td><td>1</td><td>0.99901</td><td>0.48</td><td>0.011</td><td>0.900</td></tr>
+            <tr><td>B</td><td>0.03</td><td>3</td><td>0</td><td>0.00002</td><td>0.16</td><td>0</td><td>0.00002</td></tr>
+            <tr><td>C</td><td>0.12</td><td>2</td><td>30</td><td>0.00098</td><td>0.24</td><td>0.330</td><td>0.034</td></tr>
+            <tr><td>D</td><td>0.01</td><td>4</td><td>60</td><td>0.00000</td><td>0.12</td><td>0.659</td><td>0.066</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section data-nb-section="reset" id="reset">
+        <h2>The sampler inside reset</h2>
+        <p><code>plr.py</code> puts these pieces into one class.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">plr.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.10"
+# dependencies = ["numpy==2.5.5"]
+# ///
+"""Prioritized Level Replay's level sampler for a fixed pool of training
+levels: the replay decision, rank prioritization at temperature beta,
+staleness, and their mixture with the staleness coefficient rho."""
+import numpy as np
+
+class LevelSampler:
+    def __init__(self, levels, beta=0.1, rho=0.1, seed=0):
+        self.levels, self.beta, self.rho = list(levels), beta, rho
+        self.index = {level: i for i, level in enumerate(self.levels)}
+        self.scores = np.zeros(len(self.levels))  # S_i, from the latest episode
+        self.last = np.zeros(len(self.levels))    # C_i, the draw that last picked i
+        self.seen = np.zeros(len(self.levels), bool)
+        self.c = 0                                # draws so far
+        self.rng = np.random.default_rng(seed)
+
+    def replay_probs(self):
+        """P_replay = (1 - rho) P_S + rho P_C over the seen levels, 0 elsewhere."""
+        seen = np.flatnonzero(self.seen)
+        order = np.argsort(-self.scores[seen], kind="stable")  # ties by index
+        rank = np.empty(len(seen))
+        rank[order] = np.arange(1, len(seen) + 1)
+        h = (1 / rank) ** (1 / self.beta)
+        stale = self.c - self.last[seen]
+        p = np.zeros(len(self.levels))
+        p[seen] = (1 - self.rho) * h / h.sum() + self.rho * stale / stale.sum()
+        return p
+
+    def sample(self):
+        """Replay with probability |seen| / |pool|, else draw an unseen level."""
+        self.c += 1
+        unseen = np.flatnonzero(~self.seen)
+        if len(unseen) and self.rng.random() &gt;= self.seen.mean():
+            i = self.rng.choice(unseen)
+        else:
+            i = self.rng.choice(len(self.levels), p=self.replay_probs())
+        self.seen[i], self.last[i] = True, self.c
+        return self.levels[i]
+
+    def update(self, level, score):
+        self.scores[self.index[level]] = score
+
+if __name__ == "__main__":
+    sampler = LevelSampler("ABCD")
+    sampler.seen[:], sampler.scores[:] = True, [0.47, 0.03, 0.12, 0.01]
+    sampler.c, sampler.last[:] = 100, [99, 100, 70, 40]  # D was drawn longest ago
+    print(f"{'level':22s}" + "".join(f"{x:&gt;9s}" for x in "ABCD"))
+    print(f"{'score':22s}" + "".join(f"{s:9.2f}" for s in sampler.scores))
+    print(f"{'draws since drawn':22s}" + "".join(f"{sampler.c - c:9.0f}" for c in sampler.last))
+    for label, beta, rho in (("P_S, beta 0.1", 0.1, 0.0), ("P_S, beta 1", 1.0, 0.0),
+                             ("P_C", 0.1, 1.0), ("P_replay, 0.1 and 0.1", 0.1, 0.1)):
+        sampler.beta, sampler.rho = beta, rho
+        print(f"{label:22s}" + "".join(f"{p:9.5f}" for p in sampler.replay_probs()))
+    for n in (3, 200):
+        h = 1 / np.arange(1.0, n + 1) ** 10
+        print(f"beta 0.1, {n} levels: the top-ranked level's P_S is {h[0] / h.sum():.5f}")</code></pre>
+        </figure>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run plr.py</span><span>text</span></div>
+          <pre><code data-language="text">level                         A        B        C        D
+score                      0.47     0.03     0.12     0.01
+draws since drawn             1        0       30       60
+P_S, beta 0.1           0.99901  0.00002  0.00098  0.00000
+P_S, beta 1             0.48000  0.16000  0.24000  0.12000
+P_C                     0.01099  0.00000  0.32967  0.65934
+P_replay, 0.1 and 0.1   0.90020  0.00002  0.03385  0.06593
+beta 0.1, 3 levels: the top-ranked level's P_S is 0.99901
+beta 0.1, 200 levels: the top-ranked level's P_S is 0.99901</code></pre>
+        </figure>
+        <p><code>train.py</code> steps its eight copies with SB3's <code>DummyVecEnv</code>, which runs them in turn in one process.<sup class="nb-cite"><a href="#s3" data-nb-locator="stable_baselines3/common/vec_env/dummy_vec_env.py, DummyVecEnv docstring, lines 17–18" data-nb-url="https://github.com/DLR-RM/stable-baselines3/blob/v2.9.2/stable_baselines3/common/vec_env/dummy_vec_env.py#L17-L18">3</a></sup> It calls a finished copy's <code>reset</code> with no seed and no options,<sup class="nb-cite"><a href="#s3" data-nb-locator="stable_baselines3/common/vec_env/dummy_vec_env.py, DummyVecEnv.step_wait, lines 68–71" data-nb-url="https://github.com/DLR-RM/stable-baselines3/blob/v2.9.2/stable_baselines3/common/vec_env/dummy_vec_env.py#L68-L71">3</a></sup> as Gymnasium's <a href="../reinforcement-learning/vector-environments-and-autoreset.html#next-step">next-step autoreset</a> also does, so nothing outside the copy can hand it a level. <code>BarrierGrid</code> holds the sampler and asks it inside <code>reset</code>, and because the copies share a process they can share one sampler.</p>
+        <p>Scores come from the rollout buffer, which the <code>Scores</code> callback in <code>train.py</code> reads when a rollout ends, just after PPO has computed GAE.<sup class="nb-cite"><a href="#s3" data-nb-locator="stable_baselines3/common/on_policy_algorithm.py, collect_rollouts, lines 262–266" data-nb-url="https://github.com/DLR-RM/stable-baselines3/blob/v2.9.2/stable_baselines3/common/on_policy_algorithm.py#L262-L266">3</a></sup></p>
+        <p><code>train.py</code> keeps SB3's PPO defaults, including γ = 0.99 and λ = 0.95,<sup class="nb-cite"><a href="#s3" data-nb-locator="stable_baselines3/ppo/ppo.py, PPO.__init__, lines 84–95" data-nb-url="https://github.com/DLR-RM/stable-baselines3/blob/v2.9.2/stable_baselines3/ppo/ppo.py#L84-L95">3</a></sup> apart from a rollout of 256 steps per copy, 2,048 in all. After each rollout, until the target is reached, it plays the <a href="../reinforcement-learning/training-an-off-the-shelf-agent.html#two-policies">greedy policy</a> once on each of 200 held-out levels. The listings run with <code>uv run</code> from one folder that also holds <code>levels.py</code>.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">train.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.10"
+# dependencies = ["gymnasium==1.4.0", "stable-baselines3==2.9.2", "torch==2.14.1"]
+#
+# [[tool.uv.index]]
+# name = "pytorch-cpu"
+# url = "https://download.pytorch.org/whl/cpu"
+# explicit = true
+#
+# [tool.uv.sources]
+# torch = { index = "pytorch-cpu", marker = "sys_platform == 'linux'" }
+# ///
+"""Stable-Baselines3's PPO on barrier levels, with an optional level sampler
+that every reset consults and that a callback scores after each rollout."""
+import numpy as np
+import torch
+from barriers import BarrierGrid
+from gymnasium.wrappers import TimeLimit
+from stable_baselines3 import PPO
+from stable_baselines3.common.callbacks import BaseCallback
+from stable_baselines3.common.vec_env import DummyVecEnv
+
+LIMIT, ENVS, ROLLOUT = 40, 8, 256  # a rollout is ENVS x ROLLOUT = 2,048 steps
+HELD_OUT = list(range(100_000, 100_200))
+torch.set_num_threads(1)
+
+class Scores(BaseCallback):
+    """When a rollout ends, gives each episode that ended in it the mean |GAE|
+    of its steps as its level's score. An episode still running carries its
+    sum into the next rollout. Records the levels of ended episodes."""
+
+    def __init__(self, sampler):
+        super().__init__()
+        self.sampler, self.ended = sampler, []  # one list per rollout
+        self.total, self.count = np.zeros(ENVS), np.zeros(ENVS)
+
+    def _on_rollout_start(self):
+        self.levels, self.dones = [], []
+
+    def _on_step(self):  # once per step, so index t matches the buffer's row t
+        # DummyVecEnv keeps a done step's own info, so it names the ended level
+        self.levels.append([info["level"] for info in self.locals["infos"]])
+        self.dones.append(self.locals["dones"].copy())
+        return True
+
+    def _on_rollout_end(self):  # the buffer now holds this rollout's GAE
+        gae, ended = np.abs(self.model.rollout_buffer.advantages), []
+        for t in range(ROLLOUT):
+            self.total, self.count = self.total + gae[t], self.count + 1
+            for j in np.flatnonzero(self.dones[t]):
+                if self.sampler:
+                    self.sampler.update(self.levels[t][j], self.total[j] / self.count[j])
+                ended.append(self.levels[t][j])
+                self.total[j] = self.count[j] = 0
+        self.ended.append(ended)
+
+def held_out_return(model):
+    """The share of held-out levels the greedy policy solves within LIMIT moves."""
+    envs = [BarrierGrid(HELD_OUT) for _ in HELD_OUT]
+    obs = np.array([e.reset(options={"level": l})[0] for e, l in zip(envs, HELD_OUT)])
+    solved = np.zeros(len(envs), bool)
+    for _ in range(LIMIT):
+        moves = model.predict(obs, deterministic=True)[0]
+        for k in np.flatnonzero(~solved):
+            obs[k], _, solved[k], _, _ = envs[k].step(int(moves[k]))
+    return solved.mean()
+
+def train(pool, sampler, seed, steps, target=0.95):
+    """PPO at SB3's defaults apart from the rollout length. Returns the
+    callback and the first step count at which held_out_return reached target."""
+    env = DummyVecEnv([lambda: TimeLimit(BarrierGrid(pool, sampler), LIMIT)] * ENVS)
+    model, scores, reached = PPO("MlpPolicy", env, n_steps=ROLLOUT, seed=seed), Scores(sampler), None
+    while model.num_timesteps &lt; steps:
+        model.learn(ENVS * ROLLOUT, callback=scores, reset_num_timesteps=False)
+        if reached is None and held_out_return(model) &gt;= target:
+            reached = model.num_timesteps
+    return scores, reached</code></pre>
+        </figure>
+      </section>
+
+      <section data-nb-section="runs" id="runs">
+        <h2>Two hundred barrier levels under three samplers</h2>
+        <p><code>compare.py</code> trains PPO for 61,440 steps, 30 rollouts, on 200 levels under three samplers, with seeds 0 to 4. Uniform draws use <code>BarrierGrid</code>'s reset without a sampler, which removes the score. PLR uses the paper's Procgen settings, β = 0.1 and ρ = 0.1,<sup class="nb-cite"><a href="#s1" data-nb-locator="Appendix A, Table 3, p. 13" data-nb-url="https://arxiv.org/pdf/2010.03934v4#page=13">1</a></sup> and a third sampler sets ρ = 0, which removes staleness.</p>
+        <p>At the end of the PLR runs the top level held 0.900 of P<sub>replay</sub> on average, as A does in Table&nbsp;1, so even with staleness nine replays in ten go to the level ranked first. Without staleness it held 0.999, and a run replayed 36 levels on average, about one per rollout, as scores that change only between rollouts predict. The other 164 were never replayed after their first episode. With ρ = 0.1 every level was replayed at least once.</p>
+        <p>PLR's median run saved no steps (Fig.&nbsp;2). It reached a held-out return of 0.95 after 18,432 steps, nine rollouts, as uniform's median run did. Without staleness the median came two rollouts later. On seeds 5 to 9, neither median came sooner than uniform's. Five seeds can't resolve gaps this small. The lesson on an <a href="../reinforcement-learning/training-an-off-the-shelf-agent.html#seeds">off-the-shelf agent</a> wanted a gap to span 3 standard errors before its sign was trusted. Here a gap in mean steps would need about 11,600 steps for PLR against uniform, and 24,400 without staleness, and neither gap is that large. <code>compare.py</code> doesn't break the replays down by barrier length, so these runs can't say whether PLR favored the levels the agent solved some of the time.</p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 150" role="img" aria-label="Steps until the greedy policy first solved 0.95 of the 200 held-out levels, one dot per seed 0 to 4: uniform 12,288 to 20,480 with median 18,432; PLR 12,288 to 30,720 with median 18,432; PLR with ρ = 0 18,432 to 61,440 with median 22,528." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto">
+<line x1="92.0" y1="8" x2="92.0" y2="114" style="stroke: var(--ink-soft); stroke-width: 0.5; stroke-opacity: 0.35"/>
+<text x="92.0" y="129" text-anchor="middle" style="font-family: var(--sans); font-size: 11px; fill: var(--ink-soft)">0</text>
+<line x1="183.9" y1="8" x2="183.9" y2="114" style="stroke: var(--ink-soft); stroke-width: 0.5; stroke-opacity: 0.35"/>
+<text x="183.9" y="129" text-anchor="middle" style="font-family: var(--sans); font-size: 11px; fill: var(--ink-soft)">20,000</text>
+<line x1="275.8" y1="8" x2="275.8" y2="114" style="stroke: var(--ink-soft); stroke-width: 0.5; stroke-opacity: 0.35"/>
+<text x="275.8" y="129" text-anchor="middle" style="font-family: var(--sans); font-size: 11px; fill: var(--ink-soft)">40,000</text>
+<line x1="367.6" y1="8" x2="367.6" y2="114" style="stroke: var(--ink-soft); stroke-width: 0.5; stroke-opacity: 0.35"/>
+<text x="367.6" y="129" text-anchor="middle" style="font-family: var(--sans); font-size: 11px; fill: var(--ink-soft)">60,000</text>
+<line x1="92" y1="114" x2="386" y2="114" style="stroke: var(--ink-soft); stroke-width: 1"/>
+<text x="239.0" y="145" text-anchor="middle" style="font-family: var(--sans); font-size: 11px; fill: var(--ink-soft)">steps until 0.95 of the held-out levels are solved</text>
+<text x="84" y="28" text-anchor="end" style="font-family: var(--sans); font-size: 12px; fill: var(--ink)">uniform</text>
+<circle cx="176.7" cy="24" r="4.5" style="fill: var(--ink-soft); stroke: var(--panel); stroke-width: 1.5"><title>uniform, seed 0: 18,432 steps</title></circle>
+<circle cx="186.1" cy="19" r="4.5" style="fill: var(--ink-soft); stroke: var(--panel); stroke-width: 1.5"><title>uniform, seed 1: 20,480 steps</title></circle>
+<circle cx="148.4" cy="19" r="4.5" style="fill: var(--ink-soft); stroke: var(--panel); stroke-width: 1.5"><title>uniform, seed 2: 12,288 steps</title></circle>
+<circle cx="186.1" cy="29" r="4.5" style="fill: var(--ink-soft); stroke: var(--panel); stroke-width: 1.5"><title>uniform, seed 3: 20,480 steps</title></circle>
+<circle cx="148.4" cy="29" r="4.5" style="fill: var(--ink-soft); stroke: var(--panel); stroke-width: 1.5"><title>uniform, seed 4: 12,288 steps</title></circle>
+<line x1="176.7" y1="11" x2="176.7" y2="37" style="stroke: var(--ink); stroke-width: 2; stroke-linecap: round"><title>uniform median: 18,432 steps</title></line>
+<text x="84" y="64" text-anchor="end" style="font-family: var(--sans); font-size: 12px; fill: var(--ink)">PLR</text>
+<circle cx="157.9" cy="60" r="4.5" style="fill: var(--chart-1); stroke: var(--panel); stroke-width: 1.5"><title>PLR, seed 0: 14,336 steps</title></circle>
+<circle cx="233.1" cy="60" r="4.5" style="fill: var(--chart-1); stroke: var(--panel); stroke-width: 1.5"><title>PLR, seed 1: 30,720 steps</title></circle>
+<circle cx="176.7" cy="60" r="4.5" style="fill: var(--chart-1); stroke: var(--panel); stroke-width: 1.5"><title>PLR, seed 2: 18,432 steps</title></circle>
+<circle cx="204.9" cy="60" r="4.5" style="fill: var(--chart-1); stroke: var(--panel); stroke-width: 1.5"><title>PLR, seed 3: 24,576 steps</title></circle>
+<circle cx="148.4" cy="60" r="4.5" style="fill: var(--chart-1); stroke: var(--panel); stroke-width: 1.5"><title>PLR, seed 4: 12,288 steps</title></circle>
+<line x1="176.7" y1="47" x2="176.7" y2="73" style="stroke: var(--ink); stroke-width: 2; stroke-linecap: round"><title>PLR median: 18,432 steps</title></line>
+<text x="84" y="100" text-anchor="end" style="font-family: var(--sans); font-size: 12px; fill: var(--ink)">PLR, ρ = 0</text>
+<circle cx="195.5" cy="91" r="4.5" style="fill: var(--chart-2); stroke: var(--panel); stroke-width: 1.5"><title>PLR, ρ = 0, seed 0: 22,528 steps</title></circle>
+<circle cx="195.5" cy="101" r="4.5" style="fill: var(--chart-2); stroke: var(--panel); stroke-width: 1.5"><title>PLR, ρ = 0, seed 1: 22,528 steps</title></circle>
+<circle cx="176.7" cy="96" r="4.5" style="fill: var(--chart-2); stroke: var(--panel); stroke-width: 1.5"><title>PLR, ρ = 0, seed 2: 18,432 steps</title></circle>
+<circle cx="261.3" cy="96" r="4.5" style="fill: var(--chart-2); stroke: var(--panel); stroke-width: 1.5"><title>PLR, ρ = 0, seed 3: 36,864 steps</title></circle>
+<circle cx="374.2" cy="96" r="4.5" style="fill: var(--chart-2); stroke: var(--panel); stroke-width: 1.5"><title>PLR, ρ = 0, seed 4: 61,440 steps</title></circle>
+<line x1="195.5" y1="83" x2="195.5" y2="109" style="stroke: var(--ink); stroke-width: 2; stroke-linecap: round"><title>PLR, ρ = 0 median: 22,528 steps</title></line>
+</svg>
+          <figcaption>Fig.&nbsp;2 · Steps to a held-out return of 0.95 for seeds 0 to 4, with a bar at each median. The return is measured after each 2,048-step rollout, and every run reached 0.95 within its 61,440 steps. From the output of <code>uv run compare.py</code> below.</figcaption>
+        </figure>
+        <p>The authors trained PPO for 25M steps on 200 levels of each of Procgen's 16 games, about 400 times this lesson's budget. They divided each run's test return on a game by uniform's average there and averaged over the games. PLR scored 128.3 ± 5.8% of uniform, a mean and standard deviation over 10 runs, and 124.3 ± 4.7% over 3 runs on three MiniGrid grid worlds.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 4, p. 5; Table 2, p. 7; Appendix A.2, p. 12" data-nb-url="https://arxiv.org/pdf/2010.03934v4#page=7">1</a></sup></p>
+        <details>
+          <summary><code>compare.py</code>, complete, and its output</summary>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">compare.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.10"
+# dependencies = ["gymnasium==1.4.0", "stable-baselines3==2.9.2", "torch==2.14.1"]
+#
+# [[tool.uv.index]]
+# name = "pytorch-cpu"
+# url = "https://download.pytorch.org/whl/cpu"
+# explicit = true
+#
+# [tool.uv.sources]
+# torch = { index = "pytorch-cpu", marker = "sys_platform == 'linux'" }
+# ///
+"""Trains PPO on 200 barrier levels with three samplers, four runs at a time:
+uniform draws (no score), PLR at beta 0.1 and rho 0.1, and PLR with rho 0
+(no staleness). Seed k trains on level seeds 1000k to 1000k + 199.
+
+uv run compare.py                seeds 0 to 4
+  --seeds 5 6 7 8 9              other seeds
+"""
+import argparse
+from multiprocessing import Pool
+
+import numpy as np
+from plr import LevelSampler
+from train import train
+
+POOL, STEPS = 200, 61_440
+SAMPLERS = {"uniform": None, "PLR": 0.1, "PLR, rho 0": 0.0}  # name: rho
+
+def run(job):
+    name, seed = job
+    pool, rho = list(range(1000 * seed, 1000 * seed + POOL)), SAMPLERS[name]
+    sampler = None if rho is None else LevelSampler(pool, beta=0.1, rho=rho, seed=seed)
+    scores, reached = train(pool, sampler, seed, STEPS)
+    played = np.array([level - pool[0] for ended in scores.ended for level in ended])
+    once = (np.bincount(played, minlength=POOL) &lt;= 1).sum()
+    top = sampler.replay_probs().max() if sampler else 1 / POOL
+    return name, reached or np.inf, (once, top)
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--seeds", type=int, nargs="+", default=list(range(5)))
+    seeds = parser.parse_args().seeds
+    with Pool(4) as workers:
+        results = workers.map(run, [(name, s) for name in SAMPLERS for s in seeds])
+    rows = {name: [r for r in results if r[0] == name] for name in SAMPLERS}
+    print(f"seeds {seeds[0]}-{seeds[-1]}, {STEPS:,} steps each")
+    print("steps until the greedy policy first solves 0.95 of the 200 held-out levels")
+    print(f"{'':12s}" + "".join(f"{f'seed {s}':&gt;9s}" for s in seeds) + f"{'median':&gt;9s}")
+    for name, runs in rows.items():
+        steps = [r[1] for r in runs] + [np.median([r[1] for r in runs])]
+        print(f"{name:12s}" + "".join(f"{x:9,.0f}" if x &lt; np.inf else f"{'never':&gt;9s}" for x in steps))
+    base = np.array([r[1] for r in rows["uniform"]])
+    print("\nagainst uniform   gap in mean steps   3 standard errors")
+    for name in ("PLR", "PLR, rho 0"):
+        steps = np.array([r[1] for r in rows[name]])
+        se = np.sqrt((steps.var(ddof=1) + base.var(ddof=1)) / len(seeds))  # of the gap
+        print(f"{name:12s}{steps.mean() - base.mean():+23,.0f}{3 * se:20,.0f}")
+    print("\nmean over seeds   levels played   P_replay of the top")
+    print("                  at most once    level, at the end")
+    for name, runs in rows.items():
+        once, top = np.mean([r[2] for r in runs], axis=0)
+        print(f"{name:12s}{once:14.0f}{top:20.3f}")</code></pre>
+        </figure>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run compare.py</span><span>text</span></div>
+          <pre><code data-language="text">seeds 0-4, 61,440 steps each
+steps until the greedy policy first solves 0.95 of the 200 held-out levels
+               seed 0   seed 1   seed 2   seed 3   seed 4   median
+uniform        18,432   20,480   12,288   20,480   12,288   18,432
+PLR            14,336   30,720   18,432   24,576   12,288   18,432
+PLR, rho 0     22,528   22,528   18,432   36,864   61,440   22,528
+
+against uniform   gap in mean steps   3 standard errors
+PLR                          +3,277              11,625
+PLR, rho 0                  +15,565              24,406
+
+mean over seeds   levels played   P_replay of the top
+                  at most once    level, at the end
+uniform                  0               0.005
+PLR                      0               0.900
+PLR, rho 0             164               0.999</code></pre>
+        </figure>
+        </details>
+        <aside class="nb-note">
+          <span class="nb-note-label">Problems</span>
+          <p>1. Try β = 1 and ρ = 0.3. In a pool of 200 seen levels with distinct scores, what share of replays does the top-ranked level get just after it was drawn?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>At β = 1 the weights are 1/r, so the top level's P<sub>S</sub> is 1/H<sub>200</sub>, where H<sub>200</sub> = 1 + 1/2 + … + 1/200 = 5.878. That is 0.170. Just after it is drawn its staleness count is 0, so P<sub>replay</sub> gives it 0.7 × 0.170 = 0.119.</p>
+          </details>
+          <p>2. Replace every score with the same constant, a first guess at removing the score. What does <code>plr.py</code>'s sampler do at β = 0.1 and ρ = 0? What would the paper's proportional prioritization, h(S<sub>i</sub>) = S<sub>i</sub>, do?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>A stable argsort keeps tied scores in pool order, so the seen level earliest in the pool gets rank 1 and 0.999 of every replay: the same near-greedy distribution, with an arbitrary winner. Proportional weights S<sub>i</sub><sup>1/β</sup> are all equal, so P<sub>S</sub> becomes uniform. Under rank prioritization, removing the score takes a separate uniform sampler, which is why <code>compare.py</code>'s baseline uses <code>BarrierGrid</code>'s own draw.</p>
+          </details>
+        </aside>
+      </section>
+
+      <section class="nb-bookend" data-nb-section="takeaway" id="takeaway">
+        <p class="nb-bookend-name">The takeaway</p>
+        <div class="nb-bookend-rule"></div>
+        <p>PLR scores a level by the mean |GAE| of its latest episode and replays levels by the rank of that score. At β = 0.1 the top-ranked level takes more than 0.999 of P<sub>S</sub> in a pool of any size. When scores update once per rollout, as in the authors' code, a run without staleness replays about one level per rollout. Staleness at ρ gives the longest-waiting level at least ρ/N of every replay, so every seen level is replayed in time. On 200 LevelGrid barrier levels, removing it left about four levels in five never replayed, and PLR with staleness reached 0.95 held-out return no sooner than uniform draws.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Go deeper</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="https://arxiv.org/abs/2010.03934">Jiang, Grefenstette and Rocktäschel, Prioritized Level Replay</a>: Section 3 and Algorithm 2 define the sampler, and Appendix B.1 has the ablation in which scores alone and staleness alone both fall below uniform sampling.</dd>
+          <dt>02</dt>
+          <dd><a href="https://github.com/facebookresearch/level-replay">facebookresearch/level-replay</a>: the authors' code. PLR needs the README's flags, because the argparse defaults sample uniformly, and the paper's ρ is <code>--staleness_coef</code>, while <code>--level_replay_rho</code> sets a warm start.</dd>
+          <dt>03</dt>
+          <dd><a href="https://arxiv.org/abs/2110.02439">Jiang, Dennis, Parker-Holder, Foerster, Grefenstette and Rocktäschel, Replay-Guided Adversarial Environment Design</a>: Section 4 for robust PLR, which trains only on replayed levels and only scores new ones, and the regret argument for doing so.</dd>
+          <dt>04</dt>
+          <dd><a href="https://arxiv.org/abs/2408.15099">Rutherford and colleagues, No Regrets: Investigating and Improving Regret Approximations for Curriculum Discovery</a>: Section 4.2 and the appendix on score functions, for a level-by-level test of how well PLR's scores track what an agent can still learn.</dd>
+        </dl>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1"><a data-nb-source data-nb-kind="primary" data-nb-locator="Section 3, Eqs. 1–4 and Algorithm 2, pp. 3–4; Sections 4 and 5.1, p. 5; Figure 3, p. 6; Table 2, p. 7; Appendices A.1 and A.2 and Table 3, pp. 12–13; Appendix B.1, p. 14" data-nb-note="Proceedings of the 38th International Conference on Machine Learning, PMLR 139, 2021. Read as arXiv 2010.03934v4, 12 Jun 2021, the camera-ready version." href="https://arxiv.org/abs/2010.03934">ICML 2021 · Minqi Jiang, Edward Grefenstette and Tim Rocktäschel, Prioritized Level Replay</a></li>
+          <li id="s2"><a data-nb-source data-nb-kind="primary" data-nb-locator="level_replay/level_sampler.py, lines 120–126; train.py, line 183" data-nb-note="The paper's own code, linked from its p. 2, read at commit ccecf45, the repository's only commit. License CC-BY-NC 4.0." href="https://github.com/facebookresearch/level-replay/tree/ccecf452ee3342217ece964aaf10c2831625f9b3">GitHub · facebookresearch, level-replay, the code for Prioritized Level Replay</a></li>
+          <li id="s3"><a data-nb-source data-nb-kind="primary" data-nb-locator="common/vec_env/dummy_vec_env.py, lines 17–18 and 68–71; common/on_policy_algorithm.py, lines 262–266; common/buffers.py, lines 403–438; ppo/ppo.py, lines 84–95" data-nb-note="Read at tag v2.9.2, the current release, uploaded 2026-10-26." href="https://github.com/DLR-RM/stable-baselines3/tree/v2.9.2">GitHub · DLR-RM, Stable-Baselines3 2.9.2 source</a></li>
+          <li id="s4"><a data-nb-source data-nb-kind="primary" data-nb-locator="Section 4.2, p. 5; Appendix F, Figure 13a, p. 21" data-nb-note="arXiv 2408.15099v3, 29 Oct 2024. The study measures PLR's scores in its own environment; it is not by PLR's authors." href="https://arxiv.org/abs/2408.15099">arXiv · Alexander Rutherford, Michael Beukman, Timon Willi, Bruno Lacerda, Nick Hawes and Jakob Foerster, No Regrets: Investigating and Improving Regret Approximations for Curriculum Discovery, 2024</a></li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
