@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>One of seven KDD 2024 recommenders reliably beats tuned baselines · Feature</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "feature",
+        "slug": "kdd-2024-recommender-baselines",
+        "template": "article",
+        "title": "One of seven KDD 2024 recommenders reliably beats tuned baselines",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-26",
+        "tags": ["recommender-systems", "reproducibility", "evaluation"],
+        "sources": 10,
+        "words": 1198,
+        "reading_minutes": 5,
+        "dek": "For three of the other six, the published numbers themselves lose to the tuned baselines in most comparisons, so no rerun of the code could have rescued those claims.",
+        "harness": "Claude Code",
+        "model": "Claude"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Feature</div>
+        <h1 class="nb-title">
+          One of seven KDD 2024 recommenders reliably beats tuned baselines
+        </h1>
+        <p class="nb-dekline">
+          For three of the other six, the published numbers themselves lose to the tuned baselines in most comparisons, so no rerun of the code could have rescued those claims.
+        </p>
+        <div class="nb-byline">
+          <span>5 min read</span><span>2026-12-26</span>
+        </div>
+      </header>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>Rerunning KDD 2024's recommenders</h2>
+        <p>
+          Seven recommender methods from KDD 2024 have been rerun against 13 simple baselines, each tuned by its own search. One, the
+          graph-filtering method SGFCF, still beats every baseline on 12 of its
+          16 metric values.<sup class="nb-cite"><a href="#s1">1</a></sup>
+          BoxGNN leads on MovieLens and mostly on LastFM, and loses on E-Shop. The
+          other five do not beat the baselines, though one, DCF, never claimed
+          to. For three of the five, the shortfall is already in their
+          published numbers.
+        </p>
+        <p>
+          The audit is a preprint posted on 13 December by Michael Benigni and
+          colleagues at Politecnico di Milano and the University of Klagenfurt,
+          updating the group's 2019 and 2021 audits.<sup
+            class="nb-cite"
+            ><a href="#s1">1</a></sup
+          ><sup class="nb-cite"><a href="#s2">2</a></sup
+          ><sup class="nb-cite"><a href="#s3">3</a></sup> Its baselines run
+          from TopPop and item kNN to SLIM, EASE-R and MultVAE. Each gets a
+          50-configuration Bayesian search on validation data and is scored
+          under the original paper's split, metrics and cutoffs. A metric
+          value counts as reproduced when five runs of the ported method land
+          within 2% of the published figure on average. The preprint has not
+          been peer reviewed.
+        </p>
+      </section>
+
+      <section data-nb-section="fail-separately" id="fail-separately">
+        <h2>Reproduction and baseline strength fail separately</h2>
+        <figure class="nb-figure">
+          <svg
+            role="img"
+            aria-label="For each of seven methods, a bar shows the share of metric values reproduced within 2 percent, and a ring and a dot show the share of comparisons won against all tuned baselines on published numbers and on reruns. SGFCF: 62.5 percent reproduced, wins 62.5 then 75 percent. BoxGNN: 41.7 percent, wins 58.3 both ways. CDR: 0 percent, wins 33.3 then 0. SCCF: 33.3 percent, wins 20.8 then 8.3. POGCN: 0 percent, wins 4.5 then 0. DCF: 14.6 percent, wins 4.2 then 0. RGCL: 0 percent, wins 0 both ways."
+            viewBox="0 0 400 290"
+            style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"
+          >
+            <g style="font-family: var(--sans); font-size: 11px; font-weight: 600; fill: var(--ink)">
+              <text x="70" y="16">Reproduced within 2%</text>
+              <text x="220" y="16">Beats every tuned baseline</text>
+            </g>
+            <g style="font-family: var(--sans); font-size: 10px; fill: var(--ink-soft)">
+              <circle cx="225" cy="31" r="4.5" style="fill: none; stroke: var(--chart-2); stroke-width: 2" />
+              <text x="233" y="35">published</text>
+              <circle cx="295" cy="31" r="3.5" style="fill: var(--chart-2)" />
+              <text x="303" y="35">rerun</text>
+            </g>
+            <g style="stroke: var(--ink-soft); stroke-opacity: 0.35; stroke-width: 1">
+              <line x1="70" y1="46" x2="70" y2="256" />
+              <line x1="130" y1="46" x2="130" y2="256" />
+              <line x1="190" y1="46" x2="190" y2="256" />
+              <line x1="220" y1="46" x2="220" y2="256" />
+              <line x1="260" y1="46" x2="260" y2="256" />
+              <line x1="300" y1="46" x2="300" y2="256" />
+              <line x1="340" y1="46" x2="340" y2="256" />
+              <line x1="380" y1="46" x2="380" y2="256" />
+            </g>
+            <g style="font-family: var(--sans); font-size: 10px; fill: var(--ink-soft)" text-anchor="middle">
+              <text x="70" y="272">0</text>
+              <text x="130" y="272">50</text>
+              <text x="190" y="272">100%</text>
+              <text x="220" y="272">0</text>
+              <text x="260" y="272">25</text>
+              <text x="300" y="272">50</text>
+              <text x="340" y="272">75</text>
+              <text x="380" y="272">100%</text>
+            </g>
+            <g style="font-family: var(--sans); font-size: 10px; fill: var(--ink-soft)">
+              <g>
+                <text x="4" y="66" style="font-size: 11.5px; fill: var(--ink)">SGFCF</text>
+                <rect x="70" y="56" width="75" height="12" style="fill: var(--chart-1)" />
+                <text x="149" y="66">62.5</text>
+                <line x1="320" y1="62" x2="340" y2="62" style="stroke: var(--chart-2); stroke-width: 2" />
+                <circle cx="320" cy="62" r="5.5" style="fill: none; stroke: var(--chart-2); stroke-width: 2" />
+                <circle cx="340" cy="62" r="3.5" style="fill: var(--chart-2)" />
+                <text x="349" y="66">62.5→75</text>
+              </g>
+              <g>
+                <text x="4" y="96" style="font-size: 11.5px; fill: var(--ink)">BoxGNN</text>
+                <rect x="70" y="86" width="50" height="12" style="fill: var(--chart-1)" />
+                <text x="124" y="96">41.7</text>
+                <circle cx="313.3" cy="92" r="5.5" style="fill: none; stroke: var(--chart-2); stroke-width: 2" />
+                <circle cx="313.3" cy="92" r="3.5" style="fill: var(--chart-2)" />
+                <text x="323" y="96">58.3</text>
+              </g>
+              <g>
+                <text x="4" y="126" style="font-size: 11.5px; fill: var(--ink)">CDR ‡</text>
+                <text x="74" y="126">0</text>
+                <line x1="220" y1="122" x2="273.3" y2="122" style="stroke: var(--chart-2); stroke-width: 2" />
+                <circle cx="273.3" cy="122" r="5.5" style="fill: none; stroke: var(--chart-2); stroke-width: 2" />
+                <circle cx="220" cy="122" r="3.5" style="fill: var(--chart-2)" />
+                <text x="283" y="126">33.3→0</text>
+              </g>
+              <g>
+                <text x="4" y="156" style="font-size: 11.5px; fill: var(--ink)">SCCF</text>
+                <rect x="70" y="146" width="40" height="12" style="fill: var(--chart-1)" />
+                <text x="114" y="156">33.3</text>
+                <line x1="233.3" y1="152" x2="253.3" y2="152" style="stroke: var(--chart-2); stroke-width: 2" />
+                <circle cx="253.3" cy="152" r="5.5" style="fill: none; stroke: var(--chart-2); stroke-width: 2" />
+                <circle cx="233.3" cy="152" r="3.5" style="fill: var(--chart-2)" />
+                <text x="263" y="156">20.8→8.3</text>
+              </g>
+              <g>
+                <text x="4" y="186" style="font-size: 11.5px; fill: var(--ink)">POGCN</text>
+                <text x="74" y="186">0</text>
+                <circle cx="227.2" cy="182" r="5.5" style="fill: none; stroke: var(--chart-2); stroke-width: 2" />
+                <circle cx="220" cy="182" r="3.5" style="fill: var(--chart-2)" />
+                <text x="237" y="186">4.5→0</text>
+              </g>
+              <g>
+                <text x="4" y="216" style="font-size: 11.5px; fill: var(--ink)">DCF *</text>
+                <rect x="70" y="206" width="17.5" height="12" style="fill: var(--chart-1)" />
+                <text x="91" y="216">14.6</text>
+                <circle cx="226.7" cy="212" r="5.5" style="fill: none; stroke: var(--chart-2); stroke-width: 2" />
+                <circle cx="220" cy="212" r="3.5" style="fill: var(--chart-2)" />
+                <text x="237" y="216">4.2→0</text>
+              </g>
+              <g>
+                <text x="4" y="246" style="font-size: 11.5px; fill: var(--ink)">RGCL †</text>
+                <text x="74" y="246">0</text>
+                <circle cx="220" cy="242" r="5.5" style="fill: none; stroke: var(--chart-2); stroke-width: 2" />
+                <circle cx="220" cy="242" r="3.5" style="fill: var(--chart-2)" />
+                <text x="230" y="246">0</text>
+              </g>
+            </g>
+          </svg>
+          <figcaption>
+            Fig. 1 · Share of metric values reproduced (left) and of comparisons won against every tuned baseline, on published numbers and reruns (right). * DCF claims gains over other denoising schemes, not
+            general recommenders. † One of five datasets. ‡ Two of three. Data: the preprint's
+            Table 2.<sup class="nb-cite"><a href="#s1">1</a></sup>
+          </figcaption>
+        </figure>
+        <p>
+          Read the rings first. On the numbers their authors printed, SCCF,
+          POGCN and RGCL win at most 21% of comparisons, so a perfect
+          reproduction would leave them there. CDR alone wins a real share on its published numbers, 4 of 12 values, and none on reruns.
+        </p>
+        <p>
+          RGCL released no datasets, so only a MovieLens-1M split could be rebuilt, and a default-hyperparameter run there says nothing about a tuned RGCL. The usable comparison, which the audit says to read with caution, is RGCL's published 0.2901
+          Recall@20, 3.69% above SimGCL,<sup class="nb-cite"
+            ><a href="#s4">4</a></sup
+          >
+          against which the audit's tuned EASE-R reaches 0.3039 and leads on
+          all six metrics.<sup class="nb-cite"><a href="#s1">1</a></sup> DCF claims to
+          reduce the harm noisy interactions do to four backbone models,
+          measured against other denoising schemes.<sup class="nb-cite"
+            ><a href="#s5">5</a></sup
+          >
+          The audit never ran those backbones without DCF, so it did not test
+          that claim.
+        </p>
+      </section>
+
+      <section data-nb-section="published-wins" id="published-wins">
+        <h2>Where the published wins came from</h2>
+        <p>
+          Every paper but DCF claims state-of-the-art results in every setting
+          it reports.<sup class="nb-cite"><a href="#s1">1</a></sup> For three,
+          paired numbers show where the published win came from.
+        </p>
+        <figure class="nb-figure">
+          <svg
+            role="img"
+            aria-label="Three number lines of Recall@20. SCCF on Gowalla: MultVAE as SCCF reported it scores 0.1775, SCCF 0.2185, MultVAE tuned by the audit 0.2303. POGCN on Taobao purchases: LightGCN trained on purchases only 0.0059, the best baseline in POGCN's paper 0.0324, POGCN 0.0396, RP3beta tuned by the audit 0.1398. CDR on Youshu: AGFN, the best baseline in CDR's paper, 0.0981, CDR 0.1299, TopPop 0.1905."
+            viewBox="0 0 400 336"
+            style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"
+          >
+            <g style="font-family: var(--sans); font-size: 11.5px; font-weight: 600; fill: var(--ink)">
+              <text x="4" y="14">SCCF · Gowalla · weak reported baseline</text>
+              <text x="4" y="126">POGCN · Taobao purchases · less training data</text>
+              <text x="4" y="238">CDR · Youshu · no popularity baseline</text>
+            </g>
+            <g style="stroke: var(--ink-soft); stroke-width: 1.2">
+              <line x1="20" y1="66" x2="380" y2="66" />
+              <line x1="20" y1="178" x2="380" y2="178" />
+              <line x1="20" y1="290" x2="380" y2="290" />
+            </g>
+            <g style="stroke: var(--ink-soft); stroke-width: 1">
+              <line x1="20" y1="62" x2="20" y2="70" />
+              <line x1="110" y1="62" x2="110" y2="70" />
+              <line x1="200" y1="62" x2="200" y2="70" />
+              <line x1="290" y1="62" x2="290" y2="70" />
+              <line x1="380" y1="62" x2="380" y2="70" />
+              <line x1="20" y1="174" x2="20" y2="182" />
+              <line x1="140" y1="174" x2="140" y2="182" />
+              <line x1="260" y1="174" x2="260" y2="182" />
+              <line x1="380" y1="174" x2="380" y2="182" />
+              <line x1="20" y1="286" x2="20" y2="294" />
+              <line x1="110" y1="286" x2="110" y2="294" />
+              <line x1="200" y1="286" x2="200" y2="294" />
+              <line x1="290" y1="286" x2="290" y2="294" />
+              <line x1="380" y1="286" x2="380" y2="294" />
+            </g>
+            <g style="font-family: var(--sans); font-size: 9.5px; fill: var(--ink-soft)" text-anchor="middle">
+              <text x="20" y="80">0.15</text>
+              <text x="110" y="80">0.175</text>
+              <text x="200" y="80">0.20</text>
+              <text x="290" y="80">0.225</text>
+              <text x="380" y="80">0.25</text>
+              <text x="20" y="192">0</text>
+              <text x="140" y="192">0.05</text>
+              <text x="260" y="192">0.10</text>
+              <text x="380" y="192">0.15</text>
+              <text x="20" y="304">0</text>
+              <text x="110" y="304">0.05</text>
+              <text x="200" y="304">0.10</text>
+              <text x="290" y="304">0.15</text>
+              <text x="380" y="304">0.20</text>
+            </g>
+            <g style="fill: none; stroke: var(--chart-2); stroke-width: 2">
+              <circle cx="119" cy="66" r="5.5" />
+              <circle cx="34.2" cy="178" r="5.5" />
+              <circle cx="97.8" cy="178" r="5.5" />
+              <circle cx="196.6" cy="290" r="5.5" />
+            </g>
+            <g style="fill: var(--chart-2)">
+              <circle cx="309.1" cy="66" r="5" />
+              <circle cx="355.5" cy="178" r="5" />
+              <circle cx="362.9" cy="290" r="5" />
+            </g>
+            <g style="fill: var(--chart-1)">
+              <rect x="261.1" y="60.5" width="11" height="11" />
+              <rect x="109.5" y="172.5" width="11" height="11" />
+              <rect x="248.3" y="284.5" width="11" height="11" />
+            </g>
+            <g style="stroke: var(--chart-2); stroke-width: 1.5; fill: none">
+              <path d="M126 54 L300 54" />
+              <path d="M294 50 L301 54 L294 58" />
+            </g>
+            <g style="font-family: var(--sans); font-size: 10px; fill: var(--ink)">
+              <text x="119" y="34" text-anchor="middle">MultVAE, SCCF paper</text>
+              <text x="119" y="46" text-anchor="middle">0.1775</text>
+              <text x="309" y="34" text-anchor="middle">MultVAE, audit-tuned</text>
+              <text x="309" y="46" text-anchor="middle">0.2303</text>
+              <text x="214" y="46" text-anchor="middle" style="fill: var(--chart-2); font-weight: 600">+29.7%</text>
+              <text x="266.6" y="98" text-anchor="middle">SCCF 0.2185</text>
+              <text x="28" y="146">LightGCN, POGCN paper,</text>
+              <text x="28" y="158">purchases only: 0.0059</text>
+              <text x="362" y="146" text-anchor="end">RP3beta, audit-tuned,</text>
+              <text x="362" y="158" text-anchor="end">no behaviour labels: 0.1398</text>
+              <text x="108" y="210">POGCN 0.0396</text>
+              <text x="100" y="204" text-anchor="end">best in POGCN</text>
+              <text x="100" y="216" text-anchor="end">paper: 0.0324</text>
+              <text x="202" y="258" text-anchor="end">AGFN, best in</text>
+              <text x="202" y="270" text-anchor="end">CDR paper: 0.0981</text>
+              <text x="368" y="258" text-anchor="end">TopPop in the audit,</text>
+              <text x="368" y="270" text-anchor="end">not in CDR paper: 0.1905</text>
+              <text x="253.8" y="322" text-anchor="middle">CDR 0.1299</text>
+            </g>
+          </svg>
+          <figcaption>
+            Fig. 2 · Recall@20: each method as published (square), a baseline
+            as its paper reported it (ring) and a baseline as the audit ran it
+            (dot). The top axis starts at 0.15.<sup class="nb-cite"
+              ><a href="#s6">6</a></sup
+            ><sup class="nb-cite"><a href="#s7">7</a></sup
+            ><sup class="nb-cite"><a href="#s8">8</a></sup
+            ><sup class="nb-cite"><a href="#s1">1</a></sup>
+          </figcaption>
+        </figure>
+        <p>
+          SCCF says it "consistently outperforms competing approaches" while running every model at embedding size 64.<sup class="nb-cite"
+            ><a href="#s6">6</a></sup
+          >
+          Tuned by the audit on an equivalent split, MultVAE gains about 30% to
+          33% over SCCF's reported MultVAE on Gowalla, Beauty and Yelp, and
+          passes SCCF on all three.<sup class="nb-cite"><a href="#s1">1</a></sup>
+        </p>
+        <p>
+          POGCN reports "significant improvements across all types of
+          behaviors".<sup class="nb-cite"><a href="#s7">7</a></sup> Its
+          single-behaviour baselines each trained on one behaviour, so its
+          purchase-predicting LightGCN saw only purchases. The audit's
+          baselines ignore behaviour labels, and its RP3beta scores 3.5 times
+          POGCN's published figure.<sup class="nb-cite"><a href="#s1">1</a></sup>
+          The gap is at least partly about what each baseline saw.
+        </p>
+        <p>
+          CDR reports an average gain of 31.92% on Youshu.<sup class="nb-cite"
+            ><a href="#s8">8</a></sup
+          >
+          Its split trains on 5% of interactions to simulate a near cold start,
+          and its baselines include no popularity ranking. On that split,
+          TopPop beats CDR's published score by 47%.<sup class="nb-cite"
+            ><a href="#s1">1</a></sup
+          >
+        </p>
+        <p>
+          The audit's authors guess that the papers ran baselines at default
+          hyperparameters, and label it speculation. In POGCN and CDR the fault lies at least partly in the setup, which tuning would not fix.<sup class="nb-cite"
+            ><a href="#s1">1</a></sup
+          >
+        </p>
+      </section>
+
+      <section data-nb-section="since-2019" id="since-2019">
+        <h2>Has anything changed since 2019?</h2>
+        <p>
+          The baseline result has not moved. The reproducibility counts do not
+          compare, because the test changed.
+        </p>
+        <table class="nb-table">
+          <caption>
+            The 2026 shares count metric values; the earlier audits count
+            papers.<sup class="nb-cite"><a href="#s2">2</a></sup
+            ><sup class="nb-cite"><a href="#s3">3</a></sup
+            ><sup class="nb-cite"><a href="#s1">1</a></sup>
+          </caption>
+          <thead>
+            <tr>
+              <th>Audit</th>
+              <th class="txt">Beat tuned baselines</th>
+              <th class="txt">"Reproduced" meant</th>
+              <th>Reproduced</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>2019</td>
+              <td class="txt">1 of 7, short of a tuned linear method</td>
+              <td class="txt">Runnable code, available data</td>
+              <td>7 of 18</td>
+            </tr>
+            <tr>
+              <td>2021</td>
+              <td class="txt">1 of 12, on one dataset</td>
+              <td class="txt">Same</td>
+              <td>12 of 26</td>
+            </tr>
+            <tr>
+              <td>2026</td>
+              <td class="txt">1 of 7, in most settings</td>
+              <td class="txt">Within 2% per metric value</td>
+              <td>0–62.5%</td>
+            </tr>
+          </tbody>
+        </table>
+        <p>
+          By the old test all seven KDD papers would count, since each released
+          runnable code and had at least one rebuildable dataset.<sup class="nb-cite"
+            ><a href="#s1">1</a></sup
+          >
+        </p>
+        <p>
+          "Tuned" here means 50 trials, a budget that favours the proposed
+          methods, which kept their authors' hyperparameters. Run on SGFCF, the
+          same search found configurations typically 5% to 15% weaker than the released
+          ones and cut SGFCF's wins from 12 of 16 to 2 of 16, though it stayed among the three strongest methods almost everywhere.<sup
+            class="nb-cite"
+            ><a href="#s1">1</a></sup
+          >
+        </p>
+        <p>
+          The preprint covers one venue's 2024 research track, using its
+          authors' own framework and baselines. Outside that group, Google's Rendle
+          and colleagues reran matrix factorisation on MovieLens 10M in 2019 at
+          an RMSE of 0.7720, beating several newer methods and the 0.8256 reported earlier for regularised SVD.<sup class="nb-cite"><a href="#s9">9</a></sup>
+          Anelli and colleagues found the reverse in 2023: once strong graph
+          models were replicated, classic baselines were best on none of three
+          datasets.<sup class="nb-cite"><a href="#s10">10</a></sup>
+        </p>
+        <p>
+          None of the seven teams had responded publicly by 26 December. The audit
+          emailed four and heard from one, CDR's, which could no longer supply
+          its LastFM data.<sup class="nb-cite"><a href="#s1">1</a></sup>
+        </p>
+        <p>
+          Two faults in Fig. 2, baselines trained on less data and a missing
+          popularity baseline, show in a paper's setup section. The third, a reported baseline far below its tuned score,
+          needs a rerun, and none of the seven papers released its baselines'
+          hyperparameters.<sup class="nb-cite"><a href="#s1">1</a></sup>
+        </p>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="§2; §3.1 Tables 1-2; §3.2.1-3.2.7; §4; Appendix C.1.1; Tables 31, 33-36, 41, 51"
+              href="https://arxiv.org/abs/2612.20728"
+              >arXiv · Benigni et al., "Keep Defeating Defaults?" (2026)</a
+            >
+          </li>
+          <li id="s2">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="Abstract; §2; Table 1"
+              href="https://arxiv.org/abs/1907.06902"
+              >RecSys 2019 · Ferrari Dacrema et al., "Are We Really Making Much
+              Progress?"</a
+            >
+          </li>
+          <li id="s3">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="Abstract; §1; Table 1"
+              href="https://arxiv.org/abs/1911.07698"
+              >ACM TOIS 2021 · Ferrari Dacrema et al., "A Troubling Analysis of
+              Reproducibility and Progress in Recommender Systems Research"</a
+            >
+          </li>
+          <li id="s4">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="§5.2; Table 1, ML-1M"
+              href="https://arxiv.org/abs/2407.10184"
+              >KDD 2024 · Tang et al., RGCL</a
+            >
+          </li>
+          <li id="s5">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="§4.1.3; §4.2"
+              href="https://arxiv.org/abs/2405.11272"
+              >KDD 2024 · He et al., DCF</a
+            >
+          </li>
+          <li id="s6">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="§6.1.3; §6.2; Table 3"
+              href="https://arxiv.org/abs/2406.13996"
+              >KDD 2024 · Wu et al., SCCF</a
+            >
+          </li>
+          <li id="s7">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="§4.2; Tables 1 and 3"
+              href="https://arxiv.org/abs/2402.07659"
+              >KDD 2024 · Zhang et al., POGCN</a
+            >
+          </li>
+          <li id="s8">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="§4.1.2; §4.2; Table 3, Youshu"
+              href="https://arxiv.org/abs/2407.05126"
+              >KDD 2024 · Guo et al., CDR</a
+            >
+          </li>
+          <li id="s9">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="§2.1"
+              href="https://arxiv.org/abs/1905.01395"
+              >arXiv · Rendle, Zhang and Koren, "On the Difficulty of
+              Evaluating Baselines" (2019)</a
+            >
+          </li>
+          <li id="s10">
+            <a
+              data-nb-source
+              data-nb-kind="primary"
+              data-nb-locator="§4, Table 4 discussion"
+              href="https://arxiv.org/abs/2308.00404"
+              >RecSys 2023 · Anelli et al., "Challenging the Myth of Graph
+              Collaborative Filtering"</a
+            >
+          </li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
