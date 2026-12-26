@@ -1,0 +1,1261 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>A trained snake circles beside its food until its view shows the food relative to its head · Reinforcement Learning</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "reinforcement-learning",
+        "slug": "snake-project",
+        "template": "lesson",
+        "title": "A trained snake circles beside its food until its view shows the food relative to its head",
+        "mode": "open",
+        "order": null,
+        "date": "2026-12-26",
+        "tags": ["project", "snake", "maskable-ppo", "observation-design", "egocentric-observation", "stable-baselines3", "gymnasium"],
+        "sources": 16,
+        "words": 5996,
+        "reading_minutes": 26,
+        "dek": "Recentring the view lifts what MaskablePPO's snake eats on a 6-by-6 board from 9 foods a game to 24 and ends laps that a 36-move hunger rule only cut short.",
+        "harness": "Claude Code",
+        "model": "Claude"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Reinforcement Learning</div>
+        <h1 class="nb-title">A trained snake circles beside its food until its view shows the food relative to its head</h1>
+        <p class="nb-dekline">Recentring the view lifts what MaskablePPO's snake eats on a 6-by-6 board from 9 foods a game to 24 and ends laps that a 36-move hunger rule only cut short.</p>
+        <div class="nb-byline">
+          <span>26 min read</span><span>2026-12-26</span>
+        </div>
+      </header>
+
+      <section class="nb-bookend" data-nb-section="why" id="why">
+        <p class="nb-bookend-name">Why this matters</p>
+        <div class="nb-bookend-rule"></div>
+        <p>A learner that works on other environments can still fail on a new one, through a bug, its settings or the environment's design. Earlier lessons showed how to tell the three apart. <code>check_env</code>, play by hand and scripted baselines catch bugs. Holding the learner's settings fixed keeps them out of every comparison. A change to one design choice that moves the score by more than a same-design split is then evidence about the design. Starting from a learner known to work and changing one thing at a time is what Andy Jones's guide to debugging reinforcement learning calls working from a reference implementation. On Snake, MaskablePPO's first agents circle beside food they can see, and you will trace the circling, one changed rule at a time, to whether the agent's view shows the food relative to its head.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Background</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="../reinforcement-learning/action-masking-in-maskable-ppo.html">MaskablePPO's network never learns which moves are illegal</a>: MaskablePPO, the <code>action_masks()</code> method it calls, and why evaluation must pass the mask.</dd>
+          <dt>02</dt>
+          <dd><a href="../reinforcement-learning/checking-a-custom-environment.html">Gymnasium's environment checker passes a grid with a backward slip</a>: <code>check_env</code>, play by hand and baselines, the checks Snake gets before training.</dd>
+          <dt>03</dt>
+          <dd><a href="../reinforcement-learning/training-an-off-the-shelf-agent.html">PPO's greedy arrows outscore the sampled moves its training curve averages</a>: the frozen greedy policy, scored in a separate evaluation environment.</dd>
+          <dt>04</dt>
+          <dd><a href="../reinforcement-learning/one-change-at-a-time.html">New seeds move the baseline's score further than removing its useless move</a>: the same-design split every gap here is measured against, and why changes that interact are measured in both orders.</dd>
+          <dt>05</dt>
+          <dd><a href="../reinforcement-learning/termination-and-truncation.html">Q-learning that treats its time limit as terminal learns the values of a different grid</a>: why a crash is terminated and the move limit truncated.</dd>
+          <dt>06</dt>
+          <dd><a href="../reinforcement-learning/time-awareness.html">Cell 5's best move points away from the goal when one move is left</a>: why a limit that belongs to the task puts its count in the state.</dd>
+          <dt>07</dt>
+          <dd><a href="../reinforcement-learning/one-step-actor-critic.html">A critic that overrates every cell by 50 misleads its actor only beside the door</a>: the critic, PPO's estimate of each state's value.</dd>
+          <dt>08</dt>
+          <dd><a href="../reinforcement-learning/generalized-advantage-estimation.html">Generalized advantage estimation's λ sets how far back each TD error reaches</a>: why a cut move still adds the critic's value of the last state.</dd>
+        </dl>
+      </section>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>Seed 3's snake circles six cells beside its food</h2>
+        <p>In Snake, a snake moves a cell at a time on a grid. It grows when it eats the food and dies when it runs into a wall or its own body. Our version has a 6&nbsp;×&nbsp;6 board and starts the snake three cells long in row 3, heading right. We trained MaskablePPO on it for 200,000 steps with every setting at its default, then played its frozen <a href="../reinforcement-learning/training-an-off-the-shelf-agent.html#orientation">greedy policy</a> in a separate evaluation environment.</p>
+        <p>In the fourth evaluation game, seed 3's snake makes five moves and then circles a block of six cells, about 166 times, until the 1,000-move limit ends the game (Fig.&nbsp;1). The food sits beside the block. Once a lap the head passes it and keeps going up instead of turning left.</p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 372" role="img" aria-label="A 6 by 6 board. The snake, three cells long, leaves its start in row 3, and from move 5 circles a block of 6 cells next to the food for the rest of the episode. Once a lap its head passes beside the food and turns away." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto">
+<defs><marker id="lp" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 8 5 L 0 9 z" style="fill: var(--chart-2)"/></marker></defs>
+<rect x="68.0" y="8.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="112.0" y="8.0" width="44" height="44" style="fill: var(--chart-2); fill-opacity: 0.28; stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="156.0" y="8.0" width="44" height="44" style="fill: var(--chart-2); fill-opacity: 0.28; stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="200.0" y="8.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="244.0" y="8.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="288.0" y="8.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="68.0" y="52.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="112.0" y="52.0" width="44" height="44" style="fill: var(--chart-2); fill-opacity: 0.28; stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="156.0" y="52.0" width="44" height="44" style="fill: var(--chart-2); fill-opacity: 0.28; stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="200.0" y="52.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="244.0" y="52.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="288.0" y="52.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="68.0" y="96.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="112.0" y="96.0" width="44" height="44" style="fill: var(--chart-2); fill-opacity: 0.28; stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="156.0" y="96.0" width="44" height="44" style="fill: var(--chart-2); fill-opacity: 0.28; stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="200.0" y="96.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="244.0" y="96.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="288.0" y="96.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="68.0" y="140.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="112.0" y="140.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="156.0" y="140.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="200.0" y="140.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="244.0" y="140.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="288.0" y="140.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="68.0" y="184.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="112.0" y="184.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="156.0" y="184.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="200.0" y="184.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="244.0" y="184.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="288.0" y="184.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="68.0" y="228.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="112.0" y="228.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="156.0" y="228.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="200.0" y="228.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="244.0" y="228.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<rect x="288.0" y="228.0" width="44" height="44" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.5"/>
+<polyline points="222.0,162.0 178.0,162.0 134.0,162.0" style="fill: none; stroke: var(--ink-soft); stroke-opacity: 0.35; stroke-width: 18.5; stroke-linecap: round"/>
+<polyline points="222.0,162.0 222.0,118.0 222.0,74.0 178.0,74.0" style="fill: none; stroke: var(--ink-soft); stroke-width: 1.5; stroke-dasharray: 3 3; stroke-linejoin: round"/>
+<circle cx="90.0" cy="74.0" r="9.7" style="fill: var(--chart-4)"/>
+<polyline points="178.0,118.0 134.0,118.0 134.0,74.0" style="fill: none; stroke: var(--chart-1); stroke-width: 18.5; stroke-linejoin: round; stroke-linecap: round"/>
+<circle cx="134.0" cy="74.0" r="13.9" style="fill: var(--chart-1); stroke: var(--panel); stroke-width: 1.5"/>
+<polyline points="134.0,118.0 134.0,74.0 134.0,30.0 178.0,30.0 178.0,74.0 178.0,118.0 134.0,118.0" marker-mid="url(#lp)" marker-end="url(#lp)" style="fill: none; stroke: var(--chart-2); stroke-width: 1.8; stroke-dasharray: 0; stroke-linejoin: round"/>
+<rect x="40" y="284" width="13" height="13" style="fill: var(--chart-2); fill-opacity: 0.28; stroke: var(--ink-soft); stroke-width: 0.5"/>
+<text x="60.0" y="295.0" text-anchor="start" style="font-family: var(--sans); font-size: 13.5px; fill: var(--ink)">the 6 cells it circles from move 5 to move 1,000</text>
+<line x1="40" y1="313" x2="53" y2="313" style="stroke: var(--ink-soft); stroke-width: 1.5; stroke-dasharray: 3 3"/>
+<text x="60.0" y="317.0" text-anchor="start" style="font-family: var(--sans); font-size: 13.5px; fill: var(--ink)">its route from the start, in grey, to the block</text>
+<circle cx="46.5" cy="335" r="5.5" style="fill: var(--chart-1)"/>
+<text x="60.0" y="339.0" text-anchor="start" style="font-family: var(--sans); font-size: 13.5px; fill: var(--ink)">the snake as its head passes the food</text>
+<circle cx="46.5" cy="357" r="5" style="fill: var(--chart-4)"/>
+<text x="60.0" y="361.0" text-anchor="start" style="font-family: var(--sans); font-size: 13.5px; fill: var(--ink)">the food</text>
+</svg>
+          <figcaption>Fig.&nbsp;1 · Seed 3's board-view agent in evaluation game 4, playing its greedy policy. Row 0 is at the top. Drawn from the run <code>project.py</code> saves.</figcaption>
+        </figure>
+        <p>MaskablePPO, from sb3-contrib, is Stable-Baselines3's PPO with <a href="../reinforcement-learning/action-masking-in-maskable-ppo.html">action masking</a> added and nothing else changed.<sup class="nb-cite"><a href="#s1" data-nb-locator="opening paragraph and Parameters">1</a></sup> Andy Jones advises starting from an implementation that works, used as it comes, and changing one small thing at a time.<sup class="nb-cite"><a href="#s2" data-nb-locator="Practical Advice: Work from a reference implementation">2</a></sup> Even with the learner fixed, the laps alone don't show that Snake's design is at fault. A bug could cause them, and Jones also names hyperparameters and network architecture as things that sink an implementation with no bugs.<sup class="nb-cite"><a href="#s2" data-nb-locator="Theory: Feedback is poor, Performance is noisy">2</a></sup> Stable-Baselines3's guide warns that default settings won't suit every environment.<sup class="nb-cite"><a href="#s3" data-nb-locator="General advice when using Reinforcement Learning">3</a></sup> With bugs ruled out and the settings fixed, a gap between two designs belongs to the designs, though a failure they share could still be the defaults'.</p>
+      </section>
+
+      <section data-nb-section="snake-py" id="snake-py">
+        <h2>snake.py passes its checks before any training</h2>
+        <p>Gymnasium ships no Snake and lists none among its third-party environments.<sup class="nb-cite"><a href="#s4" data-nb-locator="whole page; no entry mentions Snake">4</a></sup> Published Snakes differ on board size, the reverse move, the reward and what ends a game,<sup class="nb-cite"><a href="#s5" data-nb-locator="Observation, Action, Reward and Registered Versions">5</a></sup><sup class="nb-cite"><a href="#s6" data-nb-locator="jumanji/environments/routing/snake/env.py, lines 223–234 and 329–357">6</a></sup><sup class="nb-cite"><a href="#s7" data-nb-locator="ocean/snake/snake.h, lines 256–270; config/snake.ini, [env]">7</a></sup><sup class="nb-cite"><a href="#s8" data-nb-locator="p. 2, Section II.A; p. 3, Section III.C">8</a></sup><sup class="nb-cite"><a href="#s9" data-nb-locator="p. 1, The Snake Environment; p. 2, Table 1">9</a></sup><sup class="nb-cite"><a href="#s10" data-nb-locator="hungry_geese.json, configuration and reward; hungry_geese.py, lines 94–99 and 205–255">10</a></sup> so each choice in <code>snake.py</code> needs a reason of its own.</p>
+        <p>The 6&nbsp;×&nbsp;6 board keeps a run to minutes. The snake starts three cells long, heading right, as in Wei and colleagues' game.<sup class="nb-cite"><a href="#s8" data-nb-locator="p. 2, Section II.A">8</a></sup> Moving back onto the neck is never worth choosing, so <code>action_masks()</code> masks it, and MaskablePPO calls that method before every training move.<sup class="nb-cite"><a href="#s1" data-nb-locator="Example, the action_masks method; first Warning box">1</a></sup> Walls and the body stay the agent's problem.</p>
+        <p>Eating pays +1 and a crash −1, within the <a href="../reinforcement-learning/ppo-implementation-details.html#cents">reward scale</a> of about −1 to 1 that Jones and PufferLib's documentation recommend.<sup class="nb-cite"><a href="#s2" data-nb-locator="Common Fixes: Hand-tune your reward scale">2</a></sup><sup class="nb-cite"><a href="#s11" data-nb-locator="Building Your Own Environments, Manually inspect data scale">11</a></sup> A crash ends the task, so <code>step</code> reports it as terminated. The 1,000-move limit is a <a href="../reinforcement-learning/termination-and-truncation.html#cut-bootstraps">truncation</a>, imposed from outside the task.<sup class="nb-cite"><a href="#s12" data-nb-locator="gymnasium.Env, Methods: Env.step, Returns">12</a></sup> Food lands on a uniformly random empty cell, drawn from the generator that <code>super().reset(seed=seed)</code> seeds.<sup class="nb-cite"><a href="#s12" data-nb-locator="gymnasium.Env, Methods: Env.reset, seed parameter">12</a></sup></p>
+        <p>The observation is an 11&nbsp;×&nbsp;11 window of four planes: walls, head, the rest of the body, and food. Eleven is 2&nbsp;×&nbsp;6&nbsp;−&nbsp;1, enough to hold the board around any head cell, which a later design needs. The first design, <code>view="board"</code>, fixes the board in the window.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">snake.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.10"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.5.5"]
+# ///
+"""Snake on a 6 x 6 board. The snake starts 3 cells long in row 3, heading
+right, and the move back onto its neck is masked. Food appears on a random
+empty cell. Eating pays 1 and grows the snake. Hitting a wall or the body
+pays -1 and ends the game, and so does starving when hunger is set.
+
+The observation is an 11 x 11 window of planes: walls, head, body, food and,
+with hunger, the share of the limit used up. view="board" fixes the board in
+the window, view="head" centres it on the head, and food_view, if given,
+places the food plane by its own view.
+"""
+import re
+import sys
+import warnings
+from collections import deque
+
+import gymnasium as gym
+import numpy as np
+from gymnasium.utils.env_checker import check_env
+from gymnasium.wrappers import TimeLimit
+
+SIZE, START, LIMIT = 6, 3, 1000
+MOVES = [(-1, 0), (0, 1), (1, 0), (0, -1)]  # up, right, down, left
+WIDTH = 2 * SIZE - 1  # wide enough to hold the whole board around any head
+
+class Snake(gym.Env):
+    def __init__(self, view="board", hunger=None, food_view=None):
+        self.view, self.hunger, self.food_view = view, hunger, food_view or view
+        planes = 4 if hunger is None else 5
+        self.observation_space = gym.spaces.Box(0.0, 1.0, (planes, WIDTH, WIDTH), np.float32)
+        self.action_space = gym.spaces.Discrete(4)
+
+    def reset(self, *, seed=None, options=None):
+        super().reset(seed=seed)  # seeds self.np_random, which places the food
+        self.body = deque((3, 3 - i) for i in range(START))  # head first
+        self.heading, self.eaten, self.hungry = 1, 0, 0
+        self.place_food()
+        return self.observe(), {}
+
+    def place_food(self):
+        empty = [(r, c) for r in range(SIZE) for c in range(SIZE) if (r, c) not in self.body]
+        self.food = empty[self.np_random.integers(len(empty))] if empty else None
+
+    def action_masks(self):
+        """True for each allowed move: every move but the reverse."""
+        return np.arange(4) != (self.heading + 2) % 4
+
+    def corner(self, view):
+        """Where the board's top-left cell sits in the window."""
+        head = self.body[0]
+        return (SIZE - 1 - head[0], SIZE - 1 - head[1]) if view == "head" else (2, 2)
+
+    def observe(self):
+        """A new array on every call, as Gymnasium 1.4.0's checker requires."""
+        obs = np.zeros(self.observation_space.shape, np.float32)
+        top, left = self.corner(self.view)
+        obs[0] = 1.0
+        obs[0, top:top + SIZE, left:left + SIZE] = 0.0  # walls: every cell off the board
+        obs[1, self.body[0][0] + top, self.body[0][1] + left] = 1.0
+        for r, c in list(self.body)[1:]:
+            obs[2, r + top, c + left] = 1.0
+        if self.food:
+            top, left = self.corner(self.food_view)
+            obs[3, self.food[0] + top, self.food[1] + left] = 1.0
+        if self.hunger:
+            obs[4] = self.hungry / self.hunger
+        return obs
+
+    def lands(self, action):
+        """The cell a move enters, and "wall" or "body" if the move crashes."""
+        r, c = self.body[0][0] + MOVES[action][0], self.body[0][1] + MOVES[action][1]
+        if not (0 &lt;= r &lt; SIZE and 0 &lt;= c &lt; SIZE):
+            return (r, c), "wall"
+        stays = list(self.body) if (r, c) == self.food else list(self.body)[:-1]  # the tail moves on
+        return (r, c), "body" if (r, c) in stays else None
+
+    def step(self, action):
+        self.heading = int(action)
+        cell, crash = self.lands(action)
+        if crash:
+            return self.observe(), -1.0, True, False, {"end": crash}
+        grows = cell == self.food
+        self.body.appendleft(cell)
+        self.hungry = 0 if grows else self.hungry + 1
+        if not grows:
+            self.body.pop()
+            if self.hunger and self.hungry == self.hunger:
+                return self.observe(), -1.0, True, False, {"end": "starved"}
+            return self.observe(), 0.0, False, False, {}
+        self.eaten += 1
+        self.place_food()
+        if self.food is None:
+            return self.observe(), 1.0, True, False, {"end": "full"}
+        return self.observe(), 1.0, False, False, {}
+
+    def board(self):
+        """The board as text: H head, o body, * food."""
+        rows = [["."] * SIZE for _ in range(SIZE)]
+        for r, c in list(self.body)[1:]:
+            rows[r][c] = "o"
+        rows[self.body[0][0]][self.body[0][1]] = "H"
+        if self.food:
+            rows[self.food[0]][self.food[1]] = "*"
+        return "\n".join(" ".join(row) for row in rows)
+
+def make(**design):
+    """One design, with the 1,000-move limit as truncation."""
+    return TimeLimit(Snake(**design), max_episode_steps=LIMIT)
+
+if __name__ == "__main__":
+    notes = set()
+    for design in ({"view": "board"}, {"view": "board", "hunger": 36}, {"view": "head"},
+                   {"view": "head", "food_view": "board"}):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            check_env(Snake(**design))  # raises on any failed check
+        notes |= {re.sub(r"\x1b\[\d+m|WARN: ", "", str(w.message)).split(". ")[0] for w in caught}
+        print(f"check_env passes {design}")
+    print("warnings:", *notes)  # without a registered spec, render modes go untested
+    if sys.argv[1:] == ["play"]:  # keys w d s a move up, right, down, left
+        env = Snake()
+        env.reset(seed=0)
+        print(env.board())
+        for key in sys.stdin.read().split():
+            a = "wdsa".index(key)
+            if not env.action_masks()[a]:
+                print(f"{key}: masked, the reverse move")
+                continue
+            _, reward, terminated, _, info = env.step(a)
+            print(f"{key}: head {env.body[0]}, length {len(env.body)}, reward {reward:+.0f}"
+                  + (f", {info['end']}" if terminated else ""))
+            if terminated:
+                break
+        print(env.board())</code></pre>
+        </figure>
+        <p><code>uv run snake.py</code> runs Gymnasium's <a href="../reinforcement-learning/checking-a-custom-environment.html#checker"><code>check_env</code></a> on all four designs, and all pass. The keys piped to <code>play</code> check the rules by hand: the reverse move is refused, eating grows the snake, and the wall ends the game with −1.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of printf 'a s s a a a a' | uv run snake.py play</span><span>text</span></div>
+          <pre><code data-language="text">check_env passes {'view': 'board'}
+check_env passes {'view': 'board', 'hunger': 36}
+check_env passes {'view': 'head'}
+check_env passes {'view': 'head', 'food_view': 'board'}
+warnings: Not able to test alternative render modes due to the environment not having a spec
+. . . . . .
+. . . . . .
+. . . . . .
+. o o H . .
+. . . . . .
+. * . . . .
+a: masked, the reverse move
+s: head (4, 3), length 3, reward +0
+s: head (5, 3), length 3, reward +0
+a: head (5, 2), length 3, reward +0
+a: head (5, 1), length 4, reward +1
+a: head (5, 0), length 4, reward +0
+a: head (5, 0), length 4, reward -1, wall
+. . . . . .
+. . . . . .
+. . . . . .
+. . * . . .
+. . . . . .
+H o o o . .</code></pre>
+        </figure>
+        <p><code>baselines.py</code> writes three scripted policies and the evaluation every policy gets: 100 games from an environment seeded 10,000, which training never uses, through sb3-contrib's <code>evaluate_policy</code>, which <a href="../reinforcement-learning/action-masking-in-maskable-ppo.html#evaluation-without-mask">passes the mask</a>.<sup class="nb-cite"><a href="#s1" data-nb-locator="second Warning box">1</a></sup> <code>random_move</code> picks an allowed move at random, <code>toward_food</code> the allowed move nearest the food that doesn't crash at once, and <code>cycle</code> follows a fixed route through all 36 cells. In the output, food and moves are means per game, sd is food's standard deviation, eats beside is the share of moves made with the food one cell from the head that eat it, and closer the share of all moves that bring the head nearer the food. <code>cycle</code> never looks at the food, so its two shares come from its route alone.</p>
+        <details>
+          <summary><code>baselines.py</code>, complete</summary>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">baselines.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.10"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.5.5", "sb3-contrib==2.9.2", "stable-baselines3==2.9.2", "torch==2.14.1"]
+#
+# [[tool.uv.index]]
+# name = "pytorch-cpu"
+# url = "https://download.pytorch.org/whl/cpu"
+# explicit = true
+#
+# [tool.uv.sources]
+# torch = { index = "pytorch-cpu", marker = "sys_platform == 'linux'" }
+# ///
+"""Three scripted Snake policies, and the evaluation every policy gets: 100
+games in an environment seeded 10,000, through sb3-contrib's evaluate_policy."""
+from collections import Counter
+
+import gymnasium as gym
+import numpy as np
+from sb3_contrib.common.maskable.evaluation import evaluate_policy
+from snake import MOVES, SIZE, make
+
+EPISODES, EVAL_SEED = 100, 10_000
+
+def random_move(env, rng):
+    """A uniformly random move among the three the mask allows."""
+    return rng.choice(np.flatnonzero(env.action_masks()))
+
+def toward_food(env, rng):
+    """The allowed move that does not crash at once and comes closest to the
+    food, ties going to the first of up, right, down, left."""
+    safe = [a for a in np.flatnonzero(env.action_masks()) if not env.lands(a)[1]]
+    if not safe:  # boxed in: every allowed move crashes
+        return np.flatnonzero(env.action_masks())[0]
+    gap = lambda a: sum(abs(x - y) for x, y in zip(env.lands(a)[0], env.food))
+    return min(safe, key=gap)
+
+# A closed route through all 36 cells that runs along row 3 to the right, the
+# way the snake starts: down column 0, snaking up rows 5 to 1, back along row 0.
+ROUTE = [(r, 0) for r in range(SIZE)]
+for i, r in enumerate(range(SIZE - 1, 0, -1)):
+    ROUTE += [(r, c) for c in (range(1, SIZE) if i % 2 == 0 else range(SIZE - 1, 0, -1))]
+ROUTE += [(0, c) for c in range(SIZE - 1, 0, -1)]
+NEXT = {cell: ROUTE[(i + 1) % len(ROUTE)] for i, cell in enumerate(ROUTE)}
+
+def cycle(env, rng):
+    """Follow ROUTE, whatever the food. The body always trails the head along
+    it, so this policy can never crash."""
+    (r, c), (nr, nc) = env.body[0], NEXT[env.body[0]]
+    return MOVES.index((nr - r, nc - c))
+
+class Scripted:
+    """Lets evaluate_policy play a policy that reads the environment's state."""
+
+    def __init__(self, choose, env):
+        self.choose, self.env, self.rng = choose, env, np.random.default_rng(0)
+
+    def predict(self, obs, **kwargs):
+        return np.array([self.choose(self.env.unwrapped, self.rng)]), None
+
+class Record(gym.Wrapper):
+    """Keeps each game's food, moves and ending, and counts the moves made with
+    the food beside the head, those that eat it, and those that approach it."""
+
+    def __init__(self, env):
+        super().__init__(env)
+        self.episodes, self.moves, self.count = [], 0, Counter()
+
+    def reset(self, **kwargs):
+        self.moves = 0
+        return self.env.reset(**kwargs)
+
+    def step(self, action):
+        snake = self.env.unwrapped
+        head, cell, food = snake.body[0], snake.lands(action)[0], snake.food
+        gap = lambda at: abs(at[0] - food[0]) + abs(at[1] - food[1])
+        self.count["beside"] += gap(head) == 1
+        self.count["eats beside"] += gap(head) == 1 and cell == food
+        self.count["closer"] += gap(cell) &lt; gap(head)
+        obs, reward, terminated, truncated, info = self.env.step(action)
+        self.moves += 1
+        if terminated or truncated:
+            ending = info.get("end", "limit")  # only the time limit leaves no "end"
+            self.episodes.append((snake.eaten, self.moves, ending))
+        return obs, reward, terminated, truncated, info
+
+def evaluate(policy, design, deterministic=True):
+    """Food and moves per game, endings, and the two shares of moves. policy
+    is a model or the name of a function above."""
+    env = Record(make(**design))
+    env.reset(seed=EVAL_SEED)
+    if isinstance(policy, str):
+        policy = Scripted(globals()[policy], env)
+    evaluate_policy(policy, env, EPISODES, deterministic=deterministic, warn=False)
+    food, moves, ends = map(np.array, zip(*env.episodes))
+    return {"food": food, "moves": moves, "ends": Counter(ends),
+            "eats beside": env.count["eats beside"] / env.count["beside"],
+            "closer": env.count["closer"] / moves.sum()}
+
+if __name__ == "__main__":
+    print(f"{EPISODES} evaluation episodes on the board design, limit 1,000 moves")
+    print(f"{'policy':12s}{'food':&gt;6s}{'sd':&gt;5s}{'moves':&gt;6s}{'eats':&gt;12s}"
+          f"{'closer':&gt;7s}   endings")
+    print(f"{'':29s}{'beside':&gt;12s}")
+    for name in ("random_move", "toward_food", "cycle"):
+        r = evaluate(name, {"view": "board"})
+        print(f"{name:12s}{r['food'].mean():6.1f}{r['food'].std():5.1f}{r['moves'].mean():6.0f}"
+              f"{r['eats beside']:12.2f}{r['closer']:7.2f}   "
+              + ", ".join(f"{k} {v}" for k, v in sorted(r["ends"].items())))</code></pre>
+        </figure>
+        </details>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run baselines.py</span><span>text</span></div>
+          <pre><code data-language="text">100 evaluation episodes on the board design, limit 1,000 moves
+policy        food   sd moves        eats closer   endings
+                                   beside
+random_move    0.3  0.5     9        0.41   0.41   wall 100
+toward_food   12.4  4.1    62        1.00   0.90   body 74, wall 26
+cycle         33.0  0.0   298        0.72   0.70   full 100</code></pre>
+        </figure>
+        <p><code>random_move</code> eats 0.3 foods a game and always hits a wall. <code>toward_food</code> eats 12.4 and crashes only when every allowed move crashes. <code>cycle</code> fills the board in all 100 games, in 298 moves on average. It is what Jones calls an automaton, a hand-written agent that shows the task can be solved,<sup class="nb-cite"><a href="#s2" data-nb-locator="Practical Advice: Use probe agents, Automatons">2</a></sup> and a bug in growth or the tail's move would crash it. The 1,000-move limit is more than three times what <code>cycle</code> needs to fill the board.</p>
+      </section>
+
+      <section data-nb-section="loops" id="loops">
+        <h2>A greedy snake that returns to a state circles until the limit</h2>
+        <p>Run with no arguments, <code>project.py</code> trains the board view with seeds 0 to 15 and each later design with seeds 0 to 7, for 200,000 steps per run at MaskablePPO's defaults. It scores each run's greedy policy on the 100 evaluation games, and then its sampled policy, which draws each move from the policy's probabilities as training does.</p>
+        <details>
+          <summary><code>project.py</code>, complete, with its run time and output</summary>
+        <p>On this lesson's machine, a 4-vCPU cloud container and not a laptop, one run and its evaluation take about 3 minutes on one core, and 3 to 4.5 minutes when four share the machine. All 40 took 30 to 38 minutes. <code>uv run project.py 0-3 head</code> runs only the head view's seeds 0 to 3.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">project.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.10"
+# dependencies = ["gymnasium==1.4.0", "numpy==2.5.5", "sb3-contrib==2.9.2", "stable-baselines3==2.9.2", "torch==2.14.1"]
+#
+# [[tool.uv.index]]
+# name = "pytorch-cpu"
+# url = "https://download.pytorch.org/whl/cpu"
+# explicit = true
+#
+# [tool.uv.sources]
+# torch = { index = "pytorch-cpu", marker = "sys_platform == 'linux'" }
+# ///
+"""Trains MaskablePPO, every setting at its default, for 200,000 steps per
+run on Snake designs, four runs at a time, and scores each run's greedy
+policy and its sampled policy over the 100 evaluation episodes.
+
+uv run project.py                     board on seeds 0-15, the rest on 0-7
+uv run project.py 8-15 hunger head    other seeds, chosen designs
+"""
+import sys
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import numpy as np
+import torch
+from baselines import evaluate
+from sb3_contrib import MaskablePPO
+from snake import make
+
+DESIGNS = {"board": {"view": "board"},
+           "hunger": {"view": "board", "hunger": 36},
+           "head": {"view": "head"},
+           "fixed-food": {"view": "head", "food_view": "board"}}
+STEPS = 200_000
+ENDS = ("limit", "wall", "body", "starved", "full")
+
+def run(job):
+    name, seed = job
+    torch.set_num_threads(1)  # one core per run, so four runs share four cores
+    model = MaskablePPO("MlpPolicy", make(**DESIGNS[name]), seed=seed)
+    model.learn(STEPS)
+    model.save(f"runs/{name}-{seed}")
+    greedy = evaluate(model, DESIGNS[name])
+    sampled = evaluate(model, DESIGNS[name], deterministic=False)
+    return name, seed, greedy, sampled
+
+if __name__ == "__main__":
+    if len(sys.argv) &gt; 1:
+        first, last = map(int, sys.argv[1].split("-"))
+        jobs = [(name, s) for name in sys.argv[2:] for s in range(first, last + 1)]
+    else:
+        jobs = [(name, s) for name in DESIGNS for s in range(16 if name == "board" else 8)]
+    Path("runs").mkdir(exist_ok=True)  # each run's model is saved here
+    print(f"MaskablePPO defaults, {STEPS:,} steps per run, 100 evaluation episodes")
+    print(f"{'':15s}{'greedy policy':^61s}{'sampled':^12s}")
+    print(f"{'design':11s}{'seed':&gt;4s}{'food':&gt;6s}{'moves':&gt;6s}"
+          + "".join(f"{k[:6]:&gt;7s}" for k in ENDS) + f"{'eats':&gt;7s}{'closer':&gt;7s}{'food':&gt;6s}{'limit':&gt;6s}")
+    print(f"{'':63s}beside")
+    food = {}
+    with ProcessPoolExecutor(4) as pool:
+        for name, seed, g, s in pool.map(run, jobs):
+            food[name, seed] = g["food"].mean()
+            print(f"{name:11s}{seed:4d}{g['food'].mean():6.1f}{g['moves'].mean():6.0f}"
+                  + "".join(f"{g['ends'][k]:7d}" for k in ENDS)
+                  + f"{g['eats beside']:7.2f}{g['closer']:7.2f}"
+                  + f"{s['food'].mean():6.1f}{s['ends']['limit']:6d}", flush=True)
+    print("\nmean food per greedy episode over eight seeds, and its gap from board's")
+    means = {}
+    for block in sorted({s // 8 for _, s in food}):
+        seeds = range(8 * block, 8 * block + 8)
+        for n in DESIGNS:
+            if all((n, s) in food for s in seeds):
+                means[n, block] = np.mean([food[n, s] for s in seeds])
+                gap = (f"{means[n, block] - means['board', block]:+7.1f}"
+                       if ("board", block) in means else "")
+                print(f"seeds {seeds[0]:2d}-{seeds[-1]:2d}  {n:11s}{means[n, block]:6.1f}{gap}")
+    if ("board", 0) in means and ("board", 1) in means:
+        print(f"same-design split, board seeds 0-7 against 8-15: "
+              f"{means['board', 1] - means['board', 0]:+.1f}")</code></pre>
+        </figure>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run project.py</span><span>text</span></div>
+          <pre><code data-language="text">MaskablePPO defaults, 200,000 steps per run, 100 evaluation episodes
+                                       greedy policy                          sampled   
+design     seed  food moves  limit   wall   body starve   full   eats closer  food limit
+                                                               beside
+board         0   9.4   526     47      4     49      0      0   0.20   0.53  10.4     0
+board         1  12.0   376     27      8     65      0      0   0.29   0.56  11.5     0
+board         2   9.9   594     54      4     42      0      0   0.17   0.53  10.7     0
+board         3  12.1   473     38      8     54      0      0   0.19   0.55  11.8     0
+board         4  11.2   418     33      9     58      0      0   0.24   0.55  11.3     0
+board         5   7.5   830     81      8     11      0      0   0.09   0.52  11.2     3
+board         6   7.7   551     51     19     30      0      0   0.17   0.53   7.9     0
+board         7   4.8   888     88      3      9      0      0   0.09   0.51   8.1     1
+board         8   6.7   571     53      9     38      0      0   0.11   0.52   7.7     0
+board         9   6.2   502     46      7     47      0      0   0.10   0.52   8.0     1
+board        10   8.8   488     43     15     42      0      0   0.17   0.53  11.7     0
+board        11   6.9   733     71     14     15      0      0   0.10   0.52   8.9     2
+board        12  11.2   618     56      9     35      0      0   0.18   0.54  11.6     0
+board        13  12.5   276     17      3     80      0      0   0.37   0.59  10.9     0
+board        14   4.6   760     74      5     21      0      0   0.07   0.51   7.7     0
+board        15   2.0   972     97      0      3      0      0   0.02   0.50  10.1     0
+hunger        0  12.2   109      0     12     87      1      0   0.72   0.73   9.7     0
+hunger        1   8.4    82      0     21     64     15      0   0.67   0.70   7.0     0
+hunger        2   7.8    87      0      1     50     49      0   0.60   0.68   7.1     0
+hunger        3   9.2   101      0     21     57     22      0   0.63   0.68   7.1     0
+hunger        4  11.6   122      0     17     68     15      0   0.67   0.69   9.0     0
+hunger        5   8.9    87      0     12     78     10      0   0.61   0.70   7.7     0
+hunger        6   8.2    84      0     12     60     28      0   0.64   0.69   7.1     0
+hunger        7   8.9    88      0     29     62      9      0   0.65   0.71   7.8     0
+head          0  23.3   166      0     16     83      0      1   0.92   0.75  19.6     0
+head          1  26.4   192      0      9     74      0     17   0.87   0.75  23.7     0
+head          2  29.2   229      3      1     26      0     70   0.83   0.72  21.9     0
+head          3  22.4   151      0      8     84      0      8   0.92   0.77  18.6     0
+head          4  21.0   137      0      2     97      0      1   0.94   0.78  18.5     0
+head          5  23.6   172      0      2     89      0      9   0.89   0.75  19.1     0
+head          6  23.7   175      0      6     91      0      3   0.91   0.74  20.7     0
+head          7  21.6   155      0     27     73      0      0   0.91   0.75  17.2     0
+fixed-food    0  26.4   361     16      7      5      0     72   0.46   0.63  24.2     0
+fixed-food    1   9.9   468     40     13     47      0      0   0.13   0.54  12.4     0
+fixed-food    2  22.3   466     30     10     42      0     18   0.31   0.59  22.0     0
+fixed-food    3  19.1   317     16      0     84      0      0   0.46   0.61  19.5     0
+fixed-food    4  24.1   321     15      4     40      0     41   0.52   0.64  18.6     0
+fixed-food    5  23.3   272     10      1     51      0     38   0.43   0.66  17.8     0
+fixed-food    6  26.3   271      9      3     21      0     67   0.55   0.68  23.1     0
+fixed-food    7  18.4   508     37      2     21      0     40   0.25   0.57  21.7     0
+
+mean food per greedy episode over eight seeds, and its gap from board's
+seeds  0- 7  board         9.3   +0.0
+seeds  0- 7  hunger        9.4   +0.1
+seeds  0- 7  head         23.9  +14.6
+seeds  0- 7  fixed-food   21.2  +11.9
+seeds  8-15  board         7.4   +0.0
+same-design split, board seeds 0-7 against 8-15: -1.9</code></pre>
+        </figure>
+        </details>
+        <p>The sixteen board-view agents eat 2.0 to 12.5 foods a game. All but seed 13's lose to <code>toward_food</code>, a rule that does no more than step toward the food. Laps like seed 3's are common: the limit ends 876 of the sixteen agents' 1,600 greedy games. The two groups of eight seeds average 9.3 and 7.4. That gap of 1.9 is the <a href="../reinforcement-learning/one-change-at-a-time.html#orientation">same-design split</a>. Two groups give only one such gap, and more groups could only widen the range, so here a change counts as measured only when it beats 1.9 several times over.</p>
+        <p>A greedy policy explains why a lap, once begun, lasts until the limit. Between two meals Snake is deterministic: the food stays put, and each move has one outcome. The greedy policy picks one move per observation. So once the snake returns to a state it was in since its last meal, it repeats the moves that brought it back until the limit. Replaying the saved agents finds such a return in every one of the 876 games the limit cut. The sampled policy can leave a loop, since every allowed move keeps some probability. Only 7 of its 1,600 games reach the limit, yet no board-view agent beats <code>toward_food</code> while sampling.</p>
+      </section>
+
+      <section data-nb-section="hunger" id="hunger">
+        <h2>A hunger rule ends the laps and leaves the score where it was</h2>
+        <p>Nothing in the board design charges the snake for going without food. A move that neither eats nor crashes pays 0. MaskablePPO trains a <a href="../reinforcement-learning/one-step-actor-critic.html#actor-critic">critic</a> network beside its policy to estimate each state's value. At the limit's cut it adds the critic's discounted value of the last state to the cut move's reward, as the lesson on <a href="../reinforcement-learning/generalized-advantage-estimation.html#backward-recursion">generalized advantage estimation</a> showed Stable-Baselines3's PPO doing.<sup class="nb-cite"><a href="#s13" data-nb-locator="sb3_contrib/ppo_mask/ppo_mask.py, collect_rollouts, lines 249–258">13</a></sup> So the cut costs nothing, and passing the food costs the agent only the wait for its next meal. Hungry Geese punishes hunger by taking a cell off a goose every 40 steps,<sup class="nb-cite"><a href="#s10" data-nb-locator="hungry_geese.json, configuration, hunger_rate">10</a></sup> and Wei and colleagues charge a penalty when the snake goes too long without an apple.<sup class="nb-cite"><a href="#s8" data-nb-locator="p. 3, Section III.C, Eq. 3">8</a></sup></p>
+        <p>The hunger design ends the game with −1 after 36 moves without food, the board's area. <code>cycle</code> never needs more than 33, and no baseline's score changes under the rule. Starving belongs to the task, so it is terminated. The moves since the last meal then belong in the state, as the lesson on <a href="../reinforcement-learning/time-awareness.html#terminal-pairs">time awareness</a> found and Gymnasium's guide to time limits says.<sup class="nb-cite"><a href="#s14" data-nb-locator="Termination">14</a></sup> A fifth plane carries the count.</p>
+        <p>The hunger agents average 9.4 foods, 0.1 more than the board view on the same seeds and well inside the split. No game reaches the limit. A lap without food now ends in starvation within 36 moves. On moves with the food beside the head, the agents eat it 0.60 to 0.72 of the time, where <code>toward_food</code> always does. The rule ended the laps but not the misses.</p>
+      </section>
+
+      <section data-nb-section="head-view" id="head-view">
+        <h2>Every agent beats toward_food once the window moves with the head</h2>
+        <p>Why would an agent pass food it can see? In the board view, food one cell left of the head is a pair of inputs: a 1 in the head plane and a 1 in the food plane beside it. The pair sits somewhere different for every head cell (Fig.&nbsp;2), so the network has to learn the relation between two planes from its games.</p>
+        <p>The head view, <code>view="head"</code>, moves the window with the snake, so the head is always at its centre. Food one cell to the left of the head is then the same single input wherever the snake is. Joseph Suarez, PufferLib's author, advises measuring positions from the agent where possible,<sup class="nb-cite"><a href="#s15" data-nb-locator="7. My Best Advice in One Place: How to encode data">15</a></sup> and PufferLib's snakes see an 11&nbsp;×&nbsp;11 crop around the head.<sup class="nb-cite"><a href="#s7" data-nb-locator="ocean/snake/snake.h, lines 9–19 and 117–144">7</a></sup></p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 213" role="img" aria-label="The board view: two 11 by 11 windows for the snake heading up with the food one cell to the left of its head, once with the head at cell (1, 1) and once at (4, 4). Every plane differs between the two windows." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto">
+<text x="200.0" y="15.0" text-anchor="middle" style="font-family: var(--sans); font-size: 14px; fill: var(--ink); font-weight: 600">board view</text>
+<text x="102.5" y="33.0" text-anchor="middle" style="font-family: var(--sans); font-size: 12.5px; fill: var(--ink-soft)">head (1, 1), food (1, 0)</text>
+<rect x="20.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="35.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="50.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="65.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="80.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="95.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="110.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="125.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="140.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="155.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="170.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="20.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="35.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="50.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="65.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="80.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="95.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="110.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="125.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="140.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="155.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="170.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="20.0" y="70.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="35.0" y="70.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="50.0" y="70.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="65.0" y="70.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="80.0" y="70.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="95.0" y="70.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="110.0" y="70.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="125.0" y="70.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="140.0" y="70.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="155.0" y="70.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="170.0" y="70.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="20.0" y="85.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="35.0" y="85.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="50.0" y="85.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="65.0" y="85.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="80.0" y="85.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="95.0" y="85.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="110.0" y="85.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="125.0" y="85.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="140.0" y="85.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="155.0" y="85.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="170.0" y="85.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="20.0" y="100.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="35.0" y="100.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="50.0" y="100.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="65.0" y="100.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="80.0" y="100.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="95.0" y="100.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="110.0" y="100.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="125.0" y="100.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="140.0" y="100.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="155.0" y="100.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="170.0" y="100.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="20.0" y="115.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="35.0" y="115.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="50.0" y="115.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="65.0" y="115.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="80.0" y="115.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="95.0" y="115.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="110.0" y="115.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="125.0" y="115.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="140.0" y="115.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="155.0" y="115.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="170.0" y="115.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="20.0" y="130.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="35.0" y="130.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="50.0" y="130.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="65.0" y="130.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="80.0" y="130.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="95.0" y="130.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="110.0" y="130.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="125.0" y="130.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="140.0" y="130.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="155.0" y="130.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="170.0" y="130.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="20.0" y="145.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="35.0" y="145.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="50.0" y="145.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="65.0" y="145.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="80.0" y="145.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="95.0" y="145.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="110.0" y="145.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="125.0" y="145.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="140.0" y="145.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="155.0" y="145.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="170.0" y="145.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="20.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="35.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="50.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="65.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="80.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="95.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="110.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="125.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="140.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="155.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="170.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="20.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="35.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="50.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="65.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="80.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="95.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="110.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="125.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="140.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="155.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="170.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="20.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="35.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="50.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="65.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="80.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="95.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="110.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="125.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="140.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="155.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="170.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="66.8" y="101.8" width="11.4" height="11.4" style="fill: var(--chart-1); fill-opacity: 0.55"/>
+<rect x="81.8" y="101.8" width="11.4" height="11.4" style="fill: var(--chart-1); fill-opacity: 0.55"/>
+<rect x="66.2" y="86.2" width="12.6" height="12.6" style="fill: var(--chart-1)"/>
+<circle cx="57.5" cy="92.5" r="5.4" style="fill: var(--chart-4)"/>
+<text x="302.5" y="33.0" text-anchor="middle" style="font-family: var(--sans); font-size: 12.5px; fill: var(--ink-soft)">head (4, 4), food (4, 3)</text>
+<rect x="220.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="235.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="250.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="265.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="280.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="295.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="310.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="325.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="340.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="355.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="370.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="220.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="235.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="250.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="265.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="280.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="295.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="310.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="325.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="340.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="355.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="370.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="220.0" y="70.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="235.0" y="70.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="250.0" y="70.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="265.0" y="70.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="280.0" y="70.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="295.0" y="70.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="310.0" y="70.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="325.0" y="70.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="340.0" y="70.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="355.0" y="70.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="370.0" y="70.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="220.0" y="85.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="235.0" y="85.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="250.0" y="85.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="265.0" y="85.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="280.0" y="85.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="295.0" y="85.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="310.0" y="85.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="325.0" y="85.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="340.0" y="85.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="355.0" y="85.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="370.0" y="85.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="220.0" y="100.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="235.0" y="100.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="250.0" y="100.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="265.0" y="100.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="280.0" y="100.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="295.0" y="100.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="310.0" y="100.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="325.0" y="100.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="340.0" y="100.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="355.0" y="100.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="370.0" y="100.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="220.0" y="115.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="235.0" y="115.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="250.0" y="115.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="265.0" y="115.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="280.0" y="115.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="295.0" y="115.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="310.0" y="115.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="325.0" y="115.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="340.0" y="115.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="355.0" y="115.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="370.0" y="115.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="220.0" y="130.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="235.0" y="130.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="250.0" y="130.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="265.0" y="130.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="280.0" y="130.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="295.0" y="130.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="310.0" y="130.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="325.0" y="130.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="340.0" y="130.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="355.0" y="130.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="370.0" y="130.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="220.0" y="145.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="235.0" y="145.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="250.0" y="145.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="265.0" y="145.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="280.0" y="145.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="295.0" y="145.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="310.0" y="145.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="325.0" y="145.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="340.0" y="145.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="355.0" y="145.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="370.0" y="145.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="220.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="235.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="250.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="265.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="280.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="295.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="310.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="325.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="340.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="355.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="370.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="220.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="235.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="250.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="265.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="280.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="295.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="310.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="325.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="340.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="355.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="370.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="220.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="235.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="250.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="265.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="280.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="295.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="310.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="325.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="340.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="355.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="370.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="311.8" y="146.8" width="11.4" height="11.4" style="fill: var(--chart-1); fill-opacity: 0.55"/>
+<rect x="326.8" y="146.8" width="11.4" height="11.4" style="fill: var(--chart-1); fill-opacity: 0.55"/>
+<rect x="311.2" y="131.2" width="12.6" height="12.6" style="fill: var(--chart-1)"/>
+<circle cx="302.5" cy="137.5" r="5.4" style="fill: var(--chart-4)"/>
+</svg>
+<svg viewBox="0 0 400 213" role="img" aria-label="The head view: two 11 by 11 windows for the snake heading up with the food one cell to the left of its head, once with the head at cell (1, 1) and once at (4, 4). Head, body and food fall on the same cells of both windows, and only the walls differ." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto">
+<text x="200.0" y="15.0" text-anchor="middle" style="font-family: var(--sans); font-size: 14px; fill: var(--ink); font-weight: 600">head view</text>
+<text x="102.5" y="33.0" text-anchor="middle" style="font-family: var(--sans); font-size: 12.5px; fill: var(--ink-soft)">head (1, 1), food (1, 0)</text>
+<rect x="20.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="35.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="50.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="65.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="80.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="95.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="110.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="125.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="140.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="155.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="170.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="20.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="35.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="50.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="65.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="80.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="95.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="110.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="125.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="140.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="155.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="170.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="20.0" y="70.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="35.0" y="70.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="50.0" y="70.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="65.0" y="70.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="80.0" y="70.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="95.0" y="70.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="110.0" y="70.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="125.0" y="70.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="140.0" y="70.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="155.0" y="70.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="170.0" y="70.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="20.0" y="85.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="35.0" y="85.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="50.0" y="85.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="65.0" y="85.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="80.0" y="85.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="95.0" y="85.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="110.0" y="85.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="125.0" y="85.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="140.0" y="85.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="155.0" y="85.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="170.0" y="85.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="20.0" y="100.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="35.0" y="100.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="50.0" y="100.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="65.0" y="100.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="80.0" y="100.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="95.0" y="100.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="110.0" y="100.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="125.0" y="100.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="140.0" y="100.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="155.0" y="100.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="170.0" y="100.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="20.0" y="115.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="35.0" y="115.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="50.0" y="115.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="65.0" y="115.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="80.0" y="115.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="95.0" y="115.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="110.0" y="115.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="125.0" y="115.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="140.0" y="115.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="155.0" y="115.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="170.0" y="115.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="20.0" y="130.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="35.0" y="130.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="50.0" y="130.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="65.0" y="130.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="80.0" y="130.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="95.0" y="130.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="110.0" y="130.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="125.0" y="130.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="140.0" y="130.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="155.0" y="130.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="170.0" y="130.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="20.0" y="145.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="35.0" y="145.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="50.0" y="145.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="65.0" y="145.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="80.0" y="145.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="95.0" y="145.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="110.0" y="145.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="125.0" y="145.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="140.0" y="145.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="155.0" y="145.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="170.0" y="145.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="20.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="35.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="50.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="65.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="80.0" y="160.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="95.0" y="160.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="110.0" y="160.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="125.0" y="160.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="140.0" y="160.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="155.0" y="160.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="170.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="20.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="35.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="50.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="65.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="80.0" y="175.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="95.0" y="175.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="110.0" y="175.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="125.0" y="175.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="140.0" y="175.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="155.0" y="175.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="170.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="20.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="35.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="50.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="65.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="80.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="95.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="110.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="125.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="140.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="155.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="170.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="96.8" y="131.8" width="11.4" height="11.4" style="fill: var(--chart-1); fill-opacity: 0.55"/>
+<rect x="111.8" y="131.8" width="11.4" height="11.4" style="fill: var(--chart-1); fill-opacity: 0.55"/>
+<rect x="96.2" y="116.2" width="12.6" height="12.6" style="fill: var(--chart-1)"/>
+<circle cx="87.5" cy="122.5" r="5.4" style="fill: var(--chart-4)"/>
+<rect x="95.0" y="115.0" width="15" height="15" style="fill: none; stroke: var(--ink); stroke-width: 1.4"/>
+<text x="302.5" y="33.0" text-anchor="middle" style="font-family: var(--sans); font-size: 12.5px; fill: var(--ink-soft)">head (4, 4), food (4, 3)</text>
+<rect x="220.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="235.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="250.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="265.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="280.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="295.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="310.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="325.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="340.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="355.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="370.0" y="40.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="220.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="235.0" y="55.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="250.0" y="55.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="265.0" y="55.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="280.0" y="55.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="295.0" y="55.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="310.0" y="55.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="325.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="340.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="355.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="370.0" y="55.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="220.0" y="70.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="235.0" y="70.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="250.0" y="70.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="265.0" y="70.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="280.0" y="70.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="295.0" y="70.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="310.0" y="70.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="325.0" y="70.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="340.0" y="70.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="355.0" y="70.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="370.0" y="70.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="220.0" y="85.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="235.0" y="85.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="250.0" y="85.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="265.0" y="85.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="280.0" y="85.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="295.0" y="85.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="310.0" y="85.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="325.0" y="85.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="340.0" y="85.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="355.0" y="85.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="370.0" y="85.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="220.0" y="100.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="235.0" y="100.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="250.0" y="100.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="265.0" y="100.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="280.0" y="100.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="295.0" y="100.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="310.0" y="100.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="325.0" y="100.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="340.0" y="100.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="355.0" y="100.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="370.0" y="100.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="220.0" y="115.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="235.0" y="115.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="250.0" y="115.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="265.0" y="115.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="280.0" y="115.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="295.0" y="115.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="310.0" y="115.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="325.0" y="115.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="340.0" y="115.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="355.0" y="115.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="370.0" y="115.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="220.0" y="130.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="235.0" y="130.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="250.0" y="130.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="265.0" y="130.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="280.0" y="130.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="295.0" y="130.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="310.0" y="130.0" width="15" height="15" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="325.0" y="130.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="340.0" y="130.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="355.0" y="130.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="370.0" y="130.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="220.0" y="145.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="235.0" y="145.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="250.0" y="145.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="265.0" y="145.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="280.0" y="145.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="295.0" y="145.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="310.0" y="145.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="325.0" y="145.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="340.0" y="145.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="355.0" y="145.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="370.0" y="145.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="220.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="235.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="250.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="265.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="280.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="295.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="310.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="325.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="340.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="355.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="370.0" y="160.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="220.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="235.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="250.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="265.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="280.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="295.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="310.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="325.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="340.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="355.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="370.0" y="175.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="220.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="235.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="250.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="265.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="280.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="295.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="310.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="325.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="340.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="355.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="370.0" y="190.0" width="15" height="15" style="fill: var(--ink-soft); fill-opacity: 0.55; stroke: var(--ink-soft); stroke-width: 0.4"/>
+<rect x="296.8" y="131.8" width="11.4" height="11.4" style="fill: var(--chart-1); fill-opacity: 0.55"/>
+<rect x="311.8" y="131.8" width="11.4" height="11.4" style="fill: var(--chart-1); fill-opacity: 0.55"/>
+<rect x="296.2" y="116.2" width="12.6" height="12.6" style="fill: var(--chart-1)"/>
+<circle cx="287.5" cy="122.5" r="5.4" style="fill: var(--chart-4)"/>
+<rect x="295.0" y="115.0" width="15" height="15" style="fill: none; stroke: var(--ink); stroke-width: 1.4"/>
+</svg>
+          <figcaption>Fig.&nbsp;2 · One situation at two places on the board, in each design's window: grey for walls, the dark square for the head, light squares for the body and a dot for the food. The outlined cell is the head view's centre. Drawn from <code>observe</code> in <code>snake.py</code>.</figcaption>
+        </figure>
+        <p>The head-view agents average 23.9 foods a game against 9.3 for the board view on the same seeds, a gap nearly eight times the split. Every one beats <code>toward_food</code>. The limit cuts only 3 of their 800 games, so the laps are nearly gone. They eat the food beside the head on 0.83 to 0.94 of their chances, against 0.60 to 0.72 for the hunger agents. Those agents see the board view, but starvation cuts their laps short, so unlike the board-view agents' share, theirs counts each miss about once.</p>
+      </section>
+
+      <section data-nb-section="food-plane" id="food-plane">
+        <h2>The laps return when the food plane alone stays fixed to the board</h2>
+        <p>If the food's place relative to the head made the difference, putting the food plane back on the fixed board should undo it. The design <code>fixed-food</code> does that through <code>food_view="board"</code>, leaving the other planes centred. Some of the circling returns: the limit ends 9 to 40 of each agent's 100 games, against 27 to 88 for the board view and at most 3 for the head view. Yet the score mostly stays, at 21.2 against the head view's 23.9. In Fig.&nbsp;3 most <code>fixed-food</code> runs sit almost as high as the head view's, and farther right, because their laps add moves without food.</p>
+        <figure class="nb-figure">
+<svg viewBox="0 0 400 304" role="img" aria-label="Every run of every design, placed by moves per food eaten on a log scale and food eaten per game, with the three scripted baselines as diamonds." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto">
+<rect x="52" y="22" width="336" height="214" style="fill: var(--panel); stroke: var(--ink-soft); stroke-width: 0.6"/>
+<line x1="67.5" y1="22" x2="67.5" y2="236" style="stroke: var(--ink-soft); stroke-opacity: 0.25; stroke-width: 0.6"/>
+<text x="67.5" y="251.0" text-anchor="middle" style="font-family: var(--sans); font-size: 12px; fill: var(--ink-soft)">5</text>
+<line x1="115.8" y1="22" x2="115.8" y2="236" style="stroke: var(--ink-soft); stroke-opacity: 0.25; stroke-width: 0.6"/>
+<text x="115.8" y="251.0" text-anchor="middle" style="font-family: var(--sans); font-size: 12px; fill: var(--ink-soft)">10</text>
+<line x1="164.0" y1="22" x2="164.0" y2="236" style="stroke: var(--ink-soft); stroke-opacity: 0.25; stroke-width: 0.6"/>
+<text x="164.0" y="251.0" text-anchor="middle" style="font-family: var(--sans); font-size: 12px; fill: var(--ink-soft)">20</text>
+<line x1="227.8" y1="22" x2="227.8" y2="236" style="stroke: var(--ink-soft); stroke-opacity: 0.25; stroke-width: 0.6"/>
+<text x="227.8" y="251.0" text-anchor="middle" style="font-family: var(--sans); font-size: 12px; fill: var(--ink-soft)">50</text>
+<line x1="276.0" y1="22" x2="276.0" y2="236" style="stroke: var(--ink-soft); stroke-opacity: 0.25; stroke-width: 0.6"/>
+<text x="276.0" y="251.0" text-anchor="middle" style="font-family: var(--sans); font-size: 12px; fill: var(--ink-soft)">100</text>
+<line x1="324.2" y1="22" x2="324.2" y2="236" style="stroke: var(--ink-soft); stroke-opacity: 0.25; stroke-width: 0.6"/>
+<text x="324.2" y="251.0" text-anchor="middle" style="font-family: var(--sans); font-size: 12px; fill: var(--ink-soft)">200</text>
+<line x1="388.0" y1="22" x2="388.0" y2="236" style="stroke: var(--ink-soft); stroke-opacity: 0.25; stroke-width: 0.6"/>
+<text x="388.0" y="251.0" text-anchor="middle" style="font-family: var(--sans); font-size: 12px; fill: var(--ink-soft)">500</text>
+<line x1="52" y1="236.0" x2="388" y2="236.0" style="stroke: var(--ink-soft); stroke-opacity: 0.25; stroke-width: 0.6"/>
+<text x="46.0" y="240.0" text-anchor="end" style="font-family: var(--sans); font-size: 12px; fill: var(--ink-soft)">0</text>
+<line x1="52" y1="174.9" x2="388" y2="174.9" style="stroke: var(--ink-soft); stroke-opacity: 0.25; stroke-width: 0.6"/>
+<text x="46.0" y="178.9" text-anchor="end" style="font-family: var(--sans); font-size: 12px; fill: var(--ink-soft)">10</text>
+<line x1="52" y1="113.7" x2="388" y2="113.7" style="stroke: var(--ink-soft); stroke-opacity: 0.25; stroke-width: 0.6"/>
+<text x="46.0" y="117.7" text-anchor="end" style="font-family: var(--sans); font-size: 12px; fill: var(--ink-soft)">20</text>
+<line x1="52" y1="52.6" x2="388" y2="52.6" style="stroke: var(--ink-soft); stroke-opacity: 0.25; stroke-width: 0.6"/>
+<text x="46.0" y="56.6" text-anchor="end" style="font-family: var(--sans); font-size: 12px; fill: var(--ink-soft)">30</text>
+<text x="220.0" y="269.0" text-anchor="middle" style="font-family: var(--sans); font-size: 12.5px; fill: var(--ink)">moves per food eaten (log scale)</text>
+<text x="14" y="129.0" text-anchor="middle" transform="rotate(-90 14 129.0)" style="font-family: var(--sans); font-size: 12.5px; fill: var(--ink)">food eaten per game</text>
+<circle cx="235.6" cy="178.5" r="4.2" style="fill: var(--chart-2); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>board, seed 0: 9.4 food, 526 moves</title></circle>
+<circle cx="195.2" cy="162.6" r="4.2" style="fill: var(--chart-2); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>board, seed 1: 12.0 food, 376 moves</title></circle>
+<circle cx="240.5" cy="175.5" r="4.2" style="fill: var(--chart-2); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>board, seed 2: 9.9 food, 594 moves</title></circle>
+<circle cx="210.6" cy="162.0" r="4.2" style="fill: var(--chart-2); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>board, seed 3: 12.1 food, 473 moves</title></circle>
+<circle cx="207.4" cy="167.5" r="4.2" style="fill: var(--chart-2); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>board, seed 4: 11.2 food, 418 moves</title></circle>
+<circle cx="283.1" cy="190.1" r="4.2" style="fill: var(--chart-2); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>board, seed 5: 7.5 food, 830 moves</title></circle>
+<circle cx="252.7" cy="188.9" r="4.2" style="fill: var(--chart-2); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>board, seed 6: 7.7 food, 551 moves</title></circle>
+<circle cx="318.8" cy="206.7" r="4.2" style="fill: var(--chart-2); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>board, seed 7: 4.8 food, 888 moves</title></circle>
+<circle cx="264.9" cy="195.0" r="4.2" style="fill: var(--chart-2); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>board, seed 8: 6.7 food, 571 moves</title></circle>
+<circle cx="261.3" cy="198.1" r="4.2" style="fill: var(--chart-2); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>board, seed 9: 6.2 food, 502 moves</title></circle>
+<circle cx="235.0" cy="182.2" r="4.2" style="fill: var(--chart-2); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>board, seed 10: 8.8 food, 488 moves</title></circle>
+<circle cx="280.2" cy="193.8" r="4.2" style="fill: var(--chart-2); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>board, seed 11: 6.9 food, 733 moves</title></circle>
+<circle cx="234.6" cy="167.5" r="4.2" style="fill: var(--chart-2); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>board, seed 12: 11.2 food, 618 moves</title></circle>
+<circle cx="170.9" cy="159.6" r="4.2" style="fill: var(--chart-2); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>board, seed 13: 12.5 food, 276 moves</title></circle>
+<circle cx="310.9" cy="207.9" r="4.2" style="fill: var(--chart-2); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>board, seed 14: 4.6 food, 760 moves</title></circle>
+<circle cx="386.0" cy="223.8" r="4.2" style="fill: var(--chart-2); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>board, seed 15: 2.0 food, 972 moves</title></circle>
+<circle cx="107.9" cy="161.4" r="4.2" style="fill: var(--chart-3); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>hunger, seed 0: 12.2 food, 109 moves</title></circle>
+<circle cx="114.1" cy="184.6" r="4.2" style="fill: var(--chart-3); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>hunger, seed 1: 8.4 food, 82 moves</title></circle>
+<circle cx="123.4" cy="188.3" r="4.2" style="fill: var(--chart-3); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>hunger, seed 2: 7.8 food, 87 moves</title></circle>
+<circle cx="122.3" cy="179.7" r="4.2" style="fill: var(--chart-3); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>hunger, seed 3: 9.2 food, 101 moves</title></circle>
+<circle cx="119.3" cy="165.1" r="4.2" style="fill: var(--chart-3); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>hunger, seed 4: 11.6 food, 122 moves</title></circle>
+<circle cx="114.2" cy="181.6" r="4.2" style="fill: var(--chart-3); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>hunger, seed 5: 8.9 food, 87 moves</title></circle>
+<circle cx="117.4" cy="185.9" r="4.2" style="fill: var(--chart-3); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>hunger, seed 6: 8.2 food, 84 moves</title></circle>
+<circle cx="115.0" cy="181.6" r="4.2" style="fill: var(--chart-3); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>hunger, seed 7: 8.9 food, 88 moves</title></circle>
+<circle cx="92.2" cy="93.5" r="4.2" style="fill: var(--chart-1); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>head, seed 0: 23.3 food, 166 moves</title></circle>
+<circle cx="93.6" cy="74.6" r="4.2" style="fill: var(--chart-1); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>head, seed 1: 26.4 food, 192 moves</title></circle>
+<circle cx="98.9" cy="57.5" r="4.2" style="fill: var(--chart-1); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>head, seed 2: 29.2 food, 229 moves</title></circle>
+<circle cx="88.3" cy="99.0" r="4.2" style="fill: var(--chart-1); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>head, seed 3: 22.4 food, 151 moves</title></circle>
+<circle cx="86.0" cy="107.6" r="4.2" style="fill: var(--chart-1); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>head, seed 4: 21.0 food, 137 moves</title></circle>
+<circle cx="93.8" cy="91.7" r="4.2" style="fill: var(--chart-1); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>head, seed 5: 23.6 food, 172 moves</title></circle>
+<circle cx="94.7" cy="91.1" r="4.2" style="fill: var(--chart-1); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>head, seed 6: 23.7 food, 175 moves</title></circle>
+<circle cx="92.7" cy="103.9" r="4.2" style="fill: var(--chart-1); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>head, seed 7: 21.6 food, 155 moves</title></circle>
+<circle cx="137.5" cy="74.6" r="4.2" style="fill: var(--chart-5); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>fixed-food, seed 0: 26.4 food, 361 moves</title></circle>
+<circle cx="223.9" cy="175.5" r="4.2" style="fill: var(--chart-5); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>fixed-food, seed 1: 9.9 food, 468 moves</title></circle>
+<circle cx="167.1" cy="99.7" r="4.2" style="fill: var(--chart-5); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>fixed-food, seed 2: 22.3 food, 466 moves</title></circle>
+<circle cx="151.0" cy="119.2" r="4.2" style="fill: var(--chart-5); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>fixed-food, seed 3: 19.1 food, 317 moves</title></circle>
+<circle cx="135.7" cy="88.6" r="4.2" style="fill: var(--chart-5); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>fixed-food, seed 4: 24.1 food, 321 moves</title></circle>
+<circle cx="126.5" cy="93.5" r="4.2" style="fill: var(--chart-5); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>fixed-food, seed 5: 23.3 food, 272 moves</title></circle>
+<circle cx="117.8" cy="75.2" r="4.2" style="fill: var(--chart-5); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>fixed-food, seed 6: 26.3 food, 271 moves</title></circle>
+<circle cx="186.4" cy="123.5" r="4.2" style="fill: var(--chart-5); fill-opacity: 0.85; stroke: var(--panel); stroke-width: 1"><title>fixed-food, seed 7: 18.4 food, 508 moves</title></circle>
+<path d="M 192.2 228.2 L 198.2 234.2 L 192.2 240.2 L 186.2 234.2 z" style="fill: var(--ink)"><title>random_move: 0.3 food, 9 moves</title></path>
+<text x="201.2" y="227.2" text-anchor="start" style="font-family: var(--sans); font-size: 12px; fill: var(--ink)">random_move</text>
+<path d="M 67.5 154.2 L 73.5 160.2 L 67.5 166.2 L 61.5 160.2 z" style="fill: var(--ink)"><title>toward_food: 12.4 food, 62 moves</title></path>
+<text x="76.5" y="152.2" text-anchor="start" style="font-family: var(--sans); font-size: 12px; fill: var(--ink)">toward_food</text>
+<path d="M 108.7 28.2 L 114.7 34.2 L 108.7 40.2 L 102.7 34.2 z" style="fill: var(--ink)"><title>cycle: 33.0 food, 298 moves</title></path>
+<text x="99.7" y="38.2" text-anchor="end" style="font-family: var(--sans); font-size: 12px; fill: var(--ink)">cycle</text>
+<circle cx="22" cy="292" r="4.5" style="fill: var(--chart-2)"/>
+<text x="31.0" y="296.0" text-anchor="start" style="font-family: var(--sans); font-size: 12.5px; fill: var(--ink)">board view</text>
+<circle cx="118" cy="292" r="4.5" style="fill: var(--chart-3)"/>
+<text x="127.0" y="296.0" text-anchor="start" style="font-family: var(--sans); font-size: 12.5px; fill: var(--ink)">hunger</text>
+<circle cx="214" cy="292" r="4.5" style="fill: var(--chart-1)"/>
+<text x="223.0" y="296.0" text-anchor="start" style="font-family: var(--sans); font-size: 12.5px; fill: var(--ink)">head view</text>
+<circle cx="310" cy="292" r="4.5" style="fill: var(--chart-5)"/>
+<text x="319.0" y="296.0" text-anchor="start" style="font-family: var(--sans); font-size: 12.5px; fill: var(--ink)">fixed-food</text>
+</svg>
+          <figcaption>Fig.&nbsp;3 · Every run by moves per food, on a log scale, and food per game, with the baselines as diamonds. Moves per food is a run's mean moves per game over its mean food per game. From the output of <code>project.py</code> and <code>baselines.py</code>.</figcaption>
+        </figure>
+        <p>So the pair of inputs explains the laps, and only the smaller part of the score. Centring the walls, head and body first raises the mean from 9.3 to 21.2, and centring the food too adds the other 2.7. On these seeds 2.7 is too close to the split of 1.9 to count as measured. A second run, <code>uv run project.py 8-15 hunger head fixed-food</code>, trains the three later designs on seeds 8 to 15, where the board view averages 7.4. There centring the walls, head and body adds 9.6, and centring the food too adds 6.4, more than three times the split. The reverse order, centring only the food, was not run, and a change's credit can <a href="../reinforcement-learning/one-change-at-a-time.html#interaction">depend on which goes first</a>. These runs don't show why centring the other planes helps so much.</p>
+        <aside class="nb-note">
+          <span class="nb-note-label">Problems</span>
+          <p>1. Jumanji's mask removes every move that would crash at once,<sup class="nb-cite"><a href="#s6" data-nb-locator="jumanji/environments/routing/snake/env.py, lines 329–357">6</a></sup> and its random baseline samples only the moves the mask allows.<sup class="nb-cite"><a href="#s16" data-nb-locator="p. 6, Section 4.2 and Figure 2 caption">16</a></sup> Suppose <code>snake.py</code> used that mask, and a snake with no allowed move left lost the game. What could still end a game of <code>random_move</code>, and of <code>toward_food</code>? Which of their scores would change?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>Either could lose only by boxing itself in. <code>random_move</code> would stop hitting walls by chance, so it would last far longer than 9 moves and eat far more than 0.3 foods. <code>toward_food</code> already skips every move that crashes at once, so its moves and its 12.4 stay the same. A random baseline under that mask measures how soon random play boxes itself in.</p>
+          </details>
+          <p>2. Suppose the hunger design dropped the fifth plane and still reported starving as terminated, with −1. Two states with the same snake and food, one 2 moves after a meal and one 35, would then give the same observation. What would the critic learn for that observation, and why would the agent struggle to avoid starving?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>The two states have different values. At 35 moves any move but eating ends the game with −1, while at 2 the snake has time to spare. One observation stands for both, so the critic learns an average over the visits, as the cell-only agent in the lesson on <a href="../reinforcement-learning/time-awareness.html#runs">time awareness</a> did, and the policy must act alike in both. It can't hurry only when the limit is near.</p>
+          </details>
+        </aside>
+      </section>
+
+      <section class="nb-bookend" data-nb-section="takeaway" id="takeaway">
+        <p class="nb-bookend-name">The takeaway</p>
+        <div class="nb-bookend-rule"></div>
+        <p>With <code>check_env</code>, play by hand and three baselines finding no bug in Snake, and MaskablePPO's settings held at their defaults, the first agents' laps beside the food were a question about Snake's design. A hunger rule made the laps fatal and moved the score by 0.1 foods, inside the 1.9 that reseeding alone moved it. A window centred on the head raised the score from 9 foods a game to 24, past <code>toward_food</code>'s 12. With the food plane left fixed to the board, centring the other planes reached 21, for reasons these runs leave open. The laps stopped only when the food was centred as well, because only then is food beside the head a single input.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Go deeper</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="https://andyljones.com/posts/rl-debugging.html">Andy Jones, Debugging RL, Without the Agonizing Pain</a>: "Practical Advice" on working from a reference implementation and on automatons, and "Theory" on why a bug-free implementation can still fail.</dd>
+          <dt>02</dt>
+          <dd><a href="https://arxiv.org/abs/2306.09884">Bonnet et al., Jumanji: a Diverse Suite of Scalable Reinforcement Learning Environments in JAX</a>: the Snake specification (p. 19), and Section 4.2 (p. 6) on a random baseline that samples only masked-in moves.</dd>
+          <dt>03</dt>
+          <dd><a href="https://arxiv.org/abs/2211.09622">Du, Gemp, Wu and Wu, AlphaSnake</a>: "Deterministic Algorithms and Complexity" (p. 1) on why a Hamiltonian cycle cannot lose, and Table 1 (p. 2) on what a step limit does to it.</dd>
+          <dt>04</dt>
+          <dd><a href="https://puffer.ai/blog/ultra-guide/">Joseph Suarez, An Ultra Opinionated Guide to Reinforcement Learning</a>: Section 7 on choosing and encoding what the agent observes, and what to check before blaming the learner.</dd>
+        </dl>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1"><a data-nb-source data-nb-kind="primary" data-nb-locator="opening paragraph; the two Warning boxes after &quot;Can I use?&quot;; Example; Parameters" data-nb-note="sb3-contrib 2.9.2, released 2026-10-26, the current release." href="https://sb3-contrib.readthedocs.io/en/v2.9.2/modules/ppo_mask.html">Stable-Baselines Team · sb3-contrib 2.9.2 documentation, Maskable PPO</a></li>
+          <li id="s2"><a data-nb-source data-nb-kind="primary" data-nb-locator="Theory: Feedback is poor; Common Fixes: Hand-tune your reward scale; Practical Advice: Work from a reference implementation, Use probe agents" data-nb-note="Dated 2021/01/01 at the page foot. The author's own advice; it measures nothing." href="https://andyljones.com/posts/rl-debugging.html">Andy Jones · Debugging RL, Without the Agonizing Pain, 2021</a></li>
+          <li id="s3"><a data-nb-source data-nb-kind="primary" data-nb-locator="General advice when using Reinforcement Learning; How to evaluate an RL algorithm?" href="https://stable-baselines3.readthedocs.io/en/v2.9.2/guide/rl_tips.html">DLR-RM · Stable-Baselines3 2.9.2 documentation, Reinforcement Learning Tips and Tricks</a></li>
+          <li id="s4"><a data-nb-source data-nb-kind="primary" data-nb-locator="whole page" href="https://gymnasium.farama.org/v1.4.0/environments/third_party_environments/">Farama Foundation · Gymnasium 1.4.0 documentation, Third-Party Environments</a></li>
+          <li id="s5"><a data-nb-source data-nb-kind="primary" data-nb-locator="Observation; Action; Reward; Registered Versions" href="https://instadeepai.github.io/jumanji/environments/snake/">InstaDeep · Jumanji documentation, Snake Environment</a></li>
+          <li id="s6"><a data-nb-source data-nb-kind="primary" data-nb-locator="jumanji/environments/routing/snake/env.py, lines 223–234 and 329–357" data-nb-note="Read at tag v1.1.2, the current release." href="https://github.com/instadeepai/jumanji/tree/v1.1.2/jumanji">InstaDeep · Jumanji 1.1.2 source, Snake environment and training configuration</a></li>
+          <li id="s7"><a data-nb-source data-nb-kind="primary" data-nb-locator="ocean/snake/snake.h, lines 9–19, 117–144 and 256–270; config/snake.ini, [env]" data-nb-note="Branch 5.0, which can move; PyPI's latest release, 3.0.0, has the same movement, death and respawn rules." href="https://github.com/PufferAI/PufferLib/blob/5.0/ocean/snake/snake.h">PufferAI · PufferLib 5.0 source, ocean/snake</a></li>
+          <li id="s8"><a data-nb-source data-nb-kind="primary" data-nb-locator="p. 2, Section II.A; p. 3, Section III.C" data-nb-note="2018 IEEE International Conference on Agents, pp. 20–25. Read from the NTU repository copy." href="https://doi.org/10.1109/AGENTS.2018.8460004">IEEE ICA · Wei, Wang, Zhang, Tan, Miao and Zhou, Autonomous Agents in Snake Game via Deep Reinforcement Learning, 2018</a></li>
+          <li id="s9"><a data-nb-source data-nb-kind="primary" data-nb-locator="p. 1, The Snake Environment and Deterministic Algorithms and Complexity; p. 2, Table 1" data-nb-note="arXiv 2211.09622v1, 17 Nov 2022." href="https://arxiv.org/abs/2211.09622">arXiv · Du, Gemp, Wu and Wu, AlphaSnake: Policy Iteration on a Nondeterministic NP-hard Markov Decision Process, 2022</a></li>
+          <li id="s10"><a data-nb-source data-nb-kind="primary" data-nb-locator="kaggle_environments/envs/hungry_geese/hungry_geese.json, configuration and reward; hungry_geese.py, lines 94–99 and 205–255" data-nb-note="kaggle-environments 1.33.3." href="https://github.com/Kaggle/kaggle-environments/blob/master/kaggle_environments/envs/hungry_geese/hungry_geese.py">Kaggle · kaggle-environments, Hungry Geese</a></li>
+          <li id="s11"><a data-nb-source data-nb-kind="primary" data-nb-locator="Building Your Own Environments" data-nb-note="Describes PufferLib 5.0." href="https://puffer.ai/docs.html">PufferAI · PufferLib documentation</a></li>
+          <li id="s12"><a data-nb-source data-nb-kind="primary" data-nb-locator="gymnasium.Env, Methods: Env.step and Env.reset" href="https://gymnasium.farama.org/v1.4.0/api/env/">Farama Foundation · Gymnasium 1.4.0 documentation, Env</a></li>
+          <li id="s13"><a data-nb-source data-nb-kind="primary" data-nb-locator="sb3_contrib/ppo_mask/ppo_mask.py, collect_rollouts, lines 249–258" data-nb-note="Read at tag v2.9.2." href="https://github.com/Stable-Baselines-Team/stable-baselines3-contrib/blob/v2.9.2/sb3_contrib/ppo_mask/ppo_mask.py">Stable-Baselines Team · sb3-contrib 2.9.2 source, sb3_contrib/ppo_mask/ppo_mask.py</a></li>
+          <li id="s14"><a data-nb-source data-nb-kind="primary" data-nb-locator="Termination" href="https://gymnasium.farama.org/v1.4.0/tutorials/gymnasium_basics/handling_time_limits/">Farama Foundation · Gymnasium 1.4.0 documentation, Handling Time Limits</a></li>
+          <li id="s15"><a data-nb-source data-nb-kind="primary" data-nb-locator="7. My Best Advice in One Place: How to encode data" data-nb-note="Undated on the page; it names PufferLib 3.0 as current." href="https://puffer.ai/blog/ultra-guide/">Joseph Suarez · An Ultra Opinionated Guide to Reinforcement Learning</a></li>
+          <li id="s16"><a data-nb-source data-nb-kind="primary" data-nb-locator="p. 6, Section 4.2 and Figure 2 caption; p. 19, Snake specification" data-nb-note="ICLR 2024. Read as arXiv 2306.09884v2." href="https://arxiv.org/abs/2306.09884">ICLR 2024 · Bonnet et al., Jumanji: a Diverse Suite of Scalable Reinforcement Learning Environments in JAX</a></li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
