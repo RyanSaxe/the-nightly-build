@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>A penalty kicker and a goalkeeper can guarantee the same scoring rate · Reinforcement Learning</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "reinforcement-learning",
+        "slug": "minimax-in-zero-sum-games",
+        "template": "lesson",
+        "title": "A penalty kicker and a goalkeeper can guarantee the same scoring rate",
+        "mode": "open",
+        "order": null,
+        "date": "2027-01-01",
+        "tags": ["games", "zero-sum", "minimax", "linear-programming", "exploitability"],
+        "sources": 6,
+        "words": 4186,
+        "reading_minutes": 18,
+        "dek": "A linear program and its dual put that rate at 74 goals per 100 kicks in a two-action game built from 459 French and Italian league penalties.",
+        "harness": "Claude Code",
+        "model": "Claude"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Reinforcement Learning</div>
+        <h1 class="nb-title">A penalty kicker and a goalkeeper can guarantee the same scoring rate</h1>
+        <p class="nb-dekline">A linear program and its dual put that rate at 74 goals per 100 kicks in a two-action game built from 459 French and Italian league penalties.</p>
+        <div class="nb-byline">
+          <span>18 min read</span><span>2027-01-01</span>
+        </div>
+      </header>
+
+      <section class="nb-bookend" data-nb-section="why" id="why">
+        <p class="nb-bookend-name">Why this matters</p>
+        <div class="nb-bookend-rule"></div>
+        <p>An agent trained against one opponent learns the best response to that opponent, which another opponent can punish. In a two-player zero-sum game, where one player's gain is the other's loss, a fixed mixed strategy leaves the opponent facing a bandit. The strategy is worth the payoff it gets when the opponent pulls its best arm. Judging strategies by that worst case is the minimax criterion, and the shortfall from the best worst case is exploitability. You will write both players' problems in a penalty kick as linear programs and see from duality why their optima match. The same code prices what a centre kick takes from a goalkeeper's mix solved without one.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Background</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="../reinforcement-learning/ucb-and-regret.html">UCB1 holds each bad arm to logarithmically many pulls</a>: bandits, arms and UCB1, which a best response and a kicker trained against one goalkeeper reuse here.</dd>
+          <dt>02</dt>
+          <dd><a href="../reinforcement-learning/environments-and-the-rl-problem.html">The value of a state is an average you can solve for</a>: a policy as a probability for each action, which is what a mixed strategy is in a problem with one state.</dd>
+          <dt>03</dt>
+          <dd><a href="../reinforcement-learning/finding-optimal-policies.html">Two improvements find the best policy</a>: the optimal value of a problem with one agent, the benchmark that the value of a game replaces.</dd>
+        </dl>
+      </section>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>A penalty kick in four numbers</h2>
+        <p>A penalty kick is too fast for the goalkeeper to wait and see, so he and the kicker choose their directions at once.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section I.A, p. 1140">1</a></sup> Chiappori, Levitt and Groseclose tabulated how often each pair of choices scored in 459 kicks from the French and Italian first divisions.<sup class="nb-cite"><a href="#s1" data-nb-locator="Data description, p. 1144">1</a></sup> A kicker's natural side, N, is the left for a right-footer, and the authors mirror left-footers' kicks to match. The other side is the opposite side, O.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section I.A, p. 1140; footnote 18, p. 1145">1</a></sup></p>
+        <table class="nb-table">
+          <caption>Table 1 · The probability of a goal for each pair of choices, from Chiappori, Levitt and Groseclose's Table 1, whose wrong-guess rates also count a goalkeeper who stays in the centre.<sup class="nb-cite"><a href="#s1" data-nb-locator="Table 1, p. 1141">1</a></sup></caption>
+          <thead>
+            <tr><th></th><th>goalkeeper dives N</th><th>goalkeeper dives O</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><span class="nb-table-token">kick N</span></td><td>0.636</td><td>0.944</td></tr>
+            <tr><td><span class="nb-table-token">kick O</span></td><td>0.893</td><td>0.437</td></tr>
+          </tbody>
+        </table>
+        <p>A game given this way is in normal form: each player picks one action without seeing the other's, and a payoff matrix <span class="nb-math-in">A</span> gives the result of every pair. Here <span class="nb-math-in">A_{ij}</span> is the probability of a goal when the kicker picks row <span class="nb-math-in">i</span> and the goalkeeper picks column <span class="nb-math-in">j</span>. The kicker wants it high and the goalkeeper wants it low, so the game is zero-sum: one player's gain is the other's loss.</p>
+        <p>Choosing one action outright is a pure strategy. A mixed strategy chooses each action with some probability, which makes it a <a href="../reinforcement-learning/environments-and-the-rl-problem.html">policy</a> for a problem with a single state. Write <span class="nb-math-in">x</span> for the kicker's mix and <span class="nb-math-in">y</span> for the goalkeeper's. When both draw their actions independently, the probability of a goal is <span class="nb-math-in">x^\top A y</span>.</p>
+        <p>Start with a kicker who mixes evenly, <span class="nb-math-in">x = (0.5, 0.5)</span>, against a goalkeeper who knows it. Diving N concedes <span class="nb-math-in">0.5 \times 0.636 + 0.5 \times 0.893</span>, about 0.76, and diving O concedes <span class="nb-math-in">0.5 \times 0.944 + 0.5 \times 0.437</span>, about 0.69. The goalkeeper dives O every time, and the even mix scores 0.691. Kicking N every time does worse: the goalkeeper dives N, and the kicker scores 0.636.</p>
+        <p>Once the kicker's mix is fixed, the goalkeeper faces a <a href="../reinforcement-learning/ucb-and-regret.html">bandit</a> with one arm per dive, and arm <span class="nb-math-in">j</span> concedes <span class="nb-math-in">(x^\top A)_j</span> on average. A reply that does best against a fixed mix is a best response. Mixing the two dives concedes an average of the two arms' means, never less than the smaller one, so a best response can always be a single action.<sup class="nb-cite"><a href="#s2" data-nb-locator="Section 2.2, equation (2.2), pp. 36-37">2</a></sup></p>
+      </section>
+
+      <section data-nb-section="worst-case" id="worst-case">
+        <h2>Each mix is worth its worst case</h2>
+        <p>A kicker who expects the goalkeeper to find the best response should score each mix by what that response leaves him. That number, <span class="nb-math-in">\min_j (x^\top A)_j</span>, is the mix's worst case. The largest worst case over all mixes is the kicker's security level, which Karlin and Peres call the safety value, and a mix that reaches it is a maximin strategy.<sup class="nb-cite"><a href="#s2" data-nb-locator="Section 2.2, Definition 2.2.1, pp. 36-37">2</a></sup></p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\underline{v} = \max_x \, \min_j \, (x^\top A)_j</div>
+        </figure>
+        <p>With two actions a mix is one number, the probability <span class="nb-math-in">p</span> of kicking N. The first panel of Fig.&nbsp;1 draws the goal rate against each dive as a line over <span class="nb-math-in">p</span>, and the worst case, the lower of the two at each <span class="nb-math-in">p</span>, is the lower envelope. One line rises and the other falls, so the envelope peaks where they cross, at the mix that makes the goalkeeper's two dives concede the same.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} 0.636\,p + 0.893\,(1-p) &amp;= 0.944\,p + 0.437\,(1-p) \\ p &amp;= \frac{0.456}{0.764} = 0.597 \end{aligned}</div>
+        </figure>
+        <p>The kicker should kick N 59.7 percent of the time, and he is then sure of scoring 0.740. An even mix leaves the goalkeeper a reason to dive O, since a kick to the opposite side scores only 43.7 percent of the time when the goalkeeper guesses it. Kicking N more often removes that reason.</p>
+        <figure class="nb-figure">
+          <div style="display: flex; flex-wrap: wrap; gap: 1rem"><svg viewBox="0 0 300 262" role="img" aria-label="The kicker's mix. Two straight lines give the goal rate against each dive as the probability of kicking to the natural side runs from 0 to 1: a dive to the natural side falls from 0.893 to 0.636, a dive to the opposite side rises from 0.437 to 0.944. The kicker's worst case is the lower of the two, drawn thick, and it peaks where the lines cross, at 0.597, with goal rate 0.740, the value. The even mix's worst case is 0.691, 0.049 below the value." style="flex: 1 1 18rem; min-width: 0; height: auto"><text x="46.0" y="16.0" text-anchor="start" style="font-family:var(--sans);font-size:11.5px;fill:var(--ink);font-weight:600">the kicker's mix</text><line x1="42.0" y1="216.0" x2="46.0" y2="216.0" style="stroke:var(--ink-soft);stroke-width:1.0;fill:none"/><text x="39.0" y="219.5" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">0.4</text><line x1="42.0" y1="154.0" x2="46.0" y2="154.0" style="stroke:var(--ink-soft);stroke-width:1.0;fill:none"/><text x="39.0" y="157.5" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">0.6</text><line x1="42.0" y1="92.0" x2="46.0" y2="92.0" style="stroke:var(--ink-soft);stroke-width:1.0;fill:none"/><text x="39.0" y="95.5" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">0.8</text><line x1="42.0" y1="30.0" x2="46.0" y2="30.0" style="stroke:var(--ink-soft);stroke-width:1.0;fill:none"/><text x="39.0" y="33.5" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">1.0</text><line x1="46.0" y1="216.0" x2="46.0" y2="220.0" style="stroke:var(--ink-soft);stroke-width:1.0;fill:none"/><text x="46.0" y="231.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">0</text><line x1="165.0" y1="216.0" x2="165.0" y2="220.0" style="stroke:var(--ink-soft);stroke-width:1.0;fill:none"/><text x="165.0" y="231.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">0.5</text><line x1="284.0" y1="216.0" x2="284.0" y2="220.0" style="stroke:var(--ink-soft);stroke-width:1.0;fill:none"/><text x="284.0" y="231.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">1</text><line x1="46.0" y1="216.0" x2="284.0" y2="216.0" style="stroke:var(--ink-soft);stroke-width:1.0;fill:none"/><line x1="46.0" y1="216.0" x2="46.0" y2="30.0" style="stroke:var(--ink-soft);stroke-width:1.0;fill:none"/><text transform="rotate(-90 12 123.0)" x="12" y="123.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-style:italic">goal rate</text><text x="165.0" y="248.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft)">P(kick N)</text><line x1="46.0" y1="110.7" x2="284.0" y2="110.7" style="stroke:var(--ink);stroke-width:1;fill:none;stroke-dasharray:4 3"/><line x1="46.0" y1="63.2" x2="284.0" y2="142.8" style="stroke:var(--chart-1);stroke-width:1.6;fill:none"/><text x="50.8" y="55.2" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;fill:var(--chart-1);font-weight:600">goalkeeper dives N</text><line x1="46.0" y1="204.5" x2="284.0" y2="47.4" style="stroke:var(--chart-2);stroke-width:1.6;fill:none"/><text x="279.2" y="39.4" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--chart-2);font-weight:600">dives O</text><polyline points="46.0,204.5 47.2,203.7 48.4,203.0 49.6,202.2 50.8,201.4 52.0,200.6 53.1,199.8 54.3,199.0 55.5,198.2 56.7,197.5 57.9,196.7 59.1,195.9 60.3,195.1 61.5,194.3 62.7,193.5 63.8,192.7 65.0,192.0 66.2,191.2 67.4,190.4 68.6,189.6 69.8,188.8 71.0,188.0 72.2,187.2 73.4,186.5 74.6,185.7 75.8,184.9 76.9,184.1 78.1,183.3 79.3,182.5 80.5,181.7 81.7,181.0 82.9,180.2 84.1,179.4 85.3,178.6 86.5,177.8 87.7,177.0 88.8,176.2 90.0,175.5 91.2,174.7 92.4,173.9 93.6,173.1 94.8,172.3 96.0,171.5 97.2,170.7 98.4,170.0 99.6,169.2 100.7,168.4 101.9,167.6 103.1,166.8 104.3,166.0 105.5,165.2 106.7,164.5 107.9,163.7 109.1,162.9 110.3,162.1 111.5,161.3 112.6,160.5 113.8,159.7 115.0,159.0 116.2,158.2 117.4,157.4 118.6,156.6 119.8,155.8 121.0,155.0 122.2,154.2 123.4,153.4 124.5,152.7 125.7,151.9 126.9,151.1 128.1,150.3 129.3,149.5 130.5,148.7 131.7,147.9 132.9,147.2 134.1,146.4 135.2,145.6 136.4,144.8 137.6,144.0 138.8,143.2 140.0,142.4 141.2,141.7 142.4,140.9 143.6,140.1 144.8,139.3 146.0,138.5 147.1,137.7 148.3,136.9 149.5,136.2 150.7,135.4 151.9,134.6 153.1,133.8 154.3,133.0 155.5,132.2 156.7,131.4 157.9,130.7 159.1,129.9 160.2,129.1 161.4,128.3 162.6,127.5 163.8,126.7 165.0,125.9 166.2,125.2 167.4,124.4 168.6,123.6 169.8,122.8 170.9,122.0 172.1,121.2 173.3,120.4 174.5,119.7 175.7,118.9 176.9,118.1 178.1,117.3 179.3,116.5 180.5,115.7 181.7,114.9 182.9,114.2 184.0,113.4 185.2,112.6 186.4,111.8 187.6,111.0 188.8,111.0 190.0,111.4 191.2,111.8 192.4,112.2 193.6,112.6 194.8,113.0 195.9,113.4 197.1,113.8 198.3,114.2 199.5,114.6 200.7,115.0 201.9,115.4 203.1,115.8 204.3,116.2 205.5,116.5 206.7,116.9 207.8,117.3 209.0,117.7 210.2,118.1 211.4,118.5 212.6,118.9 213.8,119.3 215.0,119.7 216.2,120.1 217.4,120.5 218.5,120.9 219.7,121.3 220.9,121.7 222.1,122.1 223.3,122.5 224.5,122.9 225.7,123.3 226.9,123.7 228.1,124.1 229.3,124.5 230.5,124.9 231.6,125.3 232.8,125.7 234.0,126.1 235.2,126.5 236.4,126.9 237.6,127.3 238.8,127.7 240.0,128.1 241.2,128.5 242.4,128.9 243.5,129.3 244.7,129.7 245.9,130.1 247.1,130.5 248.3,130.9 249.5,131.3 250.7,131.7 251.9,132.1 253.1,132.5 254.2,132.9 255.4,133.3 256.6,133.7 257.8,134.1 259.0,134.5 260.2,134.9 261.4,135.3 262.6,135.7 263.8,136.1 265.0,136.5 266.1,136.9 267.3,137.3 268.5,137.7 269.7,138.1 270.9,138.5 272.1,138.9 273.3,139.3 274.5,139.7 275.7,140.1 276.9,140.4 278.0,140.8 279.2,141.2 280.4,141.6 281.6,142.0 282.8,142.4 284.0,142.8" style="fill:none;fill-opacity:0;stroke:var(--ink);stroke-width:3.2"/><line x1="165.0" y1="125.9" x2="165.0" y2="110.7" style="stroke:var(--chart-4);stroke-width:2.2;fill:none"/><line x1="167.0" y1="128.9" x2="195.3" y2="156.4" style="stroke:var(--chart-4);stroke-width:0.8;fill:none"/><circle cx="165.0" cy="125.9" r="3.2" style="fill:var(--panel);stroke:var(--chart-4);stroke-width:1.4"/><text x="198.3" y="166.4" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--chart-4);font-weight:600">even mix: worst case</text><text x="198.3" y="178.4" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--chart-4);font-weight:600">0.691, 0.049 below</text><text x="198.3" y="190.4" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--chart-4);font-weight:600">the value</text><text x="50.0" y="105.7" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600">value 0.740</text><line x1="188.1" y1="110.7" x2="188.1" y2="216.0" style="stroke:var(--ink-soft);stroke-width:1;fill:none;stroke-dasharray:2 2"/><circle cx="188.1" cy="110.7" r="4" style="fill:var(--ink)"/><text x="192.1" y="210.0" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600">0.597</text></svg><svg viewBox="0 0 300 262" role="img" aria-label="The goalkeeper's mix. The goal rate of each kick as the probability of diving to the natural side runs from 0 to 1: a kick to the natural side falls from 0.944 to 0.636, a kick to the opposite side rises from 0.437 to 0.893. The goalkeeper's worst case is the higher of the two, drawn thick, and it is lowest where the lines cross, at 0.664, with goal rate 0.740, the same value as in the kicker's panel." style="flex: 1 1 18rem; min-width: 0; height: auto"><text x="46.0" y="16.0" text-anchor="start" style="font-family:var(--sans);font-size:11.5px;fill:var(--ink);font-weight:600">the goalkeeper's mix</text><line x1="42.0" y1="216.0" x2="46.0" y2="216.0" style="stroke:var(--ink-soft);stroke-width:1.0;fill:none"/><text x="39.0" y="219.5" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">0.4</text><line x1="42.0" y1="154.0" x2="46.0" y2="154.0" style="stroke:var(--ink-soft);stroke-width:1.0;fill:none"/><text x="39.0" y="157.5" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">0.6</text><line x1="42.0" y1="92.0" x2="46.0" y2="92.0" style="stroke:var(--ink-soft);stroke-width:1.0;fill:none"/><text x="39.0" y="95.5" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">0.8</text><line x1="42.0" y1="30.0" x2="46.0" y2="30.0" style="stroke:var(--ink-soft);stroke-width:1.0;fill:none"/><text x="39.0" y="33.5" text-anchor="end" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">1.0</text><line x1="46.0" y1="216.0" x2="46.0" y2="220.0" style="stroke:var(--ink-soft);stroke-width:1.0;fill:none"/><text x="46.0" y="231.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">0</text><line x1="165.0" y1="216.0" x2="165.0" y2="220.0" style="stroke:var(--ink-soft);stroke-width:1.0;fill:none"/><text x="165.0" y="231.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">0.5</text><line x1="284.0" y1="216.0" x2="284.0" y2="220.0" style="stroke:var(--ink-soft);stroke-width:1.0;fill:none"/><text x="284.0" y="231.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">1</text><line x1="46.0" y1="216.0" x2="284.0" y2="216.0" style="stroke:var(--ink-soft);stroke-width:1.0;fill:none"/><line x1="46.0" y1="216.0" x2="46.0" y2="30.0" style="stroke:var(--ink-soft);stroke-width:1.0;fill:none"/><text transform="rotate(-90 12 123.0)" x="12" y="123.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft);font-style:italic">goal rate</text><text x="165.0" y="248.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft)">P(dive N)</text><line x1="46.0" y1="110.7" x2="284.0" y2="110.7" style="stroke:var(--ink);stroke-width:1;fill:none;stroke-dasharray:4 3"/><line x1="46.0" y1="47.4" x2="284.0" y2="142.8" style="stroke:var(--chart-1);stroke-width:1.6;fill:none"/><text x="53.1" y="38.4" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;fill:var(--chart-1);font-weight:600">kick N</text><line x1="46.0" y1="204.5" x2="284.0" y2="63.2" style="stroke:var(--chart-2);stroke-width:1.6;fill:none"/><text x="279.2" y="55.2" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--chart-2);font-weight:600">kick O</text><polyline points="46.0,47.4 47.2,47.8 48.4,48.3 49.6,48.8 50.8,49.3 52.0,49.7 53.1,50.2 54.3,50.7 55.5,51.2 56.7,51.7 57.9,52.1 59.1,52.6 60.3,53.1 61.5,53.6 62.7,54.0 63.8,54.5 65.0,55.0 66.2,55.5 67.4,56.0 68.6,56.4 69.8,56.9 71.0,57.4 72.2,57.9 73.4,58.3 74.6,58.8 75.8,59.3 76.9,59.8 78.1,60.2 79.3,60.7 80.5,61.2 81.7,61.7 82.9,62.2 84.1,62.6 85.3,63.1 86.5,63.6 87.7,64.1 88.8,64.5 90.0,65.0 91.2,65.5 92.4,66.0 93.6,66.5 94.8,66.9 96.0,67.4 97.2,67.9 98.4,68.4 99.6,68.8 100.7,69.3 101.9,69.8 103.1,70.3 104.3,70.8 105.5,71.2 106.7,71.7 107.9,72.2 109.1,72.7 110.3,73.1 111.5,73.6 112.6,74.1 113.8,74.6 115.0,75.0 116.2,75.5 117.4,76.0 118.6,76.5 119.8,77.0 121.0,77.4 122.2,77.9 123.4,78.4 124.5,78.9 125.7,79.3 126.9,79.8 128.1,80.3 129.3,80.8 130.5,81.3 131.7,81.7 132.9,82.2 134.1,82.7 135.2,83.2 136.4,83.6 137.6,84.1 138.8,84.6 140.0,85.1 141.2,85.6 142.4,86.0 143.6,86.5 144.8,87.0 146.0,87.5 147.1,87.9 148.3,88.4 149.5,88.9 150.7,89.4 151.9,89.8 153.1,90.3 154.3,90.8 155.5,91.3 156.7,91.8 157.9,92.2 159.1,92.7 160.2,93.2 161.4,93.7 162.6,94.1 163.8,94.6 165.0,95.1 166.2,95.6 167.4,96.1 168.6,96.5 169.8,97.0 170.9,97.5 172.1,98.0 173.3,98.4 174.5,98.9 175.7,99.4 176.9,99.9 178.1,100.4 179.3,100.8 180.5,101.3 181.7,101.8 182.9,102.3 184.0,102.7 185.2,103.2 186.4,103.7 187.6,104.2 188.8,104.6 190.0,105.1 191.2,105.6 192.4,106.1 193.6,106.6 194.8,107.0 195.9,107.5 197.1,108.0 198.3,108.5 199.5,108.9 200.7,109.4 201.9,109.9 203.1,110.4 204.3,110.5 205.5,109.8 206.7,109.1 207.8,108.4 209.0,107.7 210.2,107.0 211.4,106.3 212.6,105.6 213.8,104.9 215.0,104.2 216.2,103.5 217.4,102.8 218.5,102.0 219.7,101.3 220.9,100.6 222.1,99.9 223.3,99.2 224.5,98.5 225.7,97.8 226.9,97.1 228.1,96.4 229.3,95.7 230.5,95.0 231.6,94.3 232.8,93.6 234.0,92.9 235.2,92.1 236.4,91.4 237.6,90.7 238.8,90.0 240.0,89.3 241.2,88.6 242.4,87.9 243.5,87.2 244.7,86.5 245.9,85.8 247.1,85.1 248.3,84.4 249.5,83.7 250.7,83.0 251.9,82.3 253.1,81.5 254.2,80.8 255.4,80.1 256.6,79.4 257.8,78.7 259.0,78.0 260.2,77.3 261.4,76.6 262.6,75.9 263.8,75.2 265.0,74.5 266.1,73.8 267.3,73.1 268.5,72.4 269.7,71.7 270.9,70.9 272.1,70.2 273.3,69.5 274.5,68.8 275.7,68.1 276.9,67.4 278.0,66.7 279.2,66.0 280.4,65.3 281.6,64.6 282.8,63.9 284.0,63.2" style="fill:none;fill-opacity:0;stroke:var(--ink);stroke-width:3.2"/><text x="50.0" y="124.7" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600">value 0.740</text><line x1="203.9" y1="110.7" x2="203.9" y2="216.0" style="stroke:var(--ink-soft);stroke-width:1;fill:none;stroke-dasharray:2 2"/><circle cx="203.9" cy="110.7" r="4" style="fill:var(--ink)"/><text x="207.9" y="210.0" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600">0.664</text></svg></div>
+          <figcaption>Fig.&nbsp;1 · The 2 × 2 penalty kick. First panel: the goal rate against each dive over the kicker's probability of kicking N, with the kicker's worst case drawn thick. Second panel: the goal rate of each kick over the goalkeeper's probability of diving N, with the goalkeeper's worst case drawn thick. Both reach 0.740. Computed from Chiappori, Levitt and Groseclose's Table 1.<sup class="nb-cite"><a href="#s1" data-nb-locator="Table 1, p. 1141">1</a></sup></figcaption>
+        </figure>
+        <p>The goalkeeper runs the same argument. His worst case is the most a best-responding kicker scores, <span class="nb-math-in">\max_i (A y)_i</span>, the upper envelope in the second panel. It is lowest where the kicker is indifferent, when the goalkeeper dives N 66.4 percent of the time, and there he concedes 0.740.</p>
+      </section>
+
+      <section data-nb-section="value" id="value">
+        <h2>One number for both players</h2>
+        <p>So the kicker can be sure of scoring at least 0.740, and the goalkeeper can be sure of conceding at most 0.740. Von Neumann proved in 1928 that the two guarantees meet in every finite two-player zero-sum game.<sup class="nb-cite"><a href="#s3" data-nb-locator="Section II, p. 305">3</a></sup></p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\max_x \, \min_j \, (x^\top A)_j \;=\; \min_y \, \max_i \, (A y)_i \;=\; v</div>
+          <figcaption>The minimax theorem, Theorem 2.3.1 in Karlin and Peres, written with pure best responses. The common number <span class="nb-math-in">v</span> is the value of the game.<sup class="nb-cite"><a href="#s3" data-nb-locator="Section II, p. 305">3</a></sup><sup class="nb-cite"><a href="#s2" data-nb-locator="Theorem 2.3.1, p. 37">2</a></sup></figcaption>
+        </figure>
+        <p>The direction <span class="nb-math-in">\le</span> is the easy half: whatever the kicker can guarantee cannot exceed what the goalkeeper can hold him to.<sup class="nb-cite"><a href="#s2" data-nb-locator="Remark 2.3.2(1), p. 37">2</a></sup> Equality is the theorem, and the next section derives it.</p>
+        <p>A pair of mixes in which each is a best response to the other is a Nash equilibrium. In a zero-sum game the equilibria are exactly the pairs of mixes that each guarantee <span class="nb-math-in">v</span>,<sup class="nb-cite"><a href="#s2" data-nb-locator="Definition 2.5.1 and Proposition 2.5.3, p. 43">2</a></sup> so the two crossings in Fig.&nbsp;1 make up the penalty kick's equilibrium. Against the goalkeeper's mix both kicks score 0.740, so the kicker gains nothing by changing, and the same holds for the goalkeeper.</p>
+        <p>Johanson, Zinkevich and Bowling define the exploitability of a strategy in a zero-sum game as the value minus what the strategy earns against a best response.<sup class="nb-cite"><a href="#s4" data-nb-locator="Section 2, equation (2)">4</a></sup> For the two players here:</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} \mathrm{ex}(x) &amp;= v - \min_j \, (x^\top A)_j \\ \mathrm{ex}(y) &amp;= \max_i \, (A y)_i - v \end{aligned}</div>
+        </figure>
+        <p>Exploitability is a shortfall from <span class="nb-math-in">v</span>, as an arm's gap was a shortfall from the <a href="../reinforcement-learning/finding-optimal-policies.html">optimal value</a> <span class="nb-math-in">v_*</span>. A mix is optimal exactly when its exploitability is 0, so a Nash equilibrium of a zero-sum game is a pair of mixes with exploitability 0. The even mix is exploitable by 0.049, the red gap in Fig.&nbsp;1, or about five goals per hundred kicks.</p>
+        <p>A policy learned against one opponent gets the same test. A kicker running <a href="../reinforcement-learning/ucb-and-regret.html">UCB1</a> against goalkeepers who always dive N has arms that pay 0.636 and 0.893, so it settles on kicking O. That best response is the kicker's most exploitable mix, held to 0.437 by a goalkeeper who dives O, an exploitability of 0.303.</p>
+      </section>
+
+      <section data-nb-section="linear-program" id="linear-program">
+        <h2>A centre kick calls for a linear program</h2>
+        <p>Kickers also shoot down the middle: 79 of the 459 kicks went to the centre.<sup class="nb-cite"><a href="#s1" data-nb-locator="Table 3, p. 1146">1</a></sup> The authors' model gives each player a third action: a centre kick, C, and a goalkeeper who stays. In the model a goalkeeper who stays always saves a centre kick, and a side kick scores against him as it does against a wrong guess. In their data a centre kick scores 84 percent against a dive.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section I.B and the model matrix, pp. 1140-1141; text, p. 1141">1</a></sup> Table 2 is the resulting 3 × 3, which the paper does not print.</p>
+        <table class="nb-table">
+          <caption>Table 2 · The probability of a goal with a centre, built under Chiappori, Levitt and Groseclose's model from their Table 1 and text. Their figures pool games that differ from kicker to kicker, so the matrix is an average.<sup class="nb-cite"><a href="#s1" data-nb-locator="Table 1 and text, p. 1141; Sections I.C and II, pp. 1142-1143">1</a></sup></caption>
+          <thead>
+            <tr><th></th><th>dive N</th><th>stay</th><th>dive O</th></tr>
+          </thead>
+          <tbody>
+            <tr><td><span class="nb-table-token">kick N</span></td><td>0.636</td><td>0.944</td><td>0.944</td></tr>
+            <tr><td><span class="nb-table-token">kick C</span></td><td>0.84</td><td>0</td><td>0.84</td></tr>
+            <tr><td><span class="nb-table-token">kick O</span></td><td>0.893</td><td>0.893</td><td>0.437</td></tr>
+          </tbody>
+        </table>
+        <p>With three actions each goalkeeper reply is a plane over the triangle of the kicker's mixes. The worst case, the lowest of the three planes, could peak at a corner, on an edge or inside the triangle, and a linear program finds the peak without guessing which.</p>
+        <p>The kicker's problem is <span class="nb-math-in">\max_x \min_j (x^\top A)_j</span>, and the inner minimum is what keeps it from being linear. Replace the minimum with a new variable <span class="nb-math-in">v</span>, and require <span class="nb-math-in">v</span> to be at most every column's payoff.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} \text{(P)}\quad \max_{x,\,v}\ &amp; v \\ \text{subject to}\ &amp; (x^\top A)_j \ge v \ \text{ for every column } j \\ &amp; \textstyle\sum_i x_i = 1, \quad x \ge 0 \end{aligned}</div>
+        </figure>
+        <p>For a fixed <span class="nb-math-in">x</span> the largest feasible <span class="nb-math-in">v</span> is <span class="nb-math-in">\min_j (x^\top A)_j</span>, so the optimum of (P) is the kicker's security level. This is Karlin and Peres's program (A.1).<sup class="nb-cite"><a href="#s2" data-nb-locator="Appendix A.1, program (A.1), p. 333">2</a></sup></p>
+        <p>Now look for upper bounds on <span class="nb-math-in">v</span>. Take weights <span class="nb-math-in">y_j \ge 0</span> that sum to 1, multiply each column's constraint by its weight, and add.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} v = \sum_j y_j \, v &amp;\le \sum_j y_j \, (x^\top A)_j \\ &amp;= \sum_i x_i \, (A y)_i \\ &amp;\le \max_i \, (A y)_i \end{aligned}</div>
+        </figure>
+        <p>The last step holds because <span class="nb-math-in">x</span> is a probability vector. The chain holds for every feasible <span class="nb-math-in">x</span> and <span class="nb-math-in">v</span>, so every choice of <span class="nb-math-in">y</span> caps the kicker's security level at <span class="nb-math-in">\max_i (A y)_i</span>. The lowest cap solves a second program.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} \text{(D)}\quad \min_{y,\,u}\ &amp; u \\ \text{subject to}\ &amp; (A y)_i \le u \ \text{ for every row } i \\ &amp; \textstyle\sum_j y_j = 1, \quad y \ge 0 \end{aligned}</div>
+        </figure>
+        <p>(D) is the goalkeeper's problem: choose the mix that holds a best-responding kicker lowest. It is the dual of (P), and the weights on the kicker's constraints are the goalkeeper's mix.<sup class="nb-cite"><a href="#s2" data-nb-locator="Appendix A.1, program (A.2), p. 333; Exercise A.1">2</a></sup> The chain proves the easy half of the theorem: the optimum of (P) is at most that of (D). By the duality theorem of linear programming, a program and its dual that both have feasible points have equal optima.<sup class="nb-cite"><a href="#s2" data-nb-locator="Theorem A.2.2, pp. 335-336">2</a></sup> Both do here, since any mix with <span class="nb-math-in">v</span> at the smallest entry of <span class="nb-math-in">A</span> is feasible for (P), and any mix with <span class="nb-math-in">u</span> at the largest entry is feasible for (D). So the optima are equal, which is von Neumann's theorem.<sup class="nb-cite"><a href="#s2" data-nb-locator="Appendix A.3, Notes, p. 341">2</a></sup></p>
+      </section>
+
+      <section data-nb-section="solver" id="solver">
+        <h2>Both programs in SciPy</h2>
+        <p><code>games.py</code> writes (P) and (D) for SciPy's <code>linprog</code>, which minimizes, so (P) minimizes <span class="nb-math-in">-v</span>. It uses the default method, HiGHS.<sup class="nb-cite"><a href="#s5" data-nb-locator="Parameters: method, default 'highs'; Returns">5</a></sup> The file also holds both worst cases and both exploitabilities.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">games.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["numpy", "scipy"]
+# ///
+"""Two-player zero-sum games in normal form. A[i, j] is what the row player
+wins, and the column player loses, when the row player picks action i and
+the column player picks action j. A mixed strategy is a vector of action
+probabilities: x over the rows, y over the columns."""
+import numpy as np
+from scipy.optimize import linprog
+
+
+def row_worst_case(A, x):
+    """What the row mix x is sure of. Against a fixed x, column j pays the
+    row player (x @ A)[j] on average, so a best response can be the single
+    column with the smallest average."""
+    return (x @ A).min()
+
+
+def col_worst_case(A, y):
+    """The most the column mix y can be made to pay: the largest row
+    average, (A @ y)[i]."""
+    return (A @ y).max()
+
+
+def row_exploitability(A, x, value):
+    """How far a best response holds the row mix x below the value."""
+    return value - row_worst_case(A, x)
+
+
+def col_exploitability(A, y, value):
+    """How far a best response pushes the column mix y above the value."""
+    return col_worst_case(A, y) - value
+
+
+def solve_row(A):
+    """The row player's linear program, over x_1..x_m and v:
+    maximize v subject to (x @ A)[j] &gt;= v for every column j,
+    sum(x) = 1 and x &gt;= 0. linprog minimizes, so the objective is -v.
+    Returns the mix, the value, and the constraints' multipliers."""
+    m, n = A.shape
+    res = linprog(
+        c=np.r_[np.zeros(m), -1.0],
+        A_ub=np.c_[-A.T, np.ones(n)],  # v - (x @ A)[j] &lt;= 0
+        b_ub=np.zeros(n),
+        A_eq=np.r_[np.ones(m), 0.0][None],  # sum(x) = 1
+        b_eq=[1.0],
+        bounds=[(0, None)] * m + [(None, None)],  # x &gt;= 0, v free
+    )
+    return res.x[:m], res.x[m], -res.ineqlin.marginals
+
+
+def solve_col(A):
+    """The column player's linear program, over y_1..y_n and u:
+    minimize u subject to (A @ y)[i] &lt;= u for every row i,
+    sum(y) = 1 and y &gt;= 0."""
+    m, n = A.shape
+    res = linprog(
+        c=np.r_[np.zeros(n), 1.0],
+        A_ub=np.c_[A, -np.ones(m)],  # (A @ y)[i] - u &lt;= 0
+        b_ub=np.zeros(m),
+        A_eq=np.r_[np.ones(n), 0.0][None],  # sum(y) = 1
+        b_eq=[1.0],
+        bounds=[(0, None)] * n + [(None, None)],  # y &gt;= 0, u free
+    )
+    return res.x[:n], res.x[n]</code></pre>
+        </figure>
+        <p><code>penalty.py</code> solves the 2 × 2 with the crossing formula and with both programs, then solves the 3 × 3. <code>uv run penalty.py</code> needs <code>games.py</code> in the same folder and finishes in about a second.</p>
+        <details>
+          <summary><code>penalty.py</code>, complete</summary>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">penalty.py · complete</span><span>python</span></div>
+            <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.12"
+# dependencies = ["numpy", "scipy"]
+# ///
+"""Print every number on the page. The penalty kick as a 2 x 2 game from
+Chiappori, Levitt and Groseclose's Table 1, then as a 3 x 3 with a centre
+kick and a goalkeeper who stays, built under their model. Rows are the
+kicker, columns the goalkeeper, entries the probability of a goal.
+--centre sets the centre kick's rate against a dive (default 0.84)."""
+import argparse
+
+import numpy as np
+
+from games import (col_exploitability, row_exploitability, row_worst_case,
+                   solve_col, solve_row)
+
+A2 = np.array([[0.636, 0.944],   # kick N: goalkeeper dives N, dives O
+               [0.893, 0.437]])  # kick O: goalkeeper dives N, dives O
+
+
+def penalty_3x3(centre):
+    """Rows kick N, C, O. Columns dive N, stay, dive O. A side kick scores
+    as in Table 1 when the goalkeeper stays, and a centre kick scores
+    `centre` against a dive and 0 against a goalkeeper who stays."""
+    (nn, no), (on, oo) = A2
+    return np.array([[nn, no, no], [centre, 0.0, centre], [on, on, oo]])
+
+
+def indifference(A):
+    """The 2 x 2 mixes that leave the other player indifferent."""
+    (a, b), (c, d) = A
+    den = a - b - c + d
+    return (d - c) / den, (d - b) / den, (a * d - b * c) / den
+
+
+def f(*values):
+    """Numbers to three places, with no minus sign on a rounded zero."""
+    return " ".join(f"{t:.3f}".replace("-0.000", "0.000")
+                    for t in np.hstack(values))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--centre", type=float, default=0.84)
+    centre = parser.parse_args().centre
+
+    p, q, v2 = indifference(A2)
+    x2, v, _ = solve_row(A2)
+    y2, u = solve_col(A2)
+    print("2 x 2 game        P(kick N)  P(dive N)  value")
+    print(f"indifference          {f(p)}      {f(q)}  {f(v2)}")
+    print(f"kicker's LP           {f(x2[0])}             {f(v)}")
+    print(f"goalkeeper's LP                  {f(y2[0])}  {f(u)}")
+    print(f"exploitability of the LP mixes: kicker "
+          f"{f(row_exploitability(A2, x2, v))}, "
+          f"goalkeeper {f(col_exploitability(A2, y2, u))}")
+
+    print("\nkicker mix  P(kick N)  worst case  best reply  exploitability")
+    for name, k in [("LP", x2[0]), ("even", 0.5), ("always N", 1.0),
+                    ("always O", 0.0)]:
+        x = np.array([k, 1 - k])
+        rates = x @ A2
+        reply = "either" if np.isclose(*rates) else "dive " + "NO"[rates.argmin()]
+        print(f"{name:&lt;10} {f(k):&gt;10}  {f(row_worst_case(A2, x)):&gt;10}  "
+              f"{reply:&gt;10}  {f(row_exploitability(A2, x, v2)):&gt;14}")
+
+    A3 = penalty_3x3(centre)
+    x3, v3, multipliers = solve_row(A3)
+    y3, u3 = solve_col(A3)
+    print(f"\n3 x 3 game, centre kick scores {centre} against a dive")
+    print("                          N     C     O  value")
+    print(f"kicker's LP           {f(x3)}  {f(v3)}")
+    print(f"goalkeeper's LP       {f(y3)}  {f(u3)}")
+    print(f"kicker LP multipliers {f(multipliers)}")
+    print(f"exploitability of the LP mixes: kicker "
+          f"{f(row_exploitability(A3, x3, v3))}, "
+          f"goalkeeper {f(col_exploitability(A3, y3, v3))}")
+
+    old_y = np.array([y2[0], 0.0, y2[1]])  # never stays
+    old_x = np.array([x2[0], 0.0, x2[1]])  # never kicks centre
+    print("\n2 x 2 mixes in the 3 x 3          N     C     O")
+    print(f"goalkeeper's mix              {f(old_y)}")
+    print(f"goal rate of each kick        {f(A3 @ old_y)}  exploitability "
+          f"{f(col_exploitability(A3, old_y, v3))}")
+    print(f"kicker's mix                  {f(old_x)}")
+    print(f"goal rate against each reply  {f(old_x @ A3)}  exploitability "
+          f"{f(row_exploitability(A3, old_x, v3))}")
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+          </figure>
+        </details>
+        <details>
+          <summary>The output of <code>uv run penalty.py</code></summary>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">output of uv run penalty.py</span><span>text</span></div>
+            <pre><code data-language="text">2 x 2 game        P(kick N)  P(dive N)  value
+indifference          0.597      0.664  0.740
+kicker's LP           0.597             0.740
+goalkeeper's LP                  0.664  0.740
+exploitability of the LP mixes: kicker 0.000, goalkeeper 0.000
+
+kicker mix  P(kick N)  worst case  best reply  exploitability
+LP              0.597       0.740      either           0.000
+even            0.500       0.691      dive O           0.049
+always N        1.000       0.636      dive N           0.104
+always O        0.000       0.437      dive O           0.303
+
+3 x 3 game, centre kick scores 0.84 against a dive
+                          N     C     O  value
+kicker's LP           0.490 0.180 0.331  0.758
+goalkeeper's LP       0.605 0.098 0.297  0.758
+kicker LP multipliers 0.605 0.098 0.297
+exploitability of the LP mixes: kicker 0.000, goalkeeper 0.000
+
+2 x 2 mixes in the 3 x 3          N     C     O
+goalkeeper's mix              0.664 0.000 0.336
+goal rate of each kick        0.740 0.840 0.740  exploitability 0.082
+kicker's mix                  0.597 0.000 0.403
+goal rate against each reply  0.740 0.923 0.740  exploitability 0.018</code></pre>
+          </figure>
+        </details>
+        <p>On the 2 × 2 both programs return the crossing, 0.597 and 0.664, with value 0.740, and both mixes have exploitability 0.000. On the 3 × 3 both give 0.758, and both players use all three actions: the kicker goes to the centre on 18.0 percent of kicks, and the goalkeeper stays on 9.8 percent. The multipliers <code>linprog</code> reports for the kicker's constraints equal the goalkeeper's mix, as the derivation of (D) said they would.</p>
+        <p>In Fig.&nbsp;2 each program's mix sits where the three shaded regions meet, so the other player's replies all tie there, as at the crossings in Fig.&nbsp;1.</p>
+        <figure class="nb-figure">
+          <div style="display: flex; flex-wrap: wrap; gap: 1rem"><svg viewBox="0 0 300 272" role="img" aria-label="The kicker's mixes as a triangle with a pure kick at each corner: natural side at bottom left, centre at the top, opposite side at bottom right. It splits into three regions by the goalkeeper's best reply: dive to the natural side, stay, or dive to the opposite side. The linear program's mix, 0.490, 0.180, 0.331, is the point where all three regions meet, with worst case 0.758. The 2 by 2 mix sits on the bottom edge where the two dive regions meet, with worst case 0.740." style="flex: 1 1 18rem; min-width: 0; height: auto"><text x="8.0" y="16.0" text-anchor="start" style="font-family:var(--sans);font-size:11.5px;fill:var(--ink);font-weight:600">the kicker's mix</text><polygon points="34.0,232.0 65.1,179.4 131.6,196.8 127.5,232.0" style="fill:var(--chart-1);fill-opacity:0.16;stroke:var(--chart-1);stroke-width:0.9"/><text x="73.4" y="212.4" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--chart-1);font-weight:600">dive N</text><polygon points="65.1,179.4 150.0,36.0 225.2,163.0 131.6,196.8" style="fill:var(--chart-3);fill-opacity:0.16;stroke:var(--chart-3);stroke-width:0.9"/><text x="154.6" y="114.4" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--chart-3);font-weight:600">stay</text><polygon points="225.2,163.0 266.0,232.0 127.5,232.0 131.6,196.8" style="fill:var(--chart-2);fill-opacity:0.16;stroke:var(--chart-2);stroke-width:0.9"/><text x="212.6" y="212.4" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--chart-2);font-weight:600">dive O</text><polygon points="34.0,232.0 150.0,36.0 266.0,232.0" style="fill:none;fill-opacity:0;stroke:var(--ink);stroke-width:1.2"/><text x="32.0" y="248.0" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;fill:var(--chart-1);font-weight:600">kick N</text><text x="268.0" y="248.0" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--chart-2);font-weight:600">kick O</text><text x="150.0" y="29.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--chart-3);font-weight:600">kick C</text><circle cx="131.6" cy="196.8" r="4" style="fill:var(--ink)"/><text x="138.6" y="211.8" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600">LP 0.758</text><circle cx="127.5" cy="232.0" r="4" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.4"/><text x="127.5" y="262.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600">2 × 2 mix 0.740</text></svg><svg viewBox="0 0 300 272" role="img" aria-label="The bottom quarter of the goalkeeper's triangle, mixes that stay at most 25% of the time, stretched upward: dive to the natural side at bottom left, dive to the opposite side at bottom right. The regions show the kicker's best reply. A kick to the opposite side wins on the left, to the natural side on the right, and to the centre in a wedge along the bottom edge. The linear program's mix, 0.605, 0.098, 0.297, is at the wedge's tip where the three regions meet, conceding 0.758. The 2 by 2 mix sits on the bottom edge inside the wedge and concedes 0.840." style="flex: 1 1 18rem; min-width: 0; height: auto"><text x="8.0" y="16.0" text-anchor="start" style="font-family:var(--sans);font-size:11.5px;fill:var(--ink);font-weight:600">the goalkeeper's mix</text><polygon points="237.0,36.0 266.0,232.0 187.7,232.0 114.2,155.1 117.7,36.0" style="fill:var(--chart-1);fill-opacity:0.16;stroke:var(--chart-1);stroke-width:0.9"/><text x="215.0" y="137.9" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--chart-1);font-weight:600">kick N</text><polygon points="114.2,155.1 187.7,232.0 61.0,232.0" style="fill:var(--chart-3);fill-opacity:0.16;stroke:var(--chart-3);stroke-width:0.9"/><text x="118.1" y="204.6" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--chart-3);font-weight:600">kick C</text><polygon points="34.0,232.0 63.0,36.0 117.7,36.0 114.2,155.1 61.0,232.0" style="fill:var(--chart-2);fill-opacity:0.16;stroke:var(--chart-2);stroke-width:0.9"/><text x="74.6" y="130.1" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--chart-2);font-weight:600">kick O</text><polygon points="34.0,232.0 63.0,36.0 237.0,36.0 266.0,232.0" style="fill:none;fill-opacity:0;stroke:var(--ink);stroke-width:1.2"/><text x="32.0" y="248.0" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;fill:var(--chart-1);font-weight:600">dive N</text><text x="268.0" y="248.0" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;fill:var(--chart-2);font-weight:600">dive O</text><text x="150.0" y="29.0" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--chart-3);font-weight:600">stay 0.25</text><circle cx="114.2" cy="155.1" r="4" style="fill:var(--ink)"/><text x="122.2" y="159.1" text-anchor="start" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600">LP 0.758</text><circle cx="112.0" cy="232.0" r="4" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.4"/><text x="112.0" y="262.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600">2 × 2 mix 0.840</text></svg></div>
+          <figcaption>Fig.&nbsp;2 · The 3 × 3 penalty kick. First panel: the kicker's mixes, a pure kick at each corner, shaded by the goalkeeper's best reply to each. Second panel: the goalkeeper's mixes that stay at most a quarter of the time, stretched upward and shaded by the kicker's best reply. Solid dots are the programs' mixes, hollow dots the 2 × 2 mixes. From <code>games.py</code> and <code>penalty.py</code>.</figcaption>
+        </figure>
+      </section>
+
+      <section data-nb-section="two-action-mix" id="two-action-mix">
+        <h2>What the centre kick takes from the two-action goalkeeper</h2>
+        <p>The goalkeeper's 2 × 2 mix, diving N 66.4 percent of the time and never staying, had exploitability 0 in the 2 × 2. In Fig.&nbsp;2 its hollow dot sits inside the centre kick's wedge. Because this goalkeeper always dives, a centre kick scores 0.840 against him, while either side kick still scores 0.740. A best-responding kicker kicks to the centre, so the mix's exploitability is 0.840 − 0.758 = 0.082.</p>
+        <p>That explanation says when the gap should vanish: a centre kick beats a side kick against this mix only if its rate against a dive, <span class="nb-math-in">\mu</span>, exceeds the 2 × 2 value of 0.740. With Table 1's entries, the threshold in the authors' Proposition 1 for the centre to enter the equilibrium is exactly this value.<sup class="nb-cite"><a href="#s1" data-nb-locator="Proposition 1, p. 1142">1</a></sup> Running <code>uv run penalty.py --centre 0.70</code> sets <span class="nb-math-in">\mu</span> below it.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run penalty.py --centre 0.70, 3 × 3 part</span><span>text</span></div>
+          <pre><code data-language="text">3 x 3 game, centre kick scores 0.7 against a dive
+                          N     C     O  value
+kicker's LP           0.597 0.000 0.403  0.740
+goalkeeper's LP       0.664 0.000 0.336  0.740
+kicker LP multipliers 0.664 0.000 0.336
+exploitability of the LP mixes: kicker 0.000, goalkeeper 0.000
+
+2 x 2 mixes in the 3 x 3          N     C     O
+goalkeeper's mix              0.664 0.000 0.336
+goal rate of each kick        0.740 0.700 0.740  exploitability 0.000
+kicker's mix                  0.597 0.000 0.403
+goal rate against each reply  0.740 0.923 0.740  exploitability 0.000</code></pre>
+        </figure>
+        <p>Neither program puts weight on the centre, the value falls back to 0.740, and the two-action mix's exploitability is 0.000.</p>
+        <p>The kicker's 2 × 2 mix is the case this explanation fits worst. It is exploitable by 0.018 in the 3 × 3, though no new reply takes anything from it: the dives still concede 0.740, and staying concedes 0.923. The value moved instead, to 0.758, because the kicker gained an action. So a mix can become exploitable when its own player gains an action, as well as when the opponent does.</p>
+        <aside class="nb-note">
+          <span class="nb-note-label">Problems</span>
+          <p>1. Palacios-Huerta's 9,017 kicks from professional leagues give the 2 × 2 below, with rows kick L and kick R, columns dive L and dive R.<sup class="nb-cite"><a href="#s6" data-nb-locator="p. 22, unnumbered matrix and frequencies">6</a></sup> His kickers chose L 38.97 percent of the time and his goalkeepers 41.17 percent. How exploitable are those mixes?</p>
+          <figure class="nb-math">
+            <div class="nb-math-eq">A = \begin{pmatrix} 0.5911 &amp; 0.9410 \\ 0.9310 &amp; 0.7122 \end{pmatrix}</div>
+          </figure>
+          <details>
+            <summary>Answer</summary>
+            <p>The crossing formula in <code>penalty.py</code> gives P(kick L) = 0.2188 / 0.5687 = 0.3847, P(dive L) = 0.2288 / 0.5687 = 0.4023, and <span class="nb-math-in">v</span> = 0.8002, the predictions Palacios-Huerta prints. Against the observed goalkeeper mix the kicks score 0.7969 and 0.8023, so its exploitability is 0.8023 − 0.8002 = 0.0021. Against the observed kicker mix the dives concede 0.7985 and 0.8014, so its exploitability is 0.8002 − 0.7985 = 0.0017, about two goals in a thousand kicks.</p>
+          </details>
+          <p>2. Make the centre kick better with <code>uv run penalty.py --centre 0.90</code>. Which moves more, the goalkeeper's probability of staying or the kicker's probability of kicking to the centre, and in which direction does each move?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>The goalkeeper stays more, 0.148 against 0.098, and the kicker kicks to the centre a little less, 0.170 against 0.180. Each mix is set by the other player's indifference. The goalkeeper must make the three kicks tie, so a better centre kick needs more staying. The kicker must make the goalkeeper's replies tie, and diving N ties with staying when <span class="nb-math-in">0.636\,x_N + \mu\,x_C = 0.944\,x_N</span>. So a larger <span class="nb-math-in">\mu</span> needs a smaller <span class="nb-math-in">x_C</span>.</p>
+          </details>
+        </aside>
+      </section>
+
+      <section class="nb-bookend" data-nb-section="takeaway" id="takeaway">
+        <p class="nb-bookend-name">The takeaway</p>
+        <div class="nb-bookend-rule"></div>
+        <p>In a two-player zero-sum game a mixed strategy is worth its worst case, the payoff a best response leaves it, and a best response can always be one action. Both players' best worst cases are one number, the value of the game, because each player's linear program is the dual of the other's. Exploitability is how far a strategy's worst case falls short of the value, and the Nash equilibria are the pairs with exploitability 0. A new action for either player can make an optimal strategy exploitable, by moving the value or by giving the opponent a better reply.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Go deeper</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="https://homes.cs.washington.edu/~karlin/GameTheoryBook.pdf">Karlin and Peres, Game Theory, Alive</a>: Section 2.6 proves the minimax theorem with a separating hyperplane in place of duality, and Appendix A.2.4 proves the duality theorem used above.</dd>
+          <dt>02</dt>
+          <dd><a href="https://eudml.org/doc/159291">von Neumann, Zur Theorie der Gesellschaftsspiele</a>: Section III, from p. 307, is the original proof, in German, and the paper's two worked examples have uniform optimal mixes, unlike the penalty kick.</dd>
+          <dt>03</dt>
+          <dd><a href="https://www.ijcai.org/proceedings/2011/54">Johanson, Waugh, Bowling and Zinkevich, Accelerating Best Response Calculation in Large Extensive Games</a>: how poker programs compute a best response, and so an exploitability, in games far too large for a matrix.</dd>
+          <dt>04</dt>
+          <dd><a href="https://arxiv.org/abs/1908.09453">Lanctot and colleagues, OpenSpiel</a>: Section 3.2.5 defines NashConv and the exploitability the library reports, which averages both players' best-response gains and so differs from the per-strategy number here.</dd>
+          <dt>05</dt>
+          <dd><a href="https://pricetheory.uchicago.edu/levitt/Papers/ChiapporiGrosecloseLevitt2002.pdf">Chiappori, Levitt and Groseclose, Testing Mixed-Strategy Equilibria When Players Are Heterogeneous</a>: Propositions 1 and 2 on p. 1142, and Tables 5 and 6 on whether real kickers and goalkeepers mix as the model predicts.</dd>
+        </dl>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1"><a data-nb-source data-nb-kind="primary" data-nb-note="American Economic Review 92(4):1138-1151, September 2002, doi:10.1257/00028280260344678. Read in the author-hosted copy at pricetheory.uchicago.edu; locators are the journal's printed pages." href="https://www.aeaweb.org/articles?id=10.1257/00028280260344678">American Economic Review &middot; Pierre-André Chiappori, Steven Levitt and Timothy Groseclose, Testing Mixed-Strategy Equilibria When Players Are Heterogeneous: The Case of Penalty Kicks in Soccer, 2002</a></li>
+          <li id="s2"><a data-nb-source data-nb-kind="secondary" data-nb-note="American Mathematical Society, 2017. Read in the authors' PDF dated December 13, 2016; page numbers are that PDF's." href="https://homes.cs.washington.edu/~karlin/GameTheoryBook.pdf">American Mathematical Society &middot; Anna R. Karlin and Yuval Peres, Game Theory, Alive, 2017</a></li>
+          <li id="s3"><a data-nb-source data-nb-kind="primary" data-nb-note="Mathematische Annalen 100:295-320, 1928, doi:10.1007/BF01448847. Read in the Göttingen digitization; the theorem is stated on p. 305 and proved in Section III from p. 307." href="https://eudml.org/doc/159291">Mathematische Annalen &middot; John von Neumann, Zur Theorie der Gesellschaftsspiele, 1928</a></li>
+          <li id="s4"><a data-nb-source data-nb-kind="primary" href="https://proceedings.neurips.cc/paper/2007/hash/6e7b33fdea3adc80ebd648fffb665bb8-Abstract.html">Advances in Neural Information Processing Systems 20 &middot; Michael Johanson, Martin Zinkevich and Michael Bowling, Computing Robust Counter-Strategies, 2007</a></li>
+          <li id="s5"><a data-nb-source data-nb-kind="primary" data-nb-note="The page was titled SciPy v1.18.0 Manual on 2027-01-01; the code ran on SciPy 1.18.1." href="https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.linprog.html">SciPy &middot; scipy.optimize.linprog, API reference</a></li>
+          <li id="s6"><a data-nb-source data-nb-kind="primary" data-nb-note="Economía Industrial 403:19-28, 2017. The matrix and the predicted and actual frequencies are unnumbered on p. 22." href="https://www.mintur.gob.es/Publicaciones/Publicacionesperiodicas/EconomiaIndustrial/RevistaEconomiaIndustrial/403/PALACIOS%20HUERTA.pdf">Economía Industrial &middot; Ignacio Palacios-Huerta, Strictly Competitive Strategic Situations, 2017</a></li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
