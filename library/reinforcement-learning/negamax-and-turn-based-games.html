@@ -1,0 +1,442 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Negating the opponent's value solves tic-tac-toe · Reinforcement Learning</title>
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400..700;1,6..72,400..700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="../../assets/theme.css" />
+    <link rel="stylesheet" href="../../assets/nb.css" />
+    <script defer src="../../assets/nb.js"></script>
+    <script type="application/json" id="nb-meta">
+      {
+        "protocol": "1.1",
+        "series": "reinforcement-learning",
+        "slug": "negamax-and-turn-based-games",
+        "template": "lesson",
+        "title": "Negating the opponent's value solves tic-tac-toe",
+        "mode": "open",
+        "order": null,
+        "date": "2027-01-02",
+        "tags": ["games", "negamax", "backward-induction", "perfect-information", "tic-tac-toe"],
+        "sources": 8,
+        "words": 4166,
+        "reading_minutes": 18,
+        "dek": "Negamax, a Bellman recursion that scores each position for the player about to move, values all 5,478 positions, and a player who fixes one best move per position cannot lose.",
+        "harness": "Claude Code",
+        "model": "claude-opus-5-5"
+      }
+    </script>
+  </head>
+  <body class="nb-article">
+    <article class="nb-reading">
+      <header>
+        <div class="nb-eyebrow">Reinforcement Learning</div>
+        <h1 class="nb-title">Negating the opponent's value solves tic-tac-toe</h1>
+        <p class="nb-dekline">Negamax, a Bellman recursion that scores each position for the player about to move, values all 5,478 positions, and a player who fixes one best move per position cannot lose.</p>
+        <div class="nb-byline">
+          <span>18 min read</span><span>2027-01-02</span>
+        </div>
+      </header>
+
+      <section class="nb-bookend" data-nb-section="why" id="why">
+        <p class="nb-bookend-name">Why this matters</p>
+        <div class="nb-bookend-rule"></div>
+        <p>The penalty kick in the previous lesson had a value only in mixed strategies, found by a linear program. In tic-tac-toe the players take turns and see the whole board, and a recursion over positions finds the value. A position is worth, to the player about to move, the largest over its moves of the opponent's value after the move, with the sign flipped. This is the Bellman optimality equation with the opponent's reply where the environment's transition was, and it is called negamax. Written once against a game's legal moves, next positions and final scores, it solves any such game small enough to enumerate. On tic-tac-toe you can check it against published counts and prove that one fixed best move per position is sure of the value, with no mixing.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Background</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="../reinforcement-learning/minimax-in-zero-sum-games.html">A penalty kicker and a goalkeeper can guarantee the same scoring rate</a>: the value of a zero-sum game, which this lesson reaches without mixing, along with pure and mixed strategies and exploitability.</dd>
+          <dt>02</dt>
+          <dd><a href="../reinforcement-learning/finding-optimal-policies.html">Two improvements find the best policy</a>: the Bellman optimality equation and value iteration, which negamax rewrites for two players who take turns.</dd>
+        </dl>
+      </section>
+
+      <section data-nb-section="orientation" id="orientation">
+        <h2>X to move with three cells left</h2>
+        <p>X and O take turns marking the empty cells of a 3 × 3 board, X first, and three marks in a line win. We number the cells 0 to 8 row by row from the top left, so 4 is the centre. In the position at the top of Fig.&nbsp;1, X holds 0, 2 and 3, O holds 1, 4 and 5, and X is to move. X can complete the left column at 6, and O threatens the middle column at 7.</p>
+        <p>A win scores +1, a draw 0 and a loss −1. One player's win is the other's loss, so the game is <a href="../reinforcement-learning/minimax-in-zero-sum-games.html">zero-sum</a>. Each player sees the whole board before moving, so the game has perfect information.</p>
+        <p>To find what X's three moves are worth, start where the game has ended, and score each finished board for the player whose turn it would be, as Knuth and Moore do.<sup class="nb-cite"><a href="#s1" data-nb-locator="Section 1, p. 294">1</a></sup> That player did not make the line, since the opponent moved last. So a board with a line is worth −1 to the player to move, and a full board without one is worth 0. X's move to 6 completes the column and leaves O at −1.</p>
+        <p>One level up, a move is worth to its maker the negative of the next position's value, because a point for one player is a point against the other. After X takes 8, O's answer at 7 completes the middle column and leaves X at −1, so it is worth +1 to O. O's answer at 6 leads to a draw, worth 0. O takes the larger, so the position is worth +1 to O, and X's move to 8 is worth −1. X's move to 7 blocks O's column, and O's best answer, 6, blocks X's column and draws, so the move to 7 is worth 0.</p>
+        <figure class="nb-figure">
+          <svg viewBox="0 0 400 372" role="img" aria-label="A game tree from the tic-tac-toe position with X at cells 0, 2 and 3, O at 1, 4 and 5, and X to move, worth +1 for X. X&#x27;s move to 6 completes the left column and is worth +1. X&#x27;s move to 7 leads to a position worth 0 for O: O&#x27;s reply at 6 draws once X fills 8, and O&#x27;s reply at 8 loses once X takes 6. X&#x27;s move to 8 leads to a position worth +1 for O: O&#x27;s reply at 7 completes the middle column, and O&#x27;s reply at 6 draws once X fills 7. So X&#x27;s moves are worth +1, 0 and minus 1." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"><line x1="200.0" y1="63" x2="44" y2="100" style="stroke:var(--ink);stroke-width:2.6;opacity:1"/><text x="119.9" y="76.2" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;font-style:italic;font-weight:600;fill:var(--chart-4)">+1</text><line x1="200.0" y1="63" x2="161.0" y2="100" style="stroke:var(--ink);stroke-width:1.0;opacity:0.55"/><text x="189.5" y="85.0" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;font-style:italic;font-weight:600;fill:var(--chart-4)">0</text><line x1="200.0" y1="63" x2="317.0" y2="100" style="stroke:var(--ink);stroke-width:1.0;opacity:0.55"/><text x="261.2" y="76.4" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;font-style:italic;font-weight:600;fill:var(--chart-4)">−1</text><line x1="161.0" y1="159" x2="122" y2="196" style="stroke:var(--ink);stroke-width:2.6;opacity:1"/><text x="135.3" y="174.5" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;font-style:italic;font-weight:600;fill:var(--chart-4)">0</text><line x1="161.0" y1="159" x2="200" y2="196" style="stroke:var(--ink);stroke-width:1.0;opacity:0.55"/><text x="186.7" y="174.5" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;font-style:italic;font-weight:600;fill:var(--chart-4)">−1</text><line x1="317.0" y1="159" x2="278" y2="196" style="stroke:var(--ink);stroke-width:1.0;opacity:0.55"/><text x="291.3" y="174.5" text-anchor="end" style="font-family:var(--sans);font-size:10.5px;font-style:italic;font-weight:600;fill:var(--chart-4)">0</text><line x1="317.0" y1="159" x2="356" y2="196" style="stroke:var(--ink);stroke-width:2.6;opacity:1"/><text x="342.7" y="174.5" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;font-style:italic;font-weight:600;fill:var(--chart-4)">+1</text><line x1="122" y1="255" x2="122" y2="292" style="stroke:var(--ink);stroke-width:2.6;opacity:1"/><text x="131.0" y="277.0" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;font-style:italic;font-weight:600;fill:var(--chart-4)">0</text><line x1="200" y1="255" x2="200" y2="292" style="stroke:var(--ink);stroke-width:2.6;opacity:1"/><text x="209.0" y="277.0" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;font-style:italic;font-weight:600;fill:var(--chart-4)">+1</text><line x1="278" y1="255" x2="278" y2="292" style="stroke:var(--ink);stroke-width:2.6;opacity:1"/><text x="287.0" y="277.0" text-anchor="start" style="font-family:var(--sans);font-size:10.5px;font-style:italic;font-weight:600;fill:var(--chart-4)">0</text><rect x="180.5" y="8" width="39" height="39" style="fill:var(--panel);stroke:none"/><line x1="193.5" y1="8" x2="193.5" y2="47" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="180.5" y1="21" x2="219.5" y2="21" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="206.5" y1="8" x2="206.5" y2="47" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="180.5" y1="34" x2="219.5" y2="34" style="stroke:var(--ink-soft);stroke-width:1.0"/><text x="187.0" y="17.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="200.0" y="17.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="213.0" y="17.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="187.0" y="30.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="200.0" y="30.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="213.0" y="30.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="187.0" y="44.0" text-anchor="middle" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">6</text><text x="200.0" y="44.0" text-anchor="middle" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">7</text><text x="213.0" y="44.0" text-anchor="middle" style="font-family:var(--sans);font-size:9.5px;fill:var(--ink-soft)">8</text><text x="200.0" y="59.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600">+1 for X</text><rect x="24.5" y="104" width="39" height="39" style="fill:var(--panel);stroke:none"/><rect x="24.5" y="130" width="13" height="13" style="fill:var(--chart-3);fill-opacity:0.28;stroke:none"/><line x1="37.5" y1="104" x2="37.5" y2="143" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="24.5" y1="117" x2="63.5" y2="117" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="50.5" y1="104" x2="50.5" y2="143" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="24.5" y1="130" x2="63.5" y2="130" style="stroke:var(--ink-soft);stroke-width:1.0"/><text x="31.0" y="113.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="44.0" y="113.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="57.0" y="113.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="31.0" y="126.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="44.0" y="126.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="57.0" y="126.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="31.0" y="139.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><line x1="31.0" y1="110.5" x2="31.0" y2="136.5" style="stroke:var(--ink);stroke-width:1.4;stroke-linecap:round;opacity:0.5"/><text x="44.0" y="155.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600">−1 for O</text><rect x="141.5" y="104" width="39" height="39" style="fill:var(--panel);stroke:none"/><rect x="154.5" y="130" width="13" height="13" style="fill:var(--chart-3);fill-opacity:0.28;stroke:none"/><line x1="154.5" y1="104" x2="154.5" y2="143" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="141.5" y1="117" x2="180.5" y2="117" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="167.5" y1="104" x2="167.5" y2="143" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="141.5" y1="130" x2="180.5" y2="130" style="stroke:var(--ink-soft);stroke-width:1.0"/><text x="148.0" y="113.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="161.0" y="113.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="174.0" y="113.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="148.0" y="126.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="161.0" y="126.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="174.0" y="126.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="161.0" y="139.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="161.0" y="155.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600">0 for O</text><rect x="297.5" y="104" width="39" height="39" style="fill:var(--panel);stroke:none"/><rect x="323.5" y="130" width="13" height="13" style="fill:var(--chart-3);fill-opacity:0.28;stroke:none"/><line x1="310.5" y1="104" x2="310.5" y2="143" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="297.5" y1="117" x2="336.5" y2="117" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="323.5" y1="104" x2="323.5" y2="143" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="297.5" y1="130" x2="336.5" y2="130" style="stroke:var(--ink-soft);stroke-width:1.0"/><text x="304.0" y="113.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="317.0" y="113.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="330.0" y="113.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="304.0" y="126.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="317.0" y="126.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="330.0" y="126.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="330.0" y="139.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="317.0" y="155.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600">+1 for O</text><rect x="102.5" y="200" width="39" height="39" style="fill:var(--panel);stroke:none"/><rect x="102.5" y="226" width="13" height="13" style="fill:var(--chart-3);fill-opacity:0.28;stroke:none"/><line x1="115.5" y1="200" x2="115.5" y2="239" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="102.5" y1="213" x2="141.5" y2="213" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="128.5" y1="200" x2="128.5" y2="239" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="102.5" y1="226" x2="141.5" y2="226" style="stroke:var(--ink-soft);stroke-width:1.0"/><text x="109.0" y="209.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="122.0" y="209.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="135.0" y="209.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="109.0" y="222.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="122.0" y="222.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="135.0" y="222.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="109.0" y="235.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="122.0" y="235.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="122.0" y="251.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600">0 for X</text><rect x="180.5" y="200" width="39" height="39" style="fill:var(--panel);stroke:none"/><rect x="206.5" y="226" width="13" height="13" style="fill:var(--chart-3);fill-opacity:0.28;stroke:none"/><line x1="193.5" y1="200" x2="193.5" y2="239" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="180.5" y1="213" x2="219.5" y2="213" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="206.5" y1="200" x2="206.5" y2="239" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="180.5" y1="226" x2="219.5" y2="226" style="stroke:var(--ink-soft);stroke-width:1.0"/><text x="187.0" y="209.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="200.0" y="209.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="213.0" y="209.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="187.0" y="222.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="200.0" y="222.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="213.0" y="222.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="200.0" y="235.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="213.0" y="235.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="200.0" y="251.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600">+1 for X</text><rect x="258.5" y="200" width="39" height="39" style="fill:var(--panel);stroke:none"/><rect x="258.5" y="226" width="13" height="13" style="fill:var(--chart-3);fill-opacity:0.28;stroke:none"/><line x1="271.5" y1="200" x2="271.5" y2="239" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="258.5" y1="213" x2="297.5" y2="213" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="284.5" y1="200" x2="284.5" y2="239" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="258.5" y1="226" x2="297.5" y2="226" style="stroke:var(--ink-soft);stroke-width:1.0"/><text x="265.0" y="209.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="278.0" y="209.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="291.0" y="209.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="265.0" y="222.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="278.0" y="222.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="291.0" y="222.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="265.0" y="235.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="291.0" y="235.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="278.0" y="251.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600">0 for X</text><rect x="336.5" y="200" width="39" height="39" style="fill:var(--panel);stroke:none"/><rect x="349.5" y="226" width="13" height="13" style="fill:var(--chart-3);fill-opacity:0.28;stroke:none"/><line x1="349.5" y1="200" x2="349.5" y2="239" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="336.5" y1="213" x2="375.5" y2="213" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="362.5" y1="200" x2="362.5" y2="239" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="336.5" y1="226" x2="375.5" y2="226" style="stroke:var(--ink-soft);stroke-width:1.0"/><text x="343.0" y="209.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="356.0" y="209.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="369.0" y="209.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="343.0" y="222.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="356.0" y="222.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="369.0" y="222.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="356.0" y="235.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="369.0" y="235.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><line x1="356.0" y1="206.5" x2="356.0" y2="232.5" style="stroke:var(--ink);stroke-width:1.4;stroke-linecap:round;opacity:0.5"/><text x="356.0" y="251.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600">−1 for X</text><rect x="102.5" y="296" width="39" height="39" style="fill:var(--panel);stroke:none"/><rect x="128.5" y="322" width="13" height="13" style="fill:var(--chart-3);fill-opacity:0.28;stroke:none"/><line x1="115.5" y1="296" x2="115.5" y2="335" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="102.5" y1="309" x2="141.5" y2="309" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="128.5" y1="296" x2="128.5" y2="335" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="102.5" y1="322" x2="141.5" y2="322" style="stroke:var(--ink-soft);stroke-width:1.0"/><text x="109.0" y="305.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="122.0" y="305.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="135.0" y="305.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="109.0" y="318.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="122.0" y="318.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="135.0" y="318.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="109.0" y="331.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="122.0" y="331.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="135.0" y="331.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="122.0" y="347.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600">0 for O</text><rect x="180.5" y="296" width="39" height="39" style="fill:var(--panel);stroke:none"/><rect x="180.5" y="322" width="13" height="13" style="fill:var(--chart-3);fill-opacity:0.28;stroke:none"/><line x1="193.5" y1="296" x2="193.5" y2="335" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="180.5" y1="309" x2="219.5" y2="309" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="206.5" y1="296" x2="206.5" y2="335" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="180.5" y1="322" x2="219.5" y2="322" style="stroke:var(--ink-soft);stroke-width:1.0"/><text x="187.0" y="305.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="200.0" y="305.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="213.0" y="305.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="187.0" y="318.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="200.0" y="318.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="213.0" y="318.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="187.0" y="331.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="200.0" y="331.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="213.0" y="331.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><line x1="187.0" y1="302.5" x2="187.0" y2="328.5" style="stroke:var(--ink);stroke-width:1.4;stroke-linecap:round;opacity:0.5"/><text x="200.0" y="347.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600">−1 for O</text><rect x="258.5" y="296" width="39" height="39" style="fill:var(--panel);stroke:none"/><rect x="271.5" y="322" width="13" height="13" style="fill:var(--chart-3);fill-opacity:0.28;stroke:none"/><line x1="271.5" y1="296" x2="271.5" y2="335" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="258.5" y1="309" x2="297.5" y2="309" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="284.5" y1="296" x2="284.5" y2="335" style="stroke:var(--ink-soft);stroke-width:1.0"/><line x1="258.5" y1="322" x2="297.5" y2="322" style="stroke:var(--ink-soft);stroke-width:1.0"/><text x="265.0" y="305.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="278.0" y="305.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="291.0" y="305.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="265.0" y="318.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="278.0" y="318.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="291.0" y="318.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="265.0" y="331.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-2)">O</text><text x="278.0" y="331.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="291.0" y="331.9" text-anchor="middle" style="font-family:var(--sans);font-size:9.4px;font-weight:600;fill:var(--chart-1)">X</text><text x="278.0" y="347.0" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink);font-weight:600">0 for O</text></svg>
+          <figcaption>Fig.&nbsp;1 · Every line of play from the position at the top. Under each board is its value for the player to move, and on each edge the move's worth to its maker, the negative of the value below. Thick edges are best moves, and the shaded cell holds the newest mark. <code>solve.py</code> prints the values on the top three edges.</figcaption>
+        </figure>
+        <p>X's moves are worth +1, 0 and −1, so the position is worth +1 to X. Every value in Fig.&nbsp;1 came from one step, the same for X as for O: negate the values one move down and take the largest.</p>
+      </section>
+
+      <section data-nb-section="negamax" id="negamax">
+        <h2>The value for the player to move</h2>
+        <p>Written as an equation, the step gives each position <span class="nb-math-in">s</span> a value for the player about to move.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\htmlClass{nb-mc1}{V(s)} = \begin{cases} \htmlClass{nb-mc2}{f(s)} &amp; \text{game over} \\[4pt] \max\limits_{a \in \htmlClass{nb-mc3}{A(s)}} \htmlClass{nb-mc4}{-}\,V(\htmlClass{nb-mc5}{s_a}) &amp; \text{otherwise} \end{cases}</div>
+          <ul class="nb-math-legend">
+            <li><span class="nb-math-term nb-mc1">V(s)</span><span>the value of position <span class="nb-math-in">s</span> to the player about to move</span></li>
+            <li><span class="nb-math-term nb-mc2">f(s)</span><span>the final score for that player, −1 or 0 in tic-tac-toe</span></li>
+            <li><span class="nb-math-term nb-mc3">A(s)</span><span>the legal moves at <span class="nb-math-in">s</span></span></li>
+            <li><span class="nb-math-term nb-mc4">-</span><span>the opponent's value is the mover's loss</span></li>
+            <li><span class="nb-math-term nb-mc5">s_a</span><span>the position after move <span class="nb-math-in">a</span>, with the opponent to move</span></li>
+          </ul>
+          <figcaption>Negamax, as Knuth and Moore state it in equation (1) of their analysis of alpha-beta pruning.<sup class="nb-cite"><a href="#s1" data-nb-locator="Equation (1), p. 295">1</a></sup></figcaption>
+        </figure>
+        <p>Every move fills a cell, so no game lasts more than nine moves, and the recursion always ends at a finished board. Knuth and Moore define <span class="nb-math-in">V</span> this way, by induction on the length of the longest game left from <span class="nb-math-in">s</span>.<sup class="nb-cite"><a href="#s1" data-nb-locator="p. 295, text after equation (1)">1</a></sup></p>
+      </section>
+
+      <section data-nb-section="bellman" id="bellman">
+        <h2>O's reply where the environment's transition was</h2>
+        <p>The <a href="../reinforcement-learning/finding-optimal-policies.html">Bellman optimality equation</a> has the same outer maximum.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">v_*(s) = \max_a \sum_{s'} P(s' \mid s, a)\,\bigl[R(s') + \gamma\, v_*(s')\bigr]</div>
+        </figure>
+        <p>After the agent acts, the environment picks the next state, and the equation averages over that pick. In tic-tac-toe, O picks what follows X's move. Score positions for X with <span class="nb-math-in">v</span>, and write <span class="nb-math-in">s_{ab}</span> for the position after X's move <span class="nb-math-in">a</span> and O's reply <span class="nb-math-in">b</span>. If O played a fixed policy <span class="nb-math-in">\pi_O</span>, its reply would be part of the transition, <span class="nb-math-in">P(s_{ab} \mid s, a) = \pi_O(b \mid s_a)</span>, with a discount of 1 and the final score as the only reward. The Bellman optimality equation would then give X's best response to <span class="nb-math-in">\pi_O</span>, as Sutton and Barto point out for tic-tac-toe.<sup class="nb-cite"><a href="#s2" data-nb-locator="Section 1.5, printed p. 8 (PDF p. 30)" data-nb-url="http://incompleteideas.net/book/RLbook2020.pdf#page=30">2</a></sup></p>
+        <p>Negamax assumes instead that O picks the reply worst for X, so the average becomes a minimum. The last line below writes the minimum as a maximum of negated values.</p>
+        <figure class="nb-math">
+          <div class="nb-math-eq">\begin{aligned} v(s) &amp;= \max_a \textstyle\sum_b \pi_O(b \mid s_a)\, v(s_{ab}) &amp;&amp; \text{O plays } \pi_O \\ v(s) &amp;= \max_a \min_b\, v(s_{ab}) &amp;&amp; \text{O plays its best} \\ &amp;= \max_a \; -\max_b \bigl[-v(s_{ab})\bigr] \end{aligned}</div>
+        </figure>
+        <p>In the last line, <span class="nb-math-in">-v(s_{ab})</span> is reply <span class="nb-math-in">b</span>'s worth to O, so the inner maximum is <span class="nb-math-in">V(s_a)</span>, the value of <span class="nb-math-in">s_a</span> to O, and the line is negamax applied twice. The middle line is the more common form, with X maximizing and O minimizing. Knuth and Moore note that an easy induction shows the two forms agree.<sup class="nb-cite"><a href="#s1" data-nb-locator="Equations (2)-(5), p. 295">1</a></sup></p>
+        <figure class="nb-figure">
+          <div style="display: flex; flex-wrap: wrap; gap: 1rem"><svg viewBox="0 0 200 190" role="img" aria-label="Backup diagram for the Bellman optimality equation. A state branches into two actions, each a black dot from which the environment picks one of two next states. The value is the maximum over actions of the average over next states." style="flex: 1 1 14rem; min-width: 0; height: auto"><text x="100.0" y="14" text-anchor="middle" style="font-family:var(--sans);font-size:11px;font-weight:600;fill:var(--ink)">an agent and its environment</text><line x1="100" y1="51" x2="42" y2="92" style="stroke:var(--ink-soft);stroke-width:1.2"/><line x1="100" y1="51" x2="158" y2="92" style="stroke:var(--ink-soft);stroke-width:1.2"/><line x1="42" y1="108" x2="18" y2="151" style="stroke:var(--ink-soft);stroke-width:1.2"/><line x1="42" y1="108" x2="66" y2="151" style="stroke:var(--ink-soft);stroke-width:1.2"/><line x1="158" y1="108" x2="134" y2="151" style="stroke:var(--ink-soft);stroke-width:1.2"/><line x1="158" y1="108" x2="182" y2="151" style="stroke:var(--ink-soft);stroke-width:1.2"/><circle cx="100" cy="42" r="9" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.6"/><circle cx="42" cy="100" r="5" style="fill:var(--ink)"/><circle cx="158" cy="100" r="5" style="fill:var(--ink)"/><circle cx="18" cy="160" r="9" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.6"/><circle cx="66" cy="160" r="9" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.6"/><circle cx="134" cy="160" r="9" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.6"/><circle cx="182" cy="160" r="9" style="fill:var(--panel);stroke:var(--ink);stroke-width:1.6"/><text x="100.0" y="30" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--chart-4);font-weight:600">max over actions a</text><text x="100.0" y="104" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--chart-4);font-weight:600">average under P</text><text x="62" y="70" text-anchor="end" style="font-family:var(--sans);font-size:10px;font-style:italic;fill:var(--ink-soft)">a</text><text x="20" y="128" text-anchor="end" style="font-family:var(--sans);font-size:10px;font-style:italic;fill:var(--ink-soft)">s′</text><text x="100.0" y="184" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">next states</text></svg><svg viewBox="0 0 200 190" role="img" aria-label="Backup diagram for tic-tac-toe. A position with X to move branches into two moves, each leading to a position where O chooses between two replies, which lead to positions with X to move again." style="flex: 1 1 14rem; min-width: 0; height: auto"><text x="100.0" y="14" text-anchor="middle" style="font-family:var(--sans);font-size:11px;font-weight:600;fill:var(--ink)">X and O</text><line x1="100" y1="51" x2="42" y2="92" style="stroke:var(--ink-soft);stroke-width:1.2"/><line x1="100" y1="51" x2="158" y2="92" style="stroke:var(--ink-soft);stroke-width:1.2"/><line x1="42" y1="108" x2="18" y2="151" style="stroke:var(--ink-soft);stroke-width:1.2"/><line x1="42" y1="108" x2="66" y2="151" style="stroke:var(--ink-soft);stroke-width:1.2"/><line x1="158" y1="108" x2="134" y2="151" style="stroke:var(--ink-soft);stroke-width:1.2"/><line x1="158" y1="108" x2="182" y2="151" style="stroke:var(--ink-soft);stroke-width:1.2"/><circle cx="100" cy="42" r="9" style="fill:var(--panel);stroke:var(--chart-1);stroke-width:1.6"/><text x="100" y="45.8" text-anchor="middle" style="font-family:var(--sans);font-size:10px;font-weight:600;fill:var(--chart-1)">X</text><circle cx="42" cy="100" r="9" style="fill:var(--panel);stroke:var(--chart-2);stroke-width:1.6"/><text x="42" y="103.8" text-anchor="middle" style="font-family:var(--sans);font-size:10px;font-weight:600;fill:var(--chart-2)">O</text><circle cx="158" cy="100" r="9" style="fill:var(--panel);stroke:var(--chart-2);stroke-width:1.6"/><text x="158" y="103.8" text-anchor="middle" style="font-family:var(--sans);font-size:10px;font-weight:600;fill:var(--chart-2)">O</text><circle cx="18" cy="160" r="9" style="fill:var(--panel);stroke:var(--chart-1);stroke-width:1.6"/><text x="18" y="163.8" text-anchor="middle" style="font-family:var(--sans);font-size:10px;font-weight:600;fill:var(--chart-1)">X</text><circle cx="66" cy="160" r="9" style="fill:var(--panel);stroke:var(--chart-1);stroke-width:1.6"/><text x="66" y="163.8" text-anchor="middle" style="font-family:var(--sans);font-size:10px;font-weight:600;fill:var(--chart-1)">X</text><circle cx="134" cy="160" r="9" style="fill:var(--panel);stroke:var(--chart-1);stroke-width:1.6"/><text x="134" y="163.8" text-anchor="middle" style="font-family:var(--sans);font-size:10px;font-weight:600;fill:var(--chart-1)">X</text><circle cx="182" cy="160" r="9" style="fill:var(--panel);stroke:var(--chart-1);stroke-width:1.6"/><text x="182" y="163.8" text-anchor="middle" style="font-family:var(--sans);font-size:10px;font-weight:600;fill:var(--chart-1)">X</text><text x="100.0" y="30" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--chart-4);font-weight:600">max over X’s moves</text><text x="100.0" y="104" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--chart-4);font-weight:600">O chooses</text><text x="62" y="70" text-anchor="end" style="font-family:var(--sans);font-size:10px;font-style:italic;fill:var(--ink-soft)">a</text><text x="20" y="128" text-anchor="end" style="font-family:var(--sans);font-size:10px;font-style:italic;fill:var(--ink-soft)">b</text><text x="100.0" y="184" text-anchor="middle" style="font-family:var(--sans);font-size:10px;fill:var(--ink-soft)">next positions, X to move</text></svg></div>
+          <figcaption>Fig.&nbsp;2 · First panel: the Bellman optimality backup averages over the environment's pick at each small dot. Second panel: in tic-tac-toe, O chooses at that point. Conceptual diagram.</figcaption>
+        </figure>
+        <p><a href="../reinforcement-learning/finding-optimal-policies.html">Value iteration</a> swept the grid again and again, and its values only approached the optimum, because an agent could return to a cell it had left. A tic-tac-toe position never comes back, since every move adds a mark. Each value depends only on positions with more marks, so the values can be computed once each, from full boards back to the empty one. Von Neumann and Morgenstern describe this as "starting with the last move and then going backward", and they prove by induction on the game's length that it gives the value.<sup class="nb-cite"><a href="#s3" data-nb-locator="Section 15.8.2, p. 126; Section 15.6.1, p. 123">3</a></sup> Negamax's recursion makes the same pass depth first.</p>
+      </section>
+
+      <section data-nb-section="pure-strategies" id="pure-strategies">
+        <h2>A fixed best move guarantees the value</h2>
+        <p>In the penalty kick every pure strategy could be punished, and only mixes brought the kicker's and the goalkeeper's guarantees together, at 0.740.</p>
+        <p>Tic-tac-toe needs no mixing. Suppose X always plays a move whose worth equals the position's value, like the thick edges in Fig.&nbsp;1. After that move O is at a position worth <span class="nb-math-in">-V(s)</span> to O, which is what O's best reply is worth to O. So each reply is worth at most <span class="nb-math-in">-V(s)</span> to O, and at least <span class="nb-math-in">V(s)</span> to X. Whatever O plays, X is on move again at a position worth at least <span class="nb-math-in">V(s)</span>, and the step repeats until the game ends. If O mixes, X averages outcomes that are each at least <span class="nb-math-in">V(s)</span>. So X is sure of <span class="nb-math-in">V(s)</span> against any opponent. The same argument for O shows that O's best moves hold X to at most <span class="nb-math-in">V(s)</span>.</p>
+        <p>The two guarantees meet, so <span class="nb-math-in">V(s)</span> is the value of the game from <span class="nb-math-in">s</span> in the previous lesson's sense, and fixing one best move per position reaches it. Von Neumann and Morgenstern call such a game strictly determined, and prove that every zero-sum two-person game of perfect information is.<sup class="nb-cite"><a href="#s3" data-nb-locator="Section 14.4.2, p. 106; Section 15.6.1, p. 123">3</a></sup> At each step of the argument, the player on move has already seen the opponent's last move. The goalkeeper had to dive without seeing the kick. Where several moves tie, each of them is optimal and so is any mix of them. A pure optimal strategy always exists, though it need not be the only one.</p>
+      </section>
+
+      <section data-nb-section="solver" id="solver">
+        <h2>Four functions and one recursion</h2>
+        <p>Negamax needs three things from a game: the legal moves, the position after a move, and the final score for the player to move. <code>tictactoe.py</code> provides them, and a fourth function that says whose move it is, with the board as a string of nine characters.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">tictactoe.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.10"
+# dependencies = []
+# ///
+"""Tic-tac-toe as four functions: whose move it is, the legal moves, the
+position after a move, and the score once the game ends. A position is a
+string of nine characters read row by row from the top left, so cell 0 is
+the top left corner, 4 the centre and 8 the bottom right. Each character is
+"X", "O", or "." for an empty cell. X moves first."""
+
+START = "." * 9
+LINES = [(0, 1, 2), (3, 4, 5), (6, 7, 8),  # rows
+         (0, 3, 6), (1, 4, 7), (2, 5, 8),  # columns
+         (0, 4, 8), (2, 4, 6)]             # diagonals
+
+
+def to_move(s):
+    """X when both players have made the same number of moves."""
+    return "X" if s.count("X") == s.count("O") else "O"
+
+
+def moves(s):
+    """The empty cells."""
+    return [cell for cell, mark in enumerate(s) if mark == "."]
+
+
+def play(s, cell):
+    """The position after the player to move marks `cell`."""
+    return s[:cell] + to_move(s) + s[cell + 1:]
+
+
+def score(s):
+    """None while the game goes on. Once it ends, the score for the player to
+    move: -1 if the opponent has just completed a line, 0 for a full board."""
+    if any(s[a] != "." and s[a] == s[b] == s[c] for a, b, c in LINES):
+        return -1
+    if "." not in s:
+        return 0
+    return None</code></pre>
+        </figure>
+        <p><code>negamax.py</code> is the equation. Its <code>value</code> method returns the final score once the game is over, and otherwise the largest negated value of the next positions. It accepts any game with those functions, and with <code>memo=True</code> it keeps a table of the values it has computed.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">negamax.py · complete</span><span>python</span></div>
+          <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.10"
+# dependencies = []
+# ///
+"""Negamax for two-player zero-sum games in which the players alternate and
+both see the whole position. A game is any module with moves(s), play(s, a)
+and score(s), where score(s) is None until the game ends and then the score
+for the player to move."""
+
+
+class Negamax:
+    """Values positions for the player to move. With memo=True it stores the
+    value of every position it solves and looks each one up before solving."""
+
+    def __init__(self, game, memo=True):
+        self.game = game
+        self.table = {} if memo else None
+        self.calls = 0
+
+    def value(self, s):
+        self.calls += 1
+        if self.table is not None and s in self.table:
+            return self.table[s]
+        v = self.game.score(s)
+        if v is None:
+            v = max(-self.value(self.game.play(s, a))
+                    for a in self.game.moves(s))
+        if self.table is not None:
+            self.table[s] = v
+        return v
+
+    def move_values(self, s):
+        """What each legal move is worth to the player who makes it."""
+        return {a: -self.value(self.game.play(s, a))
+                for a in self.game.moves(s)}
+
+    def best_move(self, s):
+        """The first move that reaches the value. Every move that ties it is
+        optimal too, and so is any mix of them."""
+        values = self.move_values(s)
+        return max(values, key=values.get)</code></pre>
+        </figure>
+        <p><code>solve.py</code> prints every tic-tac-toe number from here on. <code>uv run solve.py</code> needs the other two files in the same folder and takes about a second. Its first line checks Fig.&nbsp;1.</p>
+        <details>
+          <summary><code>solve.py</code>, complete</summary>
+          <figure class="nb-code">
+            <div class="nb-code-head"><span class="nb-code-file">solve.py · complete</span><span>python</span></div>
+            <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.10"
+# dependencies = []
+# ///
+"""Print every number on the page: the position with three empty cells, the
+whole game without and with a table of positions, O's replies to each
+opening, and what the negamax strategy is sure of in each seat. --history keys
+the table on the sequence of moves instead of the board."""
+import argparse
+
+import tictactoe as ttt
+from negamax import Negamax
+
+
+class ByHistory:
+    """Tic-tac-toe with the moves played so far added to the position, so
+    two move orders that reach the same board are different positions."""
+    moves = staticmethod(lambda h: ttt.moves(h[0]))
+    play = staticmethod(lambda h, a: (ttt.play(h[0], a), h[1] + (a,)))
+    score = staticmethod(lambda h: ttt.score(h[0]))
+
+
+def held_to(game, s, policy, player):
+    """The final score `player` is sure of by following `policy` from s,
+    against an opponent who knows the policy and picks the worst reply."""
+    v = game.score(s)
+    if v is not None:
+        return v if game.to_move(s) == player else -v
+    if game.to_move(s) == player:
+        return held_to(game, game.play(s, policy(s)), policy, player)
+    return min(held_to(game, game.play(s, a), policy, player)
+               for a in game.moves(s))
+
+
+def sign(v):
+    return f"{v:+d}" if v else " 0"
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--history", action="store_true")
+    by_history = parser.parse_args().history
+
+    small = "XOXXOO..."
+    print(f"X to move at {small}, value of each move for X:", "  ".join(
+        f"cell {a}: {sign(v)}" for a, v in Negamax(ttt).move_values(small).items()))
+
+    plain = Negamax(ttt, memo=False)
+    value = plain.value(ttt.START)
+    game, start = (ByHistory, (ttt.START, ())) if by_history else (ttt, ttt.START)
+    table = Negamax(game)
+    table_value = table.value(start)
+    key = "moves" if by_history else "board"
+    print(f"\n{'whole game':&lt;26}{'value':&gt;5}{'calls':&gt;9}{'positions':&gt;11}")
+    print(f"{'no table':&lt;26}{sign(value):&gt;5}{plain.calls:&gt;9,}")
+    print(f"{'table keyed on the ' + key:&lt;26}{sign(table_value):&gt;5}"
+          f"{table.calls:&gt;9,}{len(table.table):&gt;11,}")
+    if by_history:
+        return
+
+    solver = Negamax(ttt)
+    print()
+    for cells in [(4, 1), (5, 4, 3, 8)]:  # positions in OpenSpiel's tests
+        s = ttt.START
+        for cell in cells:
+            s = ttt.play(s, cell)
+        print(f"value for X once cells {', '.join(map(str, cells))} "
+              f"are taken in turn: {sign(solver.value(s))}")
+
+    print("\nO's value for each reply, drawn on the board")
+    openings = {"corner 0": 0, "edge 1": 1, "centre 4": 4}
+    grids = []
+    for cell in openings.values():
+        values = solver.move_values(ttt.play(ttt.START, cell))
+        grids.append([" X" if c == cell else sign(values[c]) for c in range(9)])
+    print("   ".join(f"{'X takes ' + name:&lt;16}" for name in openings))
+    for row in range(3):
+        print("   ".join(f"{'  '.join(g[3 * row:3 * row + 3]):&lt;16}"
+                         for g in grids).rstrip())
+
+    sure = [sign(held_to(ttt, ttt.START, solver.best_move, p)).strip()
+            for p in "XO"]
+    print(f"\nscore that taking the first best move is sure of: "
+          f"as X {sure[0]}, as O {sure[1]}")
+
+
+if __name__ == "__main__":
+    main()</code></pre>
+          </figure>
+        </details>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run solve.py</span><span>text</span></div>
+          <pre><code data-language="text">X to move at XOXXOO..., value of each move for X: cell 6: +1  cell 7:  0  cell 8: -1
+
+whole game                value    calls  positions
+no table                      0  549,946
+table keyed on the board      0   16,168      5,478
+
+value for X once cells 4, 1 are taken in turn: +1
+value for X once cells 5, 4, 3, 8 are taken in turn: -1
+
+O's value for each reply, drawn on the board
+X takes corner 0   X takes edge 1     X takes centre 4
+ X  -1  -1          0   X   0          0  -1   0
+-1   0  -1         -1   0  -1         -1   X  -1
+-1  -1  -1         -1   0  -1          0  -1   0
+
+score that taking the first best move is sure of: as X 0, as O 0</code></pre>
+        </figure>
+        <p>From the empty board the value is 0, so tic-tac-toe is a draw with best play. OpenSpiel's tests assert this value and the next two in the output.<sup class="nb-cite"><a href="#s4" data-nb-locator="test_compute_game_value: alpha_beta_search on tic_tac_toe returns 0; test_win and test_loss">4</a></sup> Lomont's perfect players drew all 100,000 games they played against each other.<sup class="nb-cite"><a href="#s5" data-nb-locator="Playing strength table">5</a></sup> Without a table, <code>value</code> runs 549,946 times, once for every node of the game tree, the count both report.<sup class="nb-cite"><a href="#s6" data-nb-locator="test_tic_tac_toe_number_histories, assertLen(states, 549946)">6</a></sup><sup class="nb-cite"><a href="#s5" data-nb-locator="table headed Tree reduction/search method">5</a></sup></p>
+        <p>Most of those calls solve a position that was solved before. The two draws at the bottom of Fig.&nbsp;1 are one position, reached by X 7, O 6, X 8 and by X 8, O 6, X 7, and a position's value depends only on the board. With the table each position is solved once. The calls fall to 16,168, and the table ends with 5,478 positions. These are the figures Lomont reports for a search that stores positions, and OpenSpiel's test counts the same 5,478.<sup class="nb-cite"><a href="#s5" data-nb-locator="table headed Tree reduction/search method, and the paragraphs above it">5</a></sup><sup class="nb-cite"><a href="#s6" data-nb-locator="test_tic_tac_toe_number_histories, assertLen(states, 5478)">6</a></sup> In game search such a store is called a transposition table.<sup class="nb-cite"><a href="#s7" data-nb-locator="Transposition Tables, p. 1756">7</a></sup></p>
+        <p>The table is a value function in the earlier lessons' sense, one number per state, like <span class="nb-math-in">v_*</span> on the grid. The board is a complete state because it also fixes whose move it is. To check that the saving comes from move orders that meet, <code>uv run solve.py --history</code> adds the moves played so far to each position. Every position is then reached one way only, and the table saves nothing.</p>
+        <figure class="nb-code">
+          <div class="nb-code-head"><span class="nb-code-file">output of uv run solve.py --history, last three lines</span><span>text</span></div>
+          <pre><code data-language="text">whole game                value    calls  positions
+no table                      0  549,946
+table keyed on the moves      0  549,946    549,946</code></pre>
+        </figure>
+      </section>
+
+      <section data-nb-section="replies" id="replies">
+        <h2>Where O can go wrong</h2>
+        <p>All nine of X's first moves are worth 0, so a map of them would show only zeros. O's replies are where the values differ, and Fig.&nbsp;3 draws them for the three kinds of opening.</p>
+        <figure class="nb-figure">
+          <svg viewBox="0 0 386 148" role="img" aria-label="Three tic-tac-toe boards giving O&#x27;s value for each reply to X&#x27;s first move. After X takes a corner, only the centre is worth 0 to O, and the other seven cells are worth minus 1. After X takes the top edge, the two corners beside it, the centre and the opposite edge are worth 0, and the other four cells minus 1. After X takes the centre, the four corners are worth 0 and the four edges minus 1." style="display: block; width: 100%; max-width: 34rem; margin: 0 auto; height: auto"><text x="61.0" y="14" text-anchor="middle" style="font-family:var(--sans);font-size:11px;font-weight:600;fill:var(--ink)">X takes the corner</text><rect x="10" y="22" width="34" height="34" style="fill:var(--panel);fill-opacity:1;stroke:var(--ink-soft);stroke-width:1"/><text x="27.0" y="47.0" text-anchor="middle" style="font-family:var(--sans);font-size:22px;font-weight:600;fill:var(--chart-1)">X</text><rect x="44" y="22" width="34" height="34" style="fill:var(--panel);fill-opacity:1;stroke:var(--ink-soft);stroke-width:1"/><text x="61.0" y="44.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">−1</text><rect x="78" y="22" width="34" height="34" style="fill:var(--panel);fill-opacity:1;stroke:var(--ink-soft);stroke-width:1"/><text x="95.0" y="44.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">−1</text><rect x="10" y="56" width="34" height="34" style="fill:var(--panel);fill-opacity:1;stroke:var(--ink-soft);stroke-width:1"/><text x="27.0" y="78.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">−1</text><rect x="44" y="56" width="34" height="34" style="fill:var(--chart-3);fill-opacity:0.45;stroke:var(--ink-soft);stroke-width:1"/><text x="61.0" y="78.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">0</text><rect x="78" y="56" width="34" height="34" style="fill:var(--panel);fill-opacity:1;stroke:var(--ink-soft);stroke-width:1"/><text x="95.0" y="78.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">−1</text><rect x="10" y="90" width="34" height="34" style="fill:var(--panel);fill-opacity:1;stroke:var(--ink-soft);stroke-width:1"/><text x="27.0" y="112.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">−1</text><rect x="44" y="90" width="34" height="34" style="fill:var(--panel);fill-opacity:1;stroke:var(--ink-soft);stroke-width:1"/><text x="61.0" y="112.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">−1</text><rect x="78" y="90" width="34" height="34" style="fill:var(--panel);fill-opacity:1;stroke:var(--ink-soft);stroke-width:1"/><text x="95.0" y="112.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">−1</text><text x="61.0" y="140" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft)">1 of 8 replies draw</text><text x="193.0" y="14" text-anchor="middle" style="font-family:var(--sans);font-size:11px;font-weight:600;fill:var(--ink)">X takes the edge</text><rect x="142" y="22" width="34" height="34" style="fill:var(--chart-3);fill-opacity:0.45;stroke:var(--ink-soft);stroke-width:1"/><text x="159.0" y="44.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">0</text><rect x="176" y="22" width="34" height="34" style="fill:var(--panel);fill-opacity:1;stroke:var(--ink-soft);stroke-width:1"/><text x="193.0" y="47.0" text-anchor="middle" style="font-family:var(--sans);font-size:22px;font-weight:600;fill:var(--chart-1)">X</text><rect x="210" y="22" width="34" height="34" style="fill:var(--chart-3);fill-opacity:0.45;stroke:var(--ink-soft);stroke-width:1"/><text x="227.0" y="44.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">0</text><rect x="142" y="56" width="34" height="34" style="fill:var(--panel);fill-opacity:1;stroke:var(--ink-soft);stroke-width:1"/><text x="159.0" y="78.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">−1</text><rect x="176" y="56" width="34" height="34" style="fill:var(--chart-3);fill-opacity:0.45;stroke:var(--ink-soft);stroke-width:1"/><text x="193.0" y="78.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">0</text><rect x="210" y="56" width="34" height="34" style="fill:var(--panel);fill-opacity:1;stroke:var(--ink-soft);stroke-width:1"/><text x="227.0" y="78.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">−1</text><rect x="142" y="90" width="34" height="34" style="fill:var(--panel);fill-opacity:1;stroke:var(--ink-soft);stroke-width:1"/><text x="159.0" y="112.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">−1</text><rect x="176" y="90" width="34" height="34" style="fill:var(--chart-3);fill-opacity:0.45;stroke:var(--ink-soft);stroke-width:1"/><text x="193.0" y="112.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">0</text><rect x="210" y="90" width="34" height="34" style="fill:var(--panel);fill-opacity:1;stroke:var(--ink-soft);stroke-width:1"/><text x="227.0" y="112.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">−1</text><text x="193.0" y="140" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft)">4 of 8 replies draw</text><text x="325.0" y="14" text-anchor="middle" style="font-family:var(--sans);font-size:11px;font-weight:600;fill:var(--ink)">X takes the centre</text><rect x="274" y="22" width="34" height="34" style="fill:var(--chart-3);fill-opacity:0.45;stroke:var(--ink-soft);stroke-width:1"/><text x="291.0" y="44.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">0</text><rect x="308" y="22" width="34" height="34" style="fill:var(--panel);fill-opacity:1;stroke:var(--ink-soft);stroke-width:1"/><text x="325.0" y="44.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">−1</text><rect x="342" y="22" width="34" height="34" style="fill:var(--chart-3);fill-opacity:0.45;stroke:var(--ink-soft);stroke-width:1"/><text x="359.0" y="44.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">0</text><rect x="274" y="56" width="34" height="34" style="fill:var(--panel);fill-opacity:1;stroke:var(--ink-soft);stroke-width:1"/><text x="291.0" y="78.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">−1</text><rect x="308" y="56" width="34" height="34" style="fill:var(--panel);fill-opacity:1;stroke:var(--ink-soft);stroke-width:1"/><text x="325.0" y="81.0" text-anchor="middle" style="font-family:var(--sans);font-size:22px;font-weight:600;fill:var(--chart-1)">X</text><rect x="342" y="56" width="34" height="34" style="fill:var(--panel);fill-opacity:1;stroke:var(--ink-soft);stroke-width:1"/><text x="359.0" y="78.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">−1</text><rect x="274" y="90" width="34" height="34" style="fill:var(--chart-3);fill-opacity:0.45;stroke:var(--ink-soft);stroke-width:1"/><text x="291.0" y="112.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">0</text><rect x="308" y="90" width="34" height="34" style="fill:var(--panel);fill-opacity:1;stroke:var(--ink-soft);stroke-width:1"/><text x="325.0" y="112.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">−1</text><rect x="342" y="90" width="34" height="34" style="fill:var(--chart-3);fill-opacity:0.45;stroke:var(--ink-soft);stroke-width:1"/><text x="359.0" y="112.0" text-anchor="middle" style="font-family:var(--sans);font-size:13px;font-weight:600;fill:var(--ink)">0</text><text x="325.0" y="140" text-anchor="middle" style="font-family:var(--sans);font-size:10.5px;fill:var(--ink-soft)">4 of 8 replies draw</text></svg>
+          <figcaption>Fig.&nbsp;3 · What each of O's replies to X's first move is worth to O. Shaded cells draw and the rest lose. The other corners and edges give the same maps, turned. From the output of <code>solve.py</code>.</figcaption>
+        </figure>
+        <p>After a corner, only the centre draws. After the centre, the corners draw and the edges lose, which is why the first of the two OpenSpiel positions, the centre followed by the top edge, is a win for X.<sup class="nb-cite"><a href="#s4" data-nb-locator="test_win: X takes action 4 and O action 1, value 1 for X">4</a></sup> After an edge, four replies draw, and O may take any of them or mix among them.</p>
+        <p>The last line of the output tests the guarantee. A player who always takes its first best move is sure of 0 in either seat, against an opponent who knows the strategy, so its <a href="../reinforcement-learning/minimax-in-zero-sum-games.html">exploitability</a> is 0.</p>
+        <aside class="nb-note">
+          <span class="nb-note-label">Problems</span>
+          <p>1. In Nim, players take turns removing one or more counters from a single pile, and whoever takes the last counter wins. Bouton proved that with three piles the player to move loses exactly when the pile sizes, written in binary, have an even number of 1s in every column.<sup class="nb-cite"><a href="#s8" data-nb-locator="Section 2, pp. 35-36; Theorems I and II, pp. 36-37">8</a></sup> Write <code>moves</code>, <code>play</code> and <code>score</code> for Nim so that <code>negamax.py</code> solves it unchanged, and check the rule on every position with piles below 16. Why can a Nim position leave out whose move it is?</p>
+          <details>
+            <summary>Answer</summary>
+            <figure class="nb-code">
+              <div class="nb-code-head"><span class="nb-code-file">nim.py · complete</span><span>python</span></div>
+              <pre><code data-language="python"># /// script
+# requires-python = "&gt;=3.10"
+# dependencies = []
+# ///
+"""Three-pile Nim as the functions negamax.py needs. A position is a sorted
+tuple of pile sizes, and a move (i, n) takes n counters from pile i. Whoever
+takes the last counter wins. Run it to compare negamax with Bouton's rule on
+every position whose piles are below 16."""
+import sys
+from functools import reduce
+from itertools import combinations_with_replacement
+from operator import xor
+
+from negamax import Negamax
+
+
+def moves(s):
+    return [(i, n) for i, pile in enumerate(s) for n in range(1, pile + 1)]
+
+
+def play(s, move):
+    i, n = move
+    return tuple(sorted(s[:i] + (s[i] - n,) + s[i + 1:]))
+
+
+def score(s):
+    """-1 for the player to move at an empty table: the opponent took the
+    last counter."""
+    return -1 if sum(s) == 0 else None
+
+
+if __name__ == "__main__":
+    solver = Negamax(sys.modules[__name__])
+    positions = list(combinations_with_replacement(range(16), 3))
+    lost = [s for s in positions if solver.value(s) == -1]
+    print("positions lost for the player to move:", len(lost), "of", len(positions))
+    print("lost, with no empty pile:", sum(min(s) &gt; 0 for s in lost))
+    print("disagreements with Bouton's rule:",
+          sum((s in lost) != (reduce(xor, s) == 0) for s in positions))</code></pre>
+            </figure>
+            <figure class="nb-code">
+              <div class="nb-code-head"><span class="nb-code-file">output of uv run nim.py</span><span>text</span></div>
+              <pre><code data-language="text">positions lost for the player to move: 51 of 816
+lost, with no empty pile: 35
+disagreements with Bouton's rule: 0</code></pre>
+            </figure>
+            <p>Negamax agrees with the rule everywhere, and it finds 35 lost positions with no empty pile, as many as Bouton lists.<sup class="nb-cite"><a href="#s8" data-nb-locator="Section 4, p. 38">8</a></sup> Both players have the same moves from the same piles, and <span class="nb-math-in">V</span> is always for whoever moves next, so the value depends on the piles alone. In tic-tac-toe the mover decides which mark goes down, and the board records whose turn it is.</p>
+          </details>
+          <p>2. Suppose you computed the 5,478 values by <a href="../reinforcement-learning/finding-optimal-policies.html">value iteration</a> instead, starting from arbitrary numbers, with each sweep backing up every unfinished position from the previous sweep's values. At most how many sweeps make every value exact, and why does the recursion in <code>negamax.py</code> need only one pass?</p>
+          <details>
+            <summary>Answer</summary>
+            <p>Nine. A finished position is exact from the start, because its value is its score. Suppose every position whose longest remaining game has at most <span class="nb-math-in">k</span> moves is exact after sweep <span class="nb-math-in">k</span>. A position with <span class="nb-math-in">k + 1</span> moves left reads only positions with at most <span class="nb-math-in">k</span> left, so it is exact after sweep <span class="nb-math-in">k + 1</span>. The empty board has nine moves left. The recursion finishes all the positions that follow a position before it computes that position, so each backup runs once, on exact values.</p>
+          </details>
+        </aside>
+      </section>
+
+      <section class="nb-bookend" data-nb-section="takeaway" id="takeaway">
+        <p class="nb-bookend-name">The takeaway</p>
+        <div class="nb-bookend-rule"></div>
+        <p>When two players alternate in a zero-sum game and both see the whole position, a position is worth, to the player about to move, the largest over its moves of the next position's value to the opponent, with the sign flipped. This is the Bellman optimality equation with the opponent's reply in place of the environment's transition. Tic-tac-toe positions never come back, so one pass from the full boards to the empty one values all 5,478, and the game is a draw. Storing solved positions cuts the solver's calls from 549,946 to 16,168, because many move orders reach the same board. A player who fixes one best move per position is sure of the value against any opponent, so no mixing is needed.</p>
+        <div class="nb-bookend-band">
+          <span class="nb-bookend-label">Go deeper</span>
+          <span class="nb-bookend-note">optional reading</span>
+        </div>
+        <dl class="nb-bookend-reading">
+          <dt>01</dt>
+          <dd><a href="https://kodu.ut.ee/~ahto/eio/2011.07.11/ab.pdf">Knuth and Moore, An Analysis of Alpha-Beta Pruning</a>: Section 2 (pp. 296-298) turns the negamax procedure into alpha-beta, which skips moves that cannot change the value, and Section 3 traces both on a tree with 81 leaves.</dd>
+          <dt>02</dt>
+          <dd><a href="https://archive.org/details/in.ernet.dli.2015.215284">von Neumann and Morgenstern, Theory of Games and Economic Behavior</a>: Section 15 proves strict determinacy by induction on the game's length, with chance moves included.</dd>
+          <dt>03</dt>
+          <dd><a href="https://ageconsearch.umn.edu/record/263784">Schwalbe and Walker, Zermelo and the Early History of Game Theory</a>: an English translation of Zermelo's 1913 paper on forced wins in chess, and their case that it never uses backward induction.</dd>
+          <dt>04</dt>
+          <dd><a href="https://www.lomont.org/posts/2024/minimaltictactoe/">Lomont, Minimal Size Tic Tac Toe Trees</a>: how counting rotations and reflections of a board as one position shrinks the table from 5,478 positions to 765.</dd>
+          <dt>05</dt>
+          <dd><a href="https://mitpress.mit.edu/9780262039246/reinforcement-learning/">Sutton and Barto, Reinforcement Learning: An Introduction</a>: Section 1.5 has an agent learn tic-tac-toe values against an imperfect opponent, the case where a negamax move need not be the best reply.</dd>
+        </dl>
+      </section>
+
+      <section class="nb-sources" data-nb-section="sources" id="sources">
+        <h2>Sources</h2>
+        <ol>
+          <li id="s1"><a data-nb-source data-nb-kind="primary" data-nb-note="Artificial Intelligence 6(4):293-326, 1975, doi:10.1016/0004-3702(75)90019-3. Read in a reachable scan; locators are the journal's printed pages." href="https://doi.org/10.1016/0004-3702(75)90019-3">Artificial Intelligence &middot; Donald E. Knuth and Ronald W. Moore, An Analysis of Alpha-Beta Pruning, 1975</a></li>
+          <li id="s2"><a data-nb-source data-nb-kind="primary" data-nb-note="Read in the authors' free copy of the 2020 printing, http://incompleteideas.net/book/RLbook2020.pdf, which the cited-passage link opens; that host's https certificate fails. Page numbers are the printed ones; the PDF page is the printed page plus 22." href="https://mitpress.mit.edu/9780262039246/reinforcement-learning/">MIT Press &middot; Richard S. Sutton and Andrew G. Barto, Reinforcement Learning: An Introduction, 2nd edition, 2018</a></li>
+          <li id="s3"><a data-nb-source data-nb-kind="primary" data-nb-note="First edition 1944. Read in the Digital Library of India scan of the third edition (1953); page numbers are that printing's, and section numbers are stable across editions." href="https://archive.org/details/in.ernet.dli.2015.215284">Princeton University Press &middot; John von Neumann and Oskar Morgenstern, Theory of Games and Economic Behavior, 1944</a></li>
+          <li id="s4"><a data-nb-source data-nb-kind="primary" data-nb-note="open_spiel/python/algorithms/minimax_test.py on the master branch, read on 2 January 2027." href="https://github.com/google-deepmind/open_spiel/blob/master/open_spiel/python/algorithms/minimax_test.py">Google DeepMind &middot; OpenSpiel, minimax_test.py</a></li>
+          <li id="s5"><a data-nb-source data-nb-kind="primary" data-nb-note="Posted 26 July 2024." href="https://www.lomont.org/posts/2024/minimaltictactoe/">lomont.org &middot; Chris Lomont, Minimal Size Tic Tac Toe Trees, 2024</a></li>
+          <li id="s6"><a data-nb-source data-nb-kind="primary" data-nb-note="open_spiel/python/algorithms/get_all_states_test.py on the master branch, read on 2 January 2027." href="https://github.com/google-deepmind/open_spiel/blob/master/open_spiel/python/algorithms/get_all_states_test.py">Google DeepMind &middot; OpenSpiel, get_all_states_test.py</a></li>
+          <li id="s7"><a data-nb-source data-nb-kind="primary" data-nb-note="Proceedings of the Twenty-Fifth AAAI Conference on Artificial Intelligence, 2011, doi:10.1609/aaai.v25i1.8046." href="https://ojs.aaai.org/index.php/AAAI/article/view/8046">AAAI &middot; Joseph K. Barker and Richard E. Korf, Solving 4x5 Dots-And-Boxes, 2011</a></li>
+          <li id="s8"><a data-nb-source data-nb-kind="primary" data-nb-note="Annals of Mathematics, Second Series, 3(1/4):35-39, 1901-1902, doi:10.2307/1967631. Read in a reachable scan; locators are the journal's printed pages." href="https://www.jstor.org/stable/1967631">Annals of Mathematics &middot; Charles L. Bouton, Nim, A Game with a Complete Mathematical Theory, 1901</a></li>
+        </ol>
+      </section>
+    </article>
+  </body>
+</html>
